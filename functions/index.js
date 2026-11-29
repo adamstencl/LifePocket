@@ -1,7 +1,7 @@
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {onCall, onRequest, HttpsError} = require('firebase-functions/v2/https');
 const {initializeApp} = require('firebase-admin/app');
-const {getFirestore, FieldValue, FieldPath, Timestamp} = require('firebase-admin/firestore');
+const {getFirestore, FieldValue, FieldPath, Timestamp, Filter} = require('firebase-admin/firestore');
 const {getMessaging} = require('firebase-admin/messaging');
 const {getAuth} = require('firebase-admin/auth');
 const {tS, normLang} = require('./i18n-server');
@@ -1494,7 +1494,7 @@ function wkPaused(h, ds, today) {
 }
 // Den uzavřený s menší hodnotou než cíl (5.18, partial): pro „splněno“ nesplněný, sérii nepřeruší (jako partHabitDay / hlPart v app.js)
 const logPart = (l) => !!(l && l.partial === true && !l.done && !l.failed && !l.skipped && Number(l.value) > 0);
-// Logy návyků → mapa „hid|den“ → {done, skipped, part}
+// Logy návyků → mapa „hid|den“ → {done, skipped, part, v} (v = hodnota uzavřeného dne pro poměr)
 function wkLogIndex(docs, idx = new Map()) {
   for (const doc of docs) {
     if (doc.exists === false) continue;
@@ -1506,7 +1506,7 @@ function wkLogIndex(docs, idx = new Map()) {
     const c = idx.get(k) || {done: false, skipped: false, part: false};
     if (d.done) c.done = true;
     if (d.skipped) c.skipped = true;
-    if (logPart(d)) c.part = true;
+    if (logPart(d)) { c.part = true; c.v = Number(d.value) || 0; }
     idx.set(k, c);
   }
   return idx;
@@ -1550,7 +1550,9 @@ function wkHabitStats(habits, days, today, idx, tz) {
       if (ds > today) continue;
       const st = wkDayState(h, id, ds, today, idx, start);
       if (h.archived && st !== 'done') continue;
-      if (st === 'done') { due++; done++; } else if (st === 'part' || (st === 'miss' && ds < today)) due++; // částečný = nesplněný
+      if (st === 'done') { due++; done++; }
+      else if (st === 'part') { due++; done += Math.min(1, (idx.get(id + '|' + ds)?.v || 0) / (Number(h.goal) || 1)); } // 5.18: poměrem jako app.js
+      else if (st === 'miss' && ds < today) due++;
     }
   }
   return {due, done, pct: due ? Math.round(done / due * 100) : 0};
@@ -2042,17 +2044,22 @@ exports.sendScheduledNotifications = onSchedule(
             const total = dueDocs.length;
             if (total > 0) {
               const dueIds = new Set(dueDocs.map(d => d.id));
+              // Jeden dotaz: splněné nebo uzavřené částečně (5.18, partial) – žádný dotaz navíc, čtou se jen tyto záznamy
               const logsSnap = await db.collection(`users/${uid}/habitLogs`)
-                .where('date', '==', today).where('done', '==', true).get();
-              // Počítej jen splnění dnešních návyků (ne archivovaných / pozastavených)
-              const done = logsSnap.docs.filter(l => {
-                const hid = l.data().habitId || l.id.slice(0, -(today.length + 1));
-                return dueIds.has(hid);
-              }).length;
+                .where(Filter.and(Filter.where('date', '==', today), Filter.or(Filter.where('done', '==', true), Filter.where('partial', '==', true)))).get();
+              // Počítej jen dnešní návyky (ne archivované / pozastavené); uzavřený částečně nezbývá
+              let done = 0, closed = 0;
+              logsSnap.docs.forEach(l => {
+                const d = l.data() || {}, hid = d.habitId || l.id.slice(0, -(today.length + 1));
+                if (!dueIds.has(hid)) return;
+                if (d.done) done++; else if (logPart(d)) closed++;
+              });
+              const left = total - done - closed;
               let body;
-              if (done === total) body = tS(L, 'evening.all', {n: total, g});
-              else if (done === 0) body = tS(L, 'evening.zero', {g});
-              else body = tS(L, 'evening.part', {done, total, n: total - done, g}); // plurál podle zbývajících
+              if (left <= 0 && !closed) body = tS(L, 'evening.all', {n: total, g});
+              else if (left <= 0) body = tS(L, 'evening.closed', {done, total, g});
+              else if (done === 0 && !closed) body = tS(L, 'evening.zero', {g});
+              else body = tS(L, 'evening.part', {done, total, n: left, g}); // plurál podle zbývajících
               try {
                 const res = await push(tS(L, 'evening.t'), goalEveDue ? body + ' ' + tS(L, 'goal.eve.add') : body, 'evening',
                   {data: {open: goalEveDue ? 'goal' : 'habits'}, ttl: TTL_DIGEST});
