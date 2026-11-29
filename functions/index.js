@@ -1235,7 +1235,7 @@ async function ydayUnfilled(uid, docs, today, tz) {
     const snaps = await db.getAll(...ids.slice(i, i + 100).map(id => db.doc(`users/${uid}/habitLogs/${id}`)));
     snaps.forEach(s => { if (s.exists) logs.set(s.id, s.data() || {}); });
   }
-  const marked = (l) => !!(l && (l.done || l.failed || l.skipped));
+  const marked = (l) => !!(l && (l.done || l.failed || l.skipped || logPart(l)));
   let n = daily.filter(id => !marked(logs.get(`${id}_${y}`))).length;
   for (const w of weekly) {
     if (marked(logs.get(`${w.id}_${y}`))) continue;
@@ -1492,7 +1492,9 @@ function wkPaused(h, ds, today) {
   if (ds >= today) { const pu = h.pausedUntil ? String(h.pausedUntil).slice(0, 10) : ''; return !!(pu && pu >= today && pu >= ds); }
   return (Array.isArray(h.pauses) ? h.pauses : []).some(p => p && typeof p.from === 'string' && typeof p.to === 'string' && p.from <= ds && ds <= p.to);
 }
-// Logy návyků → mapa „hid|den“ → {done, skipped}
+// Den uzavřený s menší hodnotou než cíl (5.18, partial): pro „splněno“ nesplněný, sérii nepřeruší (jako partHabitDay / hlPart v app.js)
+const logPart = (l) => !!(l && l.partial === true && !l.done && !l.failed && !l.skipped && Number(l.value) > 0);
+// Logy návyků → mapa „hid|den“ → {done, skipped, part}
 function wkLogIndex(docs, idx = new Map()) {
   for (const doc of docs) {
     if (doc.exists === false) continue;
@@ -1501,18 +1503,20 @@ function wkLogIndex(docs, idx = new Map()) {
     if (!ds) continue;
     const hid = typeof d.habitId === 'string' && d.habitId ? d.habitId : doc.id.slice(0, -(ds.length + 1));
     const k = hid + '|' + ds;
-    const c = idx.get(k) || {done: false, skipped: false};
+    const c = idx.get(k) || {done: false, skipped: false, part: false};
     if (d.done) c.done = true;
     if (d.skipped) c.skipped = true;
+    if (logPart(d)) c.part = true;
     idx.set(k, c);
   }
   return idx;
 }
-// Stav dne: 'done' | 'miss' | 'neutral' | 'future' (jako habitDayState)
+// Stav dne: 'done' | 'part' | 'miss' | 'neutral' | 'future' (jako habitDayState)
 function wkDayState(h, id, ds, today, idx, start) {
   if (ds > today) return 'future';
   const l = idx.get(id + '|' + ds);
   if (l && l.done) return 'done';
+  if (l && l.part && h.type === 'count' && !isWeeklyHabit(h)) return 'part';
   if (l && l.skipped) return 'neutral';
   if (wkPaused(h, ds, today)) return 'neutral';
   const f = (h.freq && typeof h.freq === 'object') ? h.freq : {type: 'daily'};
@@ -1546,7 +1550,7 @@ function wkHabitStats(habits, days, today, idx, tz) {
       if (ds > today) continue;
       const st = wkDayState(h, id, ds, today, idx, start);
       if (h.archived && st !== 'done') continue;
-      if (st === 'done') { due++; done++; } else if (st === 'miss' && ds < today) due++;
+      if (st === 'done') { due++; done++; } else if (st === 'part' || (st === 'miss' && ds < today)) due++; // částečný = nesplněný
     }
   }
   return {due, done, pct: due ? Math.round(done / due * 100) : 0};
@@ -2085,7 +2089,7 @@ exports.sendScheduledNotifications = onSchedule(
           const logSnap = await db.doc(`users/${uid}/habitLogs/${habitDoc.id}_${today}`).get();
           if (!logSnap.exists) return false;
           const ld = logSnap.data() || {};
-          return !!(ld.done || ld.failed || ld.skipped);
+          return !!(ld.done || ld.failed || ld.skipped || logPart(ld)); // i uzavřeno částečně (5.18)
         };
         const nagPush = async (habitDoc, sn) => {
           const habit = habitDoc.data();

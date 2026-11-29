@@ -73,11 +73,13 @@ const CHANGELOG = [
   { v:'5.18', items:[
     '🌙 Večerní chvilka: na Domů se tě večer zeptám, co chceš zítra dokázat – jedna věc, jedno pole',
     '🎯 Ráno najdeš svůj cíl nahoře na Domů a odškrtneš ho jedním klepnutím; tečky za týden ukážou, jak se ti daří',
-    '🔔 Když chceš, připomenu se večer notifikací a ranní přehled začne tvým cílem'
+    '🔔 Když chceš, připomenu se večer notifikací a ranní přehled začne tvým cílem',
+    '◐ Návyk na počet (třeba 10 stran) jde uzavřít i s menší hodnotou: „✓ Pro dnešek hotovo“ – série se nepřeruší a do procent se započítá poměr'
   ], en:[
     '🌙 Evening moment: on Home I’ll ask what you want to achieve tomorrow – one thing, one field',
     '🎯 In the morning your goal waits at the top of Home, tick it off with one tap; weekly dots show how you’re doing',
-    '🔔 If you like, I’ll remind you in the evening and the morning summary starts with your goal'
+    '🔔 If you like, I’ll remind you in the evening and the morning summary starts with your goal',
+    '◐ Count habits (like 10 pages) can be closed with a smaller number: “✓ Done for today” – your streak stays and percentages count the ratio'
   ]},
   { v:'5.17.2', items:[
     '🛠️ Drobné opravy a vylepšení',
@@ -2770,7 +2772,11 @@ function hLog(id){ hlIndex(); const a=_hlIdx.get(id); return a?a[0]:undefined; }
 // Splněno podle id (jako some(l=>l.id===…&&l.done)); .done se čte živě z objektů
 function hDone(hid,ds){ hlIndex(); const a=_hlIdx.get(hid+'_'+ds); return !!a&&a.some(l=>l.done); }
 // Den už označený (splněno / nesplněno / přeskočeno) → připomínka se neposílá (4.80)
-function hMarked(hid,ds){ hlIndex(); const a=_hlIdx.get(hid+'_'+ds); return !!a&&a.some(l=>l.done||l.failed||l.skipped); }
+function hMarked(hid,ds){ hlIndex(); const a=_hlIdx.get(hid+'_'+ds); return !!a&&a.some(l=>l.done||l.failed||l.skipped||hlPart(l)); }
+// Den uzavřený s menší hodnotou než cíl (5.18, „Pro dnešek hotovo“): partial:true, hodnota > 0; splněno, ✕ i ⏭ mají přednost.
+// Starší klient pole nezná → den vidí jako rozpracovaný (nevyřízený)
+const hlPart=l=>!!(l&&l.partial===true&&!l.done&&!l.failed&&!l.skipped&&Number(l.value)>0);
+function hPart(hid,ds){ hlIndex(); const a=_hlIdx.get(hid+'_'+ds); return !!a&&a.some(hlPart); }
 // Záznam podle polí habitId a date (místa, která hledala podle polí, ne podle id)
 function hLogHD(hid,ds){ hlIndex(); const a=_hlIdxHD.get(hid+'|'+ds); return a?a[0]:undefined; }
 // Splněno podle polí habitId a date (jako some(... && l.done)); .done se čte živě z objektů
@@ -2954,10 +2960,12 @@ function habitStartDS(h){
   _hStart.set(h,s);
   return s;
 }
-// Stav dne návyku: 'done' | 'miss' | 'neutral' (přeskočeno, štít, pauza, není na řadě, před založením) | 'future'
+// Stav dne návyku: 'done' | 'part' (5.18: počítaný uzavřený s menší hodnotou – do procent poměrem, sérii nepřeruší ani nepřičte)
+// | 'miss' | 'neutral' (přeskočeno, štít, pauza, není na řadě, před založením) | 'future'
 function habitDayState(h,ds,today=toDS()){
   if(ds>today) return 'future';
   if(hDone(h.id,ds)) return 'done';
+  if(h.type==='count'&&!isWeekly(h)&&hPart(h.id,ds)) return 'part';
   const l=hLog(h.id+'_'+ds);
   if(l&&l.skipped) return 'neutral';                       // včetně štítu (frozen, shield)
   if(isHabitPausedOn(h,ds)) return 'neutral';
@@ -3000,7 +3008,13 @@ function calcBestStreak(h){
   return best;
 }
 // Je den návyku započítatelný do procent (neutrální dny se nepočítají do jmenovatele)?
-function habitDayCounts(h,ds,today=toDS()){ const st=habitDayState(h,ds,today); return st==='done'||st==='miss'; }
+function habitDayCounts(h,ds,today=toDS()){ const st=habitDayState(h,ds,today); return st==='done'||st==='part'||st==='miss'; }
+// Podíl dne do procent (5.18): splněno 1, uzavřeno částečně hodnota/cíl, jinak 0
+function habitDayRatio(h,ds,st){
+  if(st==='done') return 1;
+  if(st!=='part') return 0;
+  return Math.min(1,Math.max(0,(Number(hLog(h.id+'_'+ds)?.value)||0)/(Number(h.goal)||1)));
+}
 
 // ── TÝDENNÍ NÁVYKY (4.91): série v týdnech po–ne, cíl týdne podle aktivních dnů ──
 const isWeekly=h=>!!(h&&h.freq&&h.freq.type==='weekly');
@@ -3157,10 +3171,10 @@ function habitShieldSectionHTML(h){
 }
 
 // Proužek 7 teček po–ne (5.13) pro týden dne `day`: jen přehled (neklikací), bez volby „Týden“.
-// done = plná zelená, fail = červený ×, empty = obrys, off = malá tečka (mimo frekvenci, pauza, přeskočeno, před založením), fut = budoucnost
+// done = plná zelená, part = půlka (uzavřeno částečně, 5.18), fail = červený ×, empty = obrys, off = malá tečka (mimo frekvenci, pauza, přeskočeno, před založením), fut = budoucnost
 function habitWeekStripHTML(h,day){
   const today=toDS(), mon=weekStartDS(day);
-  let dots='', nd=0, nf=0;
+  let dots='', nd=0, nf=0, np=0;
   for(let i=0;i<7;i++){
     const ds=addDays(mon,i), l=hLog(h.id+'_'+ds);
     let st;
@@ -3168,11 +3182,11 @@ function habitWeekStripHTML(h,day){
     else if(hDone(h.id,ds)) st='done';
     else if(l?.failed) st='fail';
     else if(isWeekly(h)){ const w=habitWeekDay(h,ds,today); st=w==='open'||w==='wmiss'?'empty':'off'; } // stejné stavy jako řádek týdne
-    else st=habitDayState(h,ds,today)==='miss'?'empty':'off';
-    if(st==='done') nd++; else if(st==='fail') nf++;
+    else { const s=habitDayState(h,ds,today); st=s==='miss'?'empty':s==='part'?'part':'off'; }
+    if(st==='done') nd++; else if(st==='fail') nf++; else if(st==='part') np++;
     dots+=`<span class="hws-d hws-${st}${ds===today?' hws-today':''}">${st==='fail'?'×':''}</span>`;
   }
-  return `<span class="hws" role="img" aria-label="${tH('hb.weekStripAria',{done:nd,fail:nf})}">${dots}</span>`;
+  return `<span class="hws" role="img" aria-label="${tH('hb.weekStripAria',{done:nd,fail:nf})}${np?tH('hb.weekStripAriaP',{n:np}):''}">${dots}</span>`;
 }
 // ch (4.89): {cls, next} = třídy spojnice rutiny a příznak dalšího kroku
 function buildHabitCard(h,ch){
@@ -3184,6 +3198,8 @@ function buildHabitCard(h,ch){
   const val=Number(log?.value)||0;
   const goal=Number(h.goal)||1;
   const todayDS=toDS(new Date());
+  const partOk=h.type==='count'&&!isWeekly(h); // „Pro dnešek hotovo“ jen u denního a „dny v týdnu“ počítaného návyku (5.18)
+  const parted=partOk&&hlPart(log);
   const linkedGoal=h.goalId?goals.find(x=>x.id===h.goalId):null;
   const pauseNow=habitPauseOn(h,habitDay);
   const isPaused=!!pauseNow;
@@ -3227,7 +3243,7 @@ function buildHabitCard(h,ch){
   // 5.10: kompaktní karta – čip frekvence jen u konkrétních dnů (každý den je výchozí, týdenní má pilulku týdne)
   const streakHtml=(weekly
     ? weekPill+streakBadge
-    : streak>0 ? streakBadge : `<span style="color:var(--text3);font-size:11px">${h.type==='count'&&val>0&&val<goal?tH('hb.leftCnt',{n:goal-val}):tH('hb.startToday')}</span>`) // 5.13: rozpracovaný počítaný „Ještě 18 ×“
+    : streak>0 ? streakBadge : `<span style="color:var(--text3);font-size:11px">${parted?tH('hb.partShort'):h.type==='count'&&val>0&&val<goal?tH('hb.leftCnt',{n:goal-val}):tH('hb.startToday')}</span>`) // 5.13: rozpracovaný počítaný „Ještě 18 ×“, 5.18 uzavřený „◐ Uzavřeno“
     +(freq.type==='days'?`<span class="habit-freq-badge hb-freq-days">${freqLabel}</span>`:''); // 4.90: čipy ve vlastním <span> (nelámou se uvnitř)
 
   // Řádek týdne jen s volbou „Týden“ nad seznamem (5.10), jinak v detailu návyku
@@ -3236,10 +3252,14 @@ function buildHabitCard(h,ch){
   const cardDone = h.type==='count' ? (val>=goal) : done;
   // 5.13: ✕ Nesplněno vedle ⏭ (dnes i otevřený den, ne budoucnost); druhé klepnutí vrátí den na prázdný
   const failBtn=habitDay<=todayDS?`<button type="button" class="hb-fail${failed?' on':''}" data-a0="${esc(h.id)}" aria-pressed="${!!failed}" onclick="failHabitDay(this.dataset.a0,'${habitDay}')" title="${tH('hb.failBtn')}" aria-label="${tH('hb.failBtn')}"><span aria-hidden="true">✕</span></button>`:'';
+  // 5.18: ✓ Pro dnešek hotovo – rozpracovaný počítaný (0 < hodnota < cíl) uzavře den částečně; uzavřený ◐ = Uzavřeno – vrátit
+  const partLbl=parted?tH('hb.partOn'):habitDay===todayDS?tH('hb.partBtn'):tH('hb.partBtnDay');
+  const partBtn=partOk&&habitDay<=todayDS&&!failed&&!(log&&log.skipped)&&(parted||(val>0&&val<goal))
+    ?`<button type="button" class="hb-part${parted?' on':''}" data-a0="${esc(h.id)}" aria-pressed="${parted}" onclick="partHabitDay(this.dataset.a0,'${habitDay}')" title="${partLbl}" aria-label="${partLbl}"><span aria-hidden="true">${parted?'◐':'✓'}</span></button>`:'';
   const skipBtn=habitDay===todayDS?`<button type="button" class="hb-skip${(log&&log.skipped)?' on':''}" data-a0="${esc(h.id)}" onclick="skipHabitDay(this.dataset.a0,'${habitDay}')" title="${(log&&log.skipped)?tH('hb.unskip'):tH('hb.skipToday')}" aria-label="${(log&&log.skipped)?tH('hb.unskip'):tH('hb.skipToday')}"><span>${(log&&log.skipped)?tH('hb.skipped'):'⏭'}</span></button>`:'';
 
   // 5.10: kompaktní karta – emoji, název, série, kroužek (u počítaného − hodnota +); šipky ▲▼ jsou v úpravě návyku, Sdílet v detailu
-  return `<div class="habit-card${cardDone?' done':failed?' hb-failed':''}${ch?ch.cls:''}${ch&&ch.next?' hb-next':''}" data-drag-id="${esc(h.id)}">
+  return `<div class="habit-card${cardDone?' done':failed?' hb-failed':parted?' hb-parted':''}${ch?ch.cls:''}${ch&&ch.next?' hb-next':''}" data-drag-id="${esc(h.id)}">
     <div class="habit-card-top${h.type==='count'&&!isPaused?' cnt':''}">
       <div class="habit-emoji" data-a0="${esc(h.id)}" onclick="openHabitDetail(this.dataset.a0)" style="cursor:pointer" title="${tH('hb.historyTitle')}">${esc(h.emoji||'🎯')}</div>
       <div class="habit-info" data-a0="${esc(h.id)}" onclick="openHabitDetail(this.dataset.a0)" style="cursor:pointer" title="${tH('hb.historyTitle')}">
@@ -3260,7 +3280,7 @@ function buildHabitCard(h,ch){
                 <div style="font-size:9px;color:var(--text3)">/${goal} ✎</div>
               </div>
               <button class="cnt-btn" data-a0="${esc(h.id)}" aria-label="${tH('a11y.moreName',{name:h.name})}" onclick="adjustHabit(this.dataset.a0,'${habitDay}',1,${goal})">+</button>
-              ${failBtn}${skipBtn}
+              ${partBtn}${failBtn}${skipBtn}
             </div>`
           : `<div class="habit-ctl hb-ctl-yn">
               <div class="habit-check ${hState==='done'?'done':hState==='failed'?'failed':''}" role="button" tabindex="0" aria-pressed="${hState==='done'}" aria-label="${tH('hb.checkAria',{name:h.name})}" data-a0="${esc(h.id)}" onclick="toggleHabit(this.dataset.a0,'${habitDay}','${hState}')">${hState==='done'?'✓':hState==='failed'?'✕':''}</div>
@@ -3296,6 +3316,7 @@ function habitWeekTableHTML(h,day,inDetail){
     const isFailed=l&&l.failed;
     const isZero=l&&!l.done&&!l.failed&&!l.manual&&l.value===0;
     const isPartial=l&&l.value>0&&!l.done&&!l.failed;
+    const isPClosed=h.type==='count'&&!weekly&&hlPart(l); // 5.18: uzavřeno částečně = půlka
     const isToday=ds===todayDS;
     const isHabitDay=ds===habitDay;
     const isSkipped=l&&l.skipped;
@@ -3312,6 +3333,7 @@ function habitWeekTableHTML(h,day,inDetail){
     else if(isSkipped) cls+=' skipped';
     else if(isFailed) cls+=' failed';
     else if(isZero) cls+=' failed';
+    else if(isPClosed) cls+=' pdone';
     else if(isPartial) cls+=' partial';
     else if(wDay==='rest') cls+=' rest';
     else if(isPre) cls+=' pre';
@@ -3329,6 +3351,7 @@ function habitWeekTableHTML(h,day,inDetail){
     else if(isSkipped) inner='⏭';
     else if(isFailed) inner='✕';
     else if(isZero) inner=`<span style="font-size:10px;color:var(--red)">0</span>`;
+    else if(isPClosed) inner='◐';
     else if(isPartial) inner=`<span style="font-size:10px">${Number(l.value)||0}</span>`;
     else if(wDay==='rest') inner='·';
     else if(isPre||isToday||isHabitDay) inner='';
@@ -3359,7 +3382,7 @@ window.toggleHabitPending=()=>{
 function isHabitPending(h,ds){
   if(!h||h.archived) return false;
   const l=hLog(h.id+'_'+ds);
-  if(l&&(l.done||l.failed||l.skipped)) return false;
+  if(l&&(l.done||l.failed||l.skipped||hlPart(l))) return false; // 5.18: i uzavřeno částečně
   if(isWeekly(h)) return habitWeekDay(h,ds)==='open';      // týden běží a cíl ještě není splněný
   return habitDayState(h,ds)==='miss';                     // splněno, přeskočeno, pauza, mimo dny, před založením, budoucnost
 
@@ -3396,7 +3419,7 @@ function chainNextStep(steps,ds){ return (steps||[]).find(s=>isHabitPending(s,ds
 function chainProgress(steps,ds){
   let done=0,total=0;
   // Týdenní krok (4.91) se počítá, jen když je dnes splněný nebo nevyřízený (ve splněném týdnu je neutrální)
-  (steps||[]).forEach(s=>{ const st=habitDayState(s,ds); if(st==='done'){done++;total++;} else if(isWeekly(s)?isHabitPending(s,ds):st==='miss') total++; });
+  (steps||[]).forEach(s=>{ const st=habitDayState(s,ds); if(st==='done'){done++;total++;} else if(st==='part'||(isWeekly(s)?isHabitPending(s,ds):st==='miss')) total++; });
   return {done,total};
 }
 const CHAIN_NAME={morning:'hb.chain.name.morning',day:'hb.chain.name.day',evening:'hb.chain.name.evening'};
@@ -3691,7 +3714,8 @@ function renderHabits(){
     // Splněno / na řadě ve zvolený den (4.99): bez pauzy a neutrálních dnů; týdenní jen ten den splněný (na Domů se nepočítá, viz habitDueOrDone)
     const dueG=groupHabits.filter(h=>habitDueOrDone(h,habitDay));
     const doneCount=dueG.filter(h=>hDone(h.id,habitDay)).length;
-    const pct=dueG.length?Math.round(doneCount/dueG.length*100):0;
+    // 5.18: uzavřený částečně se do % počítá poměrem hodnota/cíl (do „x/y“ ne)
+    const pct=dueG.length?Math.round(dueG.reduce((a,h)=>a+habitDayRatio(h,habitDay,habitDayState(h,habitDay)),0)/dueG.length*100):0;
     const pctCls=!dueG.length?'zero':pct===100?'full':pct>0?'partial':'zero';
 
     // Is group open? Default: all open (i při filtru jde skupinu sbalit)
@@ -3873,16 +3897,16 @@ function renderHabitDetail(h) {
   const nowD = new Date();
   const thisMonthKey = today.slice(0,7);
   const doneThisMonth = logs.filter(l => l.date.startsWith(thisMonthKey)).length;
-  let monthTotal = 0;
-  for (let ds = thisMonthKey + '-01'; ds <= today; ds = addDays(ds, 1)) if (habitDayCounts(h, ds, today)) monthTotal++;
-  const pctMonth = monthTotal > 0 ? Math.min(100, Math.round(doneThisMonth / monthTotal * 100)) : 0;
+  let monthTotal = 0, partMonth = 0; // 5.18: uzavřené částečně dny poměrem hodnota/cíl
+  for (let ds = thisMonthKey + '-01'; ds <= today; ds = addDays(ds, 1)) { const st = habitDayState(h, ds, today); if (habitDayCounts(h, ds, today)) monthTotal++; partMonth += st === 'part' ? habitDayRatio(h, ds, st) : 0; }
+  const pctMonth = monthTotal > 0 ? Math.min(100, Math.round((doneThisMonth + partMonth) / monthTotal * 100)) : 0;
 
   // 30/60/90 day success rates (bez neutrálních dnů)
   const calcPct=(days)=>{
     let done=0,total=0,ds=today;
     for(let i=0;i<days;i++){
       const st=habitDayState(h,ds,today);
-      if(st==='done'){total++;done++;} else if(st==='miss') total++;
+      if(st==='done'||st==='part'){total++;done+=habitDayRatio(h,ds,st);} else if(st==='miss') total++;
       ds=addDays(ds,-1);
     }
     return total>0?Math.round(done/total*100):0;
@@ -3904,7 +3928,7 @@ function renderHabitDetail(h) {
     let done=0,total=0;
     for(let i=0,ds=today;i<HL_STREAK_MAX&&ds>=from;i++,ds=addDays(ds,-1)){
       const s=habitDayState(h,ds,today);
-      if(s==='done'){total++;done++;} else if(s==='miss') total++;
+      if(s==='done'||s==='part'){total++;done+=habitDayRatio(h,ds,s);} else if(s==='miss') total++;
     }
     return total>0?Math.round(done/total*100):0;
   })();
@@ -3923,14 +3947,14 @@ function renderHabitDetail(h) {
   else for (let i = 11; i >= 0; i--) {
     const wEnd = new Date(); wEnd.setDate(wEnd.getDate() - i * 7);
     const wStart = new Date(wEnd); wStart.setDate(wEnd.getDate() - 6);
-    let done = 0, total = 0;
+    let done = 0, total = 0, part = 0, pv = 0; // 5.18: částečný den zvlášť (v % poměrem)
     for (let d = new Date(wStart); d <= wEnd; d.setDate(d.getDate()+1)) {
-      const st = habitDayState(h, toDS(d), today);
-      if (st === 'done') { total++; done++; } else if (st === 'miss') total++;
+      const ds = toDS(d), st = habitDayState(h, ds, today);
+      if (st === 'done') { total++; done++; } else if (st === 'part') { total++; part++; pv += habitDayRatio(h, ds, st); } else if (st === 'miss') total++;
     }
-    const pct = total > 0 ? Math.round(done/total*100) : 0;
+    const pct = total > 0 ? Math.round((done + pv)/total*100) : 0;
     const label = wEnd.getDate() + '.' + (wEnd.getMonth()+1);
-    weeks.push({pct, label, title: tH('hd.weekTitle',{done,total,pct})});
+    weeks.push({pct, label, title: tH('hd.weekTitle',{done,total,pct}) + (part ? tH('hb.partN', {n: part}) : '')});
   }
   const maxPct = Math.max(...weeks.map(w => w.pct), 1);
 
@@ -3980,6 +4004,7 @@ function renderHabitDetail(h) {
     let cls = 'hd-day-cell';
     if (st === 'future') cls += ' empty';
     else if (st === 'done') cls += ' done';
+    else if (st === 'part') cls += ' part';
     else if (isFrozen) cls += ' frozen';
     else if (isPausedDay) cls += ' paused';
     else if (wDay === 'rest') cls += ' rest';
@@ -3988,9 +4013,9 @@ function renderHabitDetail(h) {
     else cls += ' miss';
     if (wk && wk.state === 'miss' && !isPausedDay && !isFrozen) cls += ' wk-miss';
     if (isToday) cls += ' today';
-    const dTitle = fmtDate(new Date(ds+'T12:00:00'),'dm') + (wk && (wk.state === 'met' || wk.state === 'miss') ? ' · ' + t(wk.state === 'met' ? 'hd.wk.metTitle' : 'hd.wk.missTitle', {done: wk.done, n: wk.target}) : '');
-    const tap = isFuture ? '' : ` role="button" tabindex="0"${wk ? ` aria-label="${esc(dTitle)}"` : ''} data-a0="${esc(h.id)}" data-a1="${esc(ds)}" onclick="hdDayTap(this.dataset.a0,this.dataset.a1)" style="cursor:pointer"`;
-    cells += `<div class="${cls}" title="${esc(dTitle)}"${tap}>${isDone ? '✓' : isFuture ? '' : isFrozen ? '❄️' : isPausedDay ? '⏸' : day}</div>`;
+    const dTitle = fmtDate(new Date(ds+'T12:00:00'),'dm') + (st === 'part' ? ' · ' + t('hb.partTitle', {v: Number(dl?.value) || 0, g: Number(h.goal) || 1}) : '') + (wk && (wk.state === 'met' || wk.state === 'miss') ? ' · ' + t(wk.state === 'met' ? 'hd.wk.metTitle' : 'hd.wk.missTitle', {done: wk.done, n: wk.target}) : '');
+    const tap = isFuture ? '' : ` role="button" tabindex="0"${wk || st === 'part' ? ` aria-label="${esc(dTitle)}"` : ''} data-a0="${esc(h.id)}" data-a1="${esc(ds)}" onclick="hdDayTap(this.dataset.a0,this.dataset.a1)" style="cursor:pointer"`;
+    cells += `<div class="${cls}" title="${esc(dTitle)}"${tap}>${isDone ? '✓' : isFuture ? '' : st === 'part' ? '◐' : isFrozen ? '❄️' : isPausedDay ? '⏸' : day}</div>`;
   }
 
   const monthsHtml = `
@@ -4355,12 +4380,15 @@ window.adjustHabit=async(hid,date,delta,goal)=>{
   const logId=hid+'_'+date;
   const ex=habitLogs.find(l=>l.id===logId);
   const cur=Number(ex?.value)||0; // záznam štítu nemá value → jinak NaN
+  const wasPart=hlPart(ex); // před zápisem (putHabitLog mění záznam v paměti)
   const newVal=Math.max(0,cur+delta);
   if(delta>0 && newVal>=goal && cur<goal) { xpPop(hid, XP.habit); installUnlock('habits'); }
   if(newVal===0){
     await delHabitLog(logId);
   } else {
-    const w=putHabitLog({id:logId,habitId:hid,date,done:newVal>=goal,value:newVal});
+    // 5.18: změna hodnoty zruší uzavření dne (partial:false jen u uzavřeného, paměť i dokument)
+    const w=putHabitLog({id:logId,habitId:hid,date,done:newVal>=goal,value:newVal,...(ex?.partial?{partial:false}:{})});
+    if(wasPart&&newVal<goal) toast(t('hb.partReopen'));
     if(delta>0 && newVal>=goal && cur<goal) chainAfter(hid,date,'done'); // přechod přes cíl (4.89)
     await w;
   }
@@ -4476,6 +4504,28 @@ window.failHabitDay=async(hid,date)=>{
   if(!wasFailed&&h?.type==='count'){
     undoNote(`${h.name} · ${t('hb.failed')}`,async()=>{
       const r=backup?putHabitLog(backup):hbClearLog(hid,date);
+      renderHabits();
+      try{ await r; }finally{ renderHabits(); }
+    },10000);
+  }
+  renderHabits();
+  try{ await w; }
+  catch(e){ toast(t('common.saveFailed',{err:userErr(e)})); }
+  finally{ renderHabits(); }
+};
+// ✓ Pro dnešek hotovo (5.18): počítaný návyk s 0 < hodnota < cíl uzavře den (partial:true, merge), druhé klepnutí uzavření zruší.
+// Paměť hned, zápis se dočká; Vrátit (10 s) vrátí den do rozpracovaného stavu. Lišta rutiny se neukazuje (je tu lišta Vrátit),
+// další krok rutiny uzavřený krok přeskočí sám (isHabitPending)
+window.partHabitDay=async(hid,date)=>{
+  if(!CU||date>toDS()) return;
+  const h=habits.find(x=>x.id===hid), logId=hid+'_'+date, l=hLog(logId);
+  if(!h||h.type!=='count'||isWeekly(h)||!l) return;
+  const goal=Number(h.goal)||1, v=Number(l.value)||0, on=hlPart(l);
+  if(!on&&!(v>0&&v<goal&&!l.done&&!l.failed&&!l.skipped)) return;
+  const w=putHabitLog({id:logId,habitId:hid,date,partial:!on},true);
+  if(!on){
+    undoNote(t('hb.partClosed',{name:h.name,v,g:goal}),async()=>{
+      const r=hlPart(hLog(logId))?putHabitLog({id:logId,habitId:hid,date,partial:false},true):null; // mezitím změněný den nepřepisovat
       renderHabits();
       try{ await r; }finally{ renderHabits(); }
     },10000);
@@ -4618,8 +4668,8 @@ window.directInput=async(hid,date,curVal,goal)=>{
     modal.remove();
     if(isNaN(newVal)||newVal<0){toast(t('hb.di.bad'));return;}
     if(newVal>=goal) installUnlock('habits');
-    const was=hDone(hid,date);
-    const w=putHabitLog({id:logId,habitId:hid,date,done:newVal>=goal,value:newVal});
+    const was=hDone(hid,date), ex=hLog(logId);
+    const w=putHabitLog({id:logId,habitId:hid,date,done:newVal>=goal,value:newVal,...(ex?.partial?{partial:false}:{})}); // 5.18: zruší uzavření
     toast(t('hb.di.logged',{n:newVal}));
     if(!was&&newVal>=goal) chainAfter(hid,date,'done'); // přechod přes cíl (4.89)
     await w;
@@ -5153,19 +5203,19 @@ function renderHabitMonth() {
       }
       return {h, done, total, pct: total>0 ? Math.round(done/total*100) : 0, wk: true};
     }
-    let total=0, done=0, ds=todayDS;
-    // Neutrální dny (pauza, přeskočeno, štít, mimo frekvenci) se nepočítají
+    let total=0, done=0, part=0, pv=0, ds=todayDS;
+    // Neutrální dny (pauza, přeskočeno, štít, mimo frekvenci) se nepočítají; 5.18: částečný den zvlášť, do % poměrem
     for(let i=0; i<days; i++, ds=addDays(ds,-1)){
       const st = habitDayState(h, ds, todayDS);
-      if(st==='done'){ total++; done++; } else if(st==='miss') total++;
+      if(st==='done'){ total++; done++; } else if(st==='part'){ total++; part++; pv+=habitDayRatio(h, ds, st); } else if(st==='miss') total++;
     }
-    const pct = total>0 ? Math.round(done/total*100) : 0;
-    return {h, done, total, pct};
+    const pct = total>0 ? Math.round((done+pv)/total*100) : 0;
+    return {h, done, total, pct, part, pv};
   }).sort((a,b)=>b.pct-a.pct);
 
   const overallDone = stats.reduce((s,x)=>s+x.done,0);
   const overallTotal = stats.reduce((s,x)=>s+x.total,0);
-  const overallPct = overallTotal>0 ? Math.round(overallDone/overallTotal*100) : 0;
+  const overallPct = overallTotal>0 ? Math.round(stats.reduce((s,x)=>s+x.done+(x.pv||0),0)/overallTotal*100) : 0;
   const overallColor = overallPct>=80?'var(--green)':overallPct>=50?'var(--accent)':'var(--red)';
 
   list.innerHTML = `
@@ -5174,7 +5224,7 @@ function renderHabitMonth() {
       <div style="font-size:42px;font-weight:700;color:${overallColor};font-family:'Playfair Display',serif">${overallPct}%</div>
       <div style="font-size:13px;color:var(--text3)">${tH('hb.m.done',{done:overallDone,total:overallTotal})}</div>
     </div>
-    ${stats.map(({h,done,total,pct,wk})=>{
+    ${stats.map(({h,done,total,pct,wk,part})=>{
       const color = pct>=80?'var(--green)':pct>=50?'var(--accent)':'var(--red)';
       return `<div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px">
         <span style="font-size:22px">${esc(h.emoji||'🎯')}</span>
@@ -5183,7 +5233,7 @@ function renderHabitMonth() {
           <div style="background:var(--card2);border-radius:6px;height:6px;overflow:hidden">
             <div style="width:${pct}%;height:100%;background:${color};border-radius:6px;transition:width .4s"></div>
           </div>
-          <div style="font-size:11px;color:var(--text3);margin-top:3px">${wk?tNH('hb.m.weeks',total,{met:done,total}):tH('hb.m.days',{done,total})}</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:3px">${wk?tNH('hb.m.weeks',total,{met:done,total}):tH('hb.m.days',{done,total})+(part?tH('hb.partN',{n:part}):'')}</div>
         </div>
         <div style="font-size:18px;font-weight:700;color:${color};min-width:40px;text-align:right">${pct}%</div>
       </div>`;
@@ -8421,7 +8471,7 @@ window.ydCnt = (hid, d) => {
   const goal = Number(h.goal) || 1, cur = Number(l?.value) || 0, nv = d === 'goal' ? goal : Math.max(0, cur + d);
   if (nv === cur) return;
   if (nv >= goal && cur < goal) installUnlock('habits');
-  ydAfter(nv === 0 ? delHabitLog(id) : putHabitLog({id, habitId: hid, date: y, done: nv >= goal, failed: false, skipped: false, value: nv}));
+  ydAfter(nv === 0 ? delHabitLog(id) : putHabitLog({id, habitId: hid, date: y, done: nv >= goal, failed: false, skipped: false, value: nv, ...(l?.partial ? {partial: false} : {})}));
 };
 const ydShielded = l => !!(l && l.shield && !l.done);
 const ydLeft = () => { if (!_yd) return 0; const y = addDays(_yd.day, -1); return _yd.ids.filter(id => !hMarked(id, y)).length; };
@@ -10500,7 +10550,7 @@ function calcWeekSummaryRaw(mon){
     for(const h of habits){
       if(!h||h.freq?.type==='weekly'||(h.archived&&!hDone(h.id,ds))) continue;
       const st=habitDayState(h,ds,today);
-      if(st==='done'){ dd++; dn++; } else if(st==='miss'&&ds<today) dd++;
+      if(st==='done'||st==='part'){ dd++; dn+=habitDayRatio(h,ds,st); } else if(st==='miss'&&ds<today) dd++; // 5.18: částečný poměrem
     }
     due+=dd; done+=dn; return dd?Math.round(dn/dd*100):null;
   });
@@ -14346,12 +14396,12 @@ function buildHabitMirror(hid) {
   const freq = {type: ['daily','weekly','days'].includes(fr.type) ? fr.type : 'daily'};
   if(freq.type === 'weekly') freq.times = clampInt(fr.times || 3, 1, 7);
   if(freq.type === 'days') freq.days = [...new Set((Array.isArray(fr.days) ? fr.days : []).map(Number))].filter(x => Number.isInteger(x) && x >= 0 && x <= 6).slice(0, 7);
-  // 7 dní, nejstarší → dnes: 1 splněno, 0 ne, - přeskočeno / neaktivní den
+  // 7 dní, nejstarší → dnes: 1 splněno, 0 ne, - přeskočeno / neaktivní den / uzavřeno částečně (5.18, série drží)
   let last7 = '';
   for(let i = 6; i >= 0; i--) {
     const x = dayAt(i), ds = toDS(x), l = hLog(hid + '_' + ds);
     const off = freq.type === 'days' && !freq.days.includes(x.getDay());
-    last7 += hDone(hid, ds) ? '1' : (l?.skipped || off || isHabitPausedOn(h, ds) || habitWeekDay(h, ds, today) === 'rest') ? '-' : '0';
+    last7 += hDone(hid, ds) ? '1' : (l?.skipped || habitDayState(h, ds, today) === 'part' || off || isHabitPausedOn(h, ds) || habitWeekDay(h, ds, today) === 'rest') ? '-' : '0';
   }
   let doneDate = '';
   for(let i = 0; i < 60 && !doneDate; i++) { const ds = toDS(dayAt(i)); if(hDone(hid, ds)) doneDate = ds; }
@@ -24585,7 +24635,7 @@ function rDash(){
     const dueH=habitsDue(today);
     const doneTodayH=dueH.filter(h=>hDone(h.id,today)).length;
     const totalH=dueH.length;
-    const pct=totalH?Math.round(doneTodayH/totalH*100):0;
+    const pct=totalH?Math.round(dueH.reduce((a,h)=>a+habitDayRatio(h,today,habitDayState(h,today)),0)/totalH*100):0; // 5.18: částečný poměrem
     const pctColor=pct===100?'var(--green)':pct>50?'var(--accent)':'var(--accent2)';
     // 5.10: nevyřízené nahoru (stabilně), pořadí se zafixuje při prvním vykreslení dne/relace – po klepnutí
     // se řádky nepřeřadí (jinak by druhé klepnutí trefilo jiný návyk), nové návyky jdou na konec
@@ -24597,6 +24647,7 @@ function rDash(){
       const paused=isHabitPausedOn(hb,today);
       const done=log?.done||false;
       const failed=log?.failed||false;
+      const part=!done&&!failed&&habitDayState(hb,today)==='part'; // 5.18: uzavřeno částečně = půlka
       const isCount=hb.type==='count';
       const val=isCount?(log?.value||0)+'/'+hb.goal:'';
       const streak=habitStreak(hb.id,today);
@@ -24604,7 +24655,7 @@ function rDash(){
       const wk=isWeekly(hb)?habitWeekStat(hb,weekStartDS(today),today):null;
       // Kroužek (5.10): splní přímo (dotyková plocha 44 px), klik vedle otevře Návyky; pozastavený návyk kroužek nemá
       return `<div class="dw-habit-row">
-        ${paused?`<span class="dw-hpause" aria-hidden="true">⏸</span>`:`<button type="button" class="dw-hbtn" data-a0="${esc(hb.id)}" aria-pressed="${!!done}" aria-label="${tH('hb.checkAria',{name:hb.name})}" onclick="event.stopPropagation();dwHabitTap(this.dataset.a0)"><span class="dw-hcheck ${done?'done':failed?'failed':''}" aria-hidden="true">${done?'✓':failed?'✕':''}</span></button>`}
+        ${paused?`<span class="dw-hpause" aria-hidden="true">⏸</span>`:`<button type="button" class="dw-hbtn" data-a0="${esc(hb.id)}" aria-pressed="${!!done}" aria-label="${tH('hb.checkAria',{name:hb.name})}" onclick="event.stopPropagation();dwHabitTap(this.dataset.a0)"><span class="dw-hcheck ${done?'done':failed?'failed':part?'part':''}" aria-hidden="true">${done?'✓':failed?'✕':''}</span></button>`}
         <div class="dw-hname">${esc(hb.emoji)} ${esc(hb.name)}</div>
         ${val?`<div class="dw-hval">${val}</div>`:''}
         ${wk?(wk.state==='none'?'':`<div class="dw-hfire"${wk.state==='met'?' style="color:var(--green);font-weight:700"':''}>${wk.state==='met'?'✓':''}${wk.done}/${wk.target}</div>`)
@@ -26064,8 +26115,8 @@ function buildChatContext(question=''){
     act.slice(0,20).forEach(h=>{
       const f=(h.freq&&typeof h.freq==='object')?h.freq:{type:'daily'};
       const st=habitDayState(h,today), l=hLog(h.id+'_'+today);
-      // ⬜ na řadě a nesplněno (pozastavený nikdy), ⏭️ přeskočeno, ➖ dnes není na řadě
-      const mark=st==='done'?'✅':l&&l.skipped?'⏭️':(isWeekly(h)?isHabitPending(h,today):st==='miss')?'⬜':'➖';
+      // ⬜ na řadě a nesplněno (pozastavený nikdy), ◐ uzavřeno částečně, ⏭️ přeskočeno, ➖ dnes není na řadě
+      const mark=st==='done'?'✅':st==='part'?'◐':l&&l.skipped?'⏭️':(isWeekly(h)?isHabitPending(h,today):st==='miss')?'⬜':'➖'; // ◐ uzavřeno s menší hodnotou (5.18)
       // Streak: stejná logika jako karta (dnešní nesplněný den, pauza ani přeskočení sérii nepřeruší)
       const streak=habitStreak(h.id,today);
       let wk='';
