@@ -242,3 +242,10 @@
 - gaKey `|w` stejný pro všechny mazlíčky – víc „Mám u sebe“ do 10 s se sloučí; dát `'|'+x.ref` nebo doplnit gf.more.
 - en `hc.text` (souhlas se zdravím) má „AI companion“ – sjednotit s „buddy“ jen s rozhodnutím uživatele (právní text).
 - Server push notifyFamily u „Mám u sebe“ dál píše „změnil událost“.
+
+## Z 5.18 (cíl na zítra, částečné splnění návyku)
+- Zápis návyku z AI chatu: v paměti zůstane partial:true (opraví snapshot) – přidat partial:false.
+- Zrcadlo návyků ve skupině reaguje jen na změnu `done`, ne `partial`.
+- Večerní push při done=0, closed>0, left>0 píše „Splnil jsi 0 z N“ – varianta se zmínkou o uzavřených.
+- Starší klient vidí částečný den jako zmeškaný (jen přechod).
+- Cíl: sdílení seznamu s 🎯 do skupiny – upozornění; 🔔 bez času + ranní souhrn = 2 notifikace.

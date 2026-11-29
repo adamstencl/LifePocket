@@ -2044,9 +2044,9 @@ exports.sendScheduledNotifications = onSchedule(
             const total = dueDocs.length;
             if (total > 0) {
               const dueIds = new Set(dueDocs.map(d => d.id));
-              // Jeden dotaz: splněné nebo uzavřené částečně (5.18, partial) – žádný dotaz navíc, čtou se jen tyto záznamy
-              const logsSnap = await db.collection(`users/${uid}/habitLogs`)
-                .where(Filter.and(Filter.where('date', '==', today), Filter.or(Filter.where('done', '==', true), Filter.where('partial', '==', true)))).get();
+              // Jeden dotaz na dnešní záznamy (nejvýš 1 na návyk); splněné / uzavřené částečně (5.18) se filtrují níž.
+              // Bez OR – jednoduchá rovnost nepotřebuje složený index a nemůže shodit zbytek processUser.
+              const logsSnap = await db.collection(`users/${uid}/habitLogs`).where('date', '==', today).get();
               // Počítej jen dnešní návyky (ne archivované / pozastavené); uzavřený částečně nezbývá
               let done = 0, closed = 0;
               logsSnap.docs.forEach(l => {
