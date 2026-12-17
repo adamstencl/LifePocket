@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Píchačky",
+  "short_name": "Píchačky",
+  "description": "Naskenuj kód, čas běží. Naskenuj znovu, čas je zapsaný.",
+  "lang": "cs",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b35d1",
+  "theme_color": "#1b35d1",
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
