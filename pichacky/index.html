@@ -241,7 +241,7 @@ function punch(at,scan){
 }
 function flush(){
   if(!pend||!fresh||busy)return;
-  const p=pend;pend=null;
+  const p=pend;pend=null;hero();
   if(p.scan){navigator.vibrate?.(80);try{location.replace('#prehled')}catch{location.hash='prehled'}scrollTo(0,0)}
   punch(p.at,p.scan);
 }
