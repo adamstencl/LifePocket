@@ -3332,3 +3332,9 @@ exports.adminFeedback = onCall({cors: true, region: 'europe-west1', maxInstances
     .filter(u => typeof u === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length <= 300000).slice(0, 3);
   return {id: path, msg: admStr(x.msg, 2000), v: admStr(x.v, 12), ts: toMillis(x.createdAt), u: admUid(s.ref), images};
 });
+
+// ── Píchačky: odpracované hodiny (lifepocket.app/pichacky/) ──
+// Samostatná PWA s vlastní kolekcí `pichacky`, s účty a daty LifePocketu nesouvisí. Oprávnění dává číslo + PIN,
+// pak klíč zařízení. Logika, tvar dat a stavové kódy jsou v functions/pichacky.js (jde testovat bez Firebase).
+exports.pichacky = onRequest({region: 'europe-west1', cors: WQ_ORIGINS, invoker: 'public', maxInstances: 5, timeoutSeconds: 30},
+  require('./pichacky').createHandler(db, {docId: FieldPath.documentId()}));

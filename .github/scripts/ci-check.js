@@ -58,6 +58,7 @@ checkSyntax('sw.js', false);
 checkSyntax('pwa.js', false);
 checkSyntax('functions/index.js', false);
 checkSyntax('functions/i18n-server.js', false);
+checkSyntax('functions/pichacky.js', false);
 
 console.log('JSON');
 ['manifest.json', 'firebase.json', 'functions/package.json', 'support.json', 'firestore.indexes.json'].forEach(checkJson);
