@@ -29569,7 +29569,6 @@ async function analyzeEntry(text, wantMood, entryId) {
 }
 
 window.autoDetectMood = async () => {
-  if (!AI_ON) return; // 5.18.1: AI vypnutá
   const text = document.getElementById('j-text').value.trim();
   if (text.length < 20) { toast(t('nt.writeFirst')); return; }
 
