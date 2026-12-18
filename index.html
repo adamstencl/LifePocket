@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="cs"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<html lang="cs" class="no-ai"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
 <!-- Jen origin bez cesty a parametrů (5.17.2): oobCode z odkazu v e-mailu nesmí odejít v Referer -->
 <meta name="referrer" content="strict-origin">
@@ -181,7 +181,10 @@ if('serviceWorker' in navigator)window.addEventListener('load',function(){setTim
           <div class="lp-b-d" data-i18n="landing.w1d">Jeden nákupní seznam, společný kalendář a plán jídel. Co koupí partner, tobě se hned odškrtne.</div></div></li>
         <li class="lp-benefit"><div><div class="lp-b-t" data-i18n="landing.w2t">🔒 Sdílíš jen to, co chceš</div>
           <div class="lp-b-d" data-i18n="landing.w2d">Nákup se skupinou ano, deník a návyky jen pro tebe. Nic se nesdílí samo.</div></div></li>
-        <li class="lp-benefit"><div><div class="lp-b-t" data-i18n="landing.w3t">✨ Parťák, který vidí souvislosti</div>
+        <!-- AI karta jen se zapnutou AI (AI_ON v app.js, 5.18.1); jinak neutrální karta -->
+        <li class="lp-benefit ai-off-only"><div><div class="lp-b-t" data-i18n="landing.w3tOff">🔔 Připomínky, které nezapadnou</div>
+          <div class="lp-b-d" data-i18n="landing.w3dOff">Návyky, pitný režim i události v kalendáři ti připomene notifikace, i když appku zrovna nemáš otevřenou.</div></div></li>
+        <li class="lp-benefit ai-only"><div><div class="lp-b-t" data-i18n="landing.w3t">✨ Parťák, který vidí souvislosti</div>
           <div class="lp-b-d" data-i18n="landing.w3d">AI parťák zná tvůj kalendář, jídelníček i nákup. Na nabitý čtvrtek ti navrhne rychlou večeři a suroviny přidá do seznamu.</div></div></li>
       </ul>
       <!-- Náhled appky (5.15): snímky s ukázkovými daty, lazy (landing se ukáže hned, obrázky ho nebrzdí); v en jiné src přes data-i18n-attr -->
@@ -257,7 +260,8 @@ if('serviceWorker' in navigator)window.addEventListener('load',function(){setTim
       <!-- Věková hranice (5.15): jen v režimu registrace (toggleLoginMode) -->
       <div class="lp-age" id="auth-age" hidden><span data-i18n="auth.age">Aplikace je určena lidem od 15 let.</span> <a href="terms.html" target="_blank" rel="noopener" data-i18n="legal.terms" data-i18n-attr="href:legal.termsUrl">Podmínky použití</a></div>
       <div class="err" id="login-err" role="alert"></div>
-      <div class="privacy" data-i18n="auth.note">🔒 Zdarma a bez reklam · Data jen pro tebe a tvou skupinu · AI přes Anthropic</div>
+      <div class="privacy ai-only" data-i18n="auth.note">🔒 Zdarma a bez reklam · Data jen pro tebe a tvou skupinu · AI přes Anthropic</div>
+      <div class="privacy ai-off-only" data-i18n="auth.noteOff">🔒 Zdarma a bez reklam · Data jen pro tebe a tvou skupinu</div>
       <div class="lp-legal">
         <a href="privacy.html" target="_blank" rel="noopener" data-i18n="legal.privacy" data-i18n-attr="href:legal.privacyUrl">Ochrana osobních údajů</a> ·
         <a href="terms.html" target="_blank" rel="noopener" data-i18n="legal.terms" data-i18n-attr="href:legal.termsUrl">Podmínky použití</a>
@@ -809,14 +813,14 @@ else{try{inv(null);}catch(e){}show();}
       <div class="cook-prompt-wrap">
         <div class="cook-input-card">
           <div class="cook-top-row">
-            <input class="cook-what-input" type="text" id="cook-inp" placeholder="Volitelné – třeba kuře (nebo nech prázdné)" enterkeyhint="go" autocomplete="off" aria-label="Co chceš vařit" data-i18n-attr="placeholder:ck.inpPh;aria-label:ck.inpAria" oninput="cookInpUpd()" onkeydown="if(event.key===&#39;Enter&#39;)askRecipe()">
+            <input class="cook-what-input ai-only" type="text" id="cook-inp" placeholder="Volitelné – třeba kuře (nebo nech prázdné)" enterkeyhint="go" autocomplete="off" aria-label="Co chceš vařit" data-i18n-attr="placeholder:ck.inpPh;aria-label:ck.inpAria" oninput="cookInpUpd()" onkeydown="if(event.key===&#39;Enter&#39;)askRecipe()">
             <div class="cook-btn-row">
-              <button class="btn-cook-gen" id="cook-gen-btn" onclick="askRecipe()" data-i18n="ck.genAny">🎲 Navrhni mi něco</button>
+              <button class="btn-cook-gen ai-only" id="cook-gen-btn" onclick="askRecipe()" data-i18n="ck.genAny">🎲 Navrhni mi něco</button>
               <button class="btn-cook-gen btn-cook-gen--ghost" onclick="openManualRecipe()" data-i18n="ck.mr.title">✏️ Vlastní recept</button>
             </div>
-            <div class="cook-any-hint" id="cook-any-hint" hidden data-i18n="ck.anyHint">Bez zadání navrhnu jídlo hlavně z tvých zásob.</div>
+            <div class="cook-any-hint ai-only" id="cook-any-hint" hidden data-i18n="ck.anyHint">Bez zadání navrhnu jídlo hlavně z tvých zásob.</div>
           </div>
-          <div class="cook-filter-box">
+          <div class="cook-filter-box ai-only">
             <div class="cook-filter-label" id="cook-lbl-type" data-i18n="ck.f.style">Styl</div>
             <div class="cook-chip-scroll" role="group" aria-labelledby="cook-lbl-type">
               <button class="cook-opt-btn active" aria-pressed="true" data-t="any" onclick="setCookType(&#39;any&#39;,this)" data-i18n="cal.all">Vše</button>
@@ -839,7 +843,7 @@ else{try{inv(null);}catch(e){}show();}
 
       <!-- Welcome state - viditelný dokud nepřijde recept -->
       <!-- S uloženými recepty jen krátký řádek (cook-welcome--compact, 5.14) -->
-      <div id="cook-welcome" class="cook-welcome">
+      <div id="cook-welcome" class="cook-welcome ai-only">
         <div class="cw-ico" aria-hidden="true">👨‍🍳</div>
         <div class="cw-t" data-i18n="ck.welcomeT">Co dnes vaříme?</div>
         <div class="cw-x" data-i18n="ck.welcomeX">Napiš, na co máš chuť, nebo nech pole prázdné – Rex ti navrhne celý recept se surovinami a postupem.</div>
@@ -855,7 +859,7 @@ else{try{inv(null);}catch(e){}show();}
           <button class="btn-s" id="btn-save-recipe" data-i18n="ck.saveBtn" onclick="saveRecipe()" style="width:auto;padding:10px 22px">🔖 Uložit</button>
           <button class="btn-s" onclick="openAddToMealplan()" style="width:auto;padding:10px 22px" data-i18n="ck.toMealplan">📅 Do jídelníčku</button>
           <button class="btn-s" onclick="sp(&#39;shopping&#39;)" style="width:auto;padding:10px 22px" data-i18n="ck.toShop">📋 Nákupy</button>
-          <button class="btn-s" onclick="askRecipe()" style="width:auto;padding:10px 22px" data-i18n="ck.another">🔄 Jiný návrh</button>
+          <button class="btn-s ai-only" onclick="askRecipe()" style="width:auto;padding:10px 22px" data-i18n="ck.another">🔄 Jiný návrh</button>
         </div>
         <div id="rc-share" class="rc-share"></div>
       </div>
@@ -969,7 +973,7 @@ else{try{inv(null);}catch(e){}show();}
       <!-- TAB: ZÁSOBY -->
       <div id="shop-section-pantry" style="display:none">
         <div id="shop-pantry-content"></div>
-        <div style="margin-top:16px">
+        <div class="ai-only" style="margin-top:16px">
           <button class="btn-sv" style="width:100%" onclick="aiShopSuggest()" data-i18n="shop.aiSuggest">🤖 AI návrh nákupu z receptů</button>
         </div>
       </div>
@@ -1005,7 +1009,7 @@ else{try{inv(null);}catch(e){}show();}
             <div class="av-chat-info">
               <div class="av-nm-row"><div class="av-chat-name" id="av-nm" data-i18n="home.companion">Společník</div><button type="button" class="av-ren-btn" id="av-ren-btn" onclick="openAvRename()" data-i18n-attr="aria-label:avn.rename;title:avn.rename" aria-label="Přejmenovat" title="Přejmenovat"><span aria-hidden="true">✏️</span></button></div>
               <div id="av-lvl"></div>
-              <div class="av-chat-status" data-i18n="chat.online">● Online</div>
+              <div class="av-chat-status ai-only" data-i18n="chat.online">● Online</div>
               <div class="av-chat-msg" id="av-msg" data-i18n="home.avMsg">Vítej! Jsem tady pro tebe každý den.</div>
               <div id="av-energy" style="padding:0 4px"></div>
             </div>
@@ -1013,7 +1017,9 @@ else{try{inv(null);}catch(e){}show();}
           <div class="av-chat-moods" id="av-moods"></div>
         </div>
         <!-- Day summary bar -->
-        <div class="asstop">
+        <!-- Přehled dne a chat jen se zapnutou AI (5.18.1) -->
+        <p class="av-off-note ai-off-only" data-i18n="chat.offNote">💤 Povídání s parťákem je zatím vypnuté. Postavička, body a odznaky ti zůstávají.</p>
+        <div class="asstop ai-only">
           <div class="dsum-bar" id="dsum-bar">
             <span>🎙️ <strong data-i18n="chat.ds.title">Přehled dne</strong> <span data-i18n="chat.ds.desc">— řekni, co se dnes dělo, a já to zaznamenám</span></span>
             <button class="btn-rec" id="dsBtn" onclick="togDS()" data-i18n="chat.dsBtn">🎤 Nahrát přehled dne</button>
@@ -1025,7 +1031,7 @@ else{try{inv(null);}catch(e){}show();}
           </div>
         </div>
         <!-- Chat -->
-        <div class="chatmsgs" id="chatmsgs">
+        <div class="chatmsgs ai-only" id="chatmsgs">
           <div class="cwelcome" id="cwelcome">
             <span class="cwem" id="cwem">⭐</span>
             <div class="cwtitle" id="cwtitle" data-i18n="chat.cwTitle">Čím ti mohu pomoci?</div>
@@ -1041,8 +1047,8 @@ else{try{inv(null);}catch(e){}show();}
             </div>
           </div>
         </div>
-        <div class="typing" id="typing"><div class="td"></div><div class="td"></div><div class="td"></div></div>
-        <div class="cinput-bar">
+        <div class="typing ai-only" id="typing"><div class="td"></div><div class="td"></div><div class="td"></div></div>
+        <div class="cinput-bar ai-only">
           <div class="cinput-inner">
             <textarea class="cta" id="c-inp" placeholder="Napiš zprávu nebo klepni na 🎤…" data-i18n-attr="placeholder:chat.inpPh" rows="1" onkeydown="ck(event)" oninput="ar(this)"></textarea>
             <button class="btn-mic" id="mic-btn" onclick="togMic()" title="Hlasový vstup" data-i18n-attr="title:chat.micTitle">🎤</button>
@@ -1067,7 +1073,7 @@ else{try{inv(null);}catch(e){}show();}
         <div id="meal-view-toggle" hidden></div>
         <p class="mp-note" id="mp-readonly-note" data-i18n="mp.roNote" hidden>👀 Jídelníček skupiny upravuje její správce. Svůj vlastní si můžeš vést v „Moje“.</p>
         <div class="mp-actions">
-          <button class="btn-s mp-act" id="mp-ai-btn" onclick="generateMealPlanAI()" data-i18n="mp.aiBtn">✨ Navrhnout AI</button>
+          <button class="btn-s mp-act ai-only" id="mp-ai-btn" onclick="generateMealPlanAI()" data-i18n="mp.aiBtn">✨ Navrhnout AI</button>
           <button class="btn-s mp-act" onclick="mealplanToShopping()" data-i18n="mp.toShopBtn">🛒 Do nákupu</button>
         </div>
         <div id="mealplan-content"></div>

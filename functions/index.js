@@ -43,7 +43,9 @@ function normAiConfig(d) {
   const effort = AI_EFFORTS.includes(e) ? e : AI_DEFAULT_EFFORT;
   const cap = Number(d && d.dailyCap);
   const dailyCap = (d && typeof d.dailyCap === 'number' && Number.isFinite(cap) && cap >= 0) ? Math.floor(cap) : AI_DEFAULT_DAILY_CAP;
-  return {model, effort, dailyCap};
+  // Vypínač AI (5.18.1): zapnuto jen při config/ai.enabled === true (chybí-li dokument nebo pole = vypnuto)
+  const enabled = !!(d && d.enabled === true);
+  return {model, effort, dailyCap, enabled};
 }
 
 // Cache v instanci na 5 min; při chybě čtení platí poslední známá (nebo výchozí) hodnota
@@ -174,6 +176,9 @@ exports.claudeProxy = onCall({cors: true, region: 'europe-west1', maxInstances: 
   const L = reqLang(request);
   if (!request.auth) throw new HttpsError('unauthenticated', tS(L, 'err.auth'));
   const uid = request.auth.uid;
+  // AI vypnutá pro všechny (5.18.1): nic se nevolá ani neúčtuje (rateLimits, aiDaily)
+  const aiCfg = await getAiConfig();
+  if (aiCfg.enabled !== true) throw new HttpsError('failed-precondition', tS(L, 'err.aiOff'));
   // Účet s heslem musí mít ověřený e-mail (ochrana proti hromadně zakládaným účtům); Google je ověřený.
   // Token může být až hodinu starý (klient po ověření volá jen reload) → při „neověřeno“ rozhodne Auth
   const tok = request.auth.token || {};
@@ -189,7 +194,6 @@ exports.claudeProxy = onCall({cors: true, region: 'europe-west1', maxInstances: 
 
   // 3. Claude API klíč a volba modelu (cache v instanci; admin přístup, klient config/** číst nemůže)
   const claudeKey = await getClaudeKey(L);
-  const aiCfg = await getAiConfig();
 
   // 4. Rate limiting — max 50 AI volání za den na uživatele + globální denní strop appky
   // (atomicky v jedné transakci, aby paralelní requesty nemohly limity obejít)
