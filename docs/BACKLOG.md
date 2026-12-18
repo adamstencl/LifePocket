@@ -249,3 +249,8 @@
 - Večerní push při done=0, closed>0, left>0 píše „Splnil jsi 0 z N“ – varianta se zmínkou o uzavřených.
 - Starší klient vidí částečný den jako zmeškaný (jen přechod).
 - Cíl: sdílení seznamu s 🎯 do skupiny – upozornění; 🔔 bez času + ranní souhrn = 2 notifikace.
+
+## Z 5.18.1 (vypnutí AI)
+- userErr: mapovat `lp/ai-off` → err.aiOff (expected) – pojistka, kdyby příště chyběl guard.
+- Výzva k pojmenování parťáka kontroluje `includes('rex')` místo `rexOn()` (kosmetika).
+- Meta popisy a `hc.text` dál zmiňují AI společníka – upravit, pokud AI zůstane vypnuté dlouho.

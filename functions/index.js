@@ -60,7 +60,8 @@ async function getAiConfig() {
     cfg = normAiConfig(snap.exists ? snap.data() : null);
   } catch(e) {
     console.error('[LP] Načtení config/ai selhalo:', e.code || e.message);
-    cfg = cachedAiConfig || normAiConfig(null);
+    // Při chybě čtení zachovat model/strop z cache, ale AI bezpečně vypnout (5.18.1)
+    cfg = {...(cachedAiConfig || normAiConfig(null)), enabled: false};
   }
   cachedAiConfig = cfg;
   cachedAiConfigAt = now;
