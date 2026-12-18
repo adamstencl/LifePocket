@@ -1,5 +1,5 @@
 // Píchačky: nejdřív z telefonu (rychlý start i bez signálu), na pozadí se stáhne novější verze
-const PRE='pichacky-', CACHE=PRE+'v3';
+const PRE='pichacky-', CACHE=PRE+'v3b';
 const FILES=["./", "icon-192.png", "icon-512.png", "manifest.webmanifest", "qrcode.js", "sofia-latin-400.woff2", "sofia-latin-600.woff2", "sofia-latin-800.woff2", "sofia-latin-ext-400.woff2", "sofia-latin-ext-600.woff2", "sofia-latin-ext-800.woff2", "sofia-xc-latin-800.woff2"];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(u=>new Request(u,{cache:'no-cache'})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith(PRE)&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
