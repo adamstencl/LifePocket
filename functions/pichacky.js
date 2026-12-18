@@ -1,17 +1,28 @@
 // ── Píchačky (lifepocket.app/pichacky/): číslo + PIN a záloha odpracovaných hodin ──
 // Samostatná kolekce `pichacky`, s daty LifePocketu nesouvisí. Klient do ní nemůže (žádné pravidlo na ni nesedí),
 // čte a zapisuje jen tahle funkce. PIN ani klíč se nikdy neloguje, v databázi jsou jen jejich otisky.
-//   pichacky/{cislo}               {pin: {s, h}, klice: {sha256(klíč): naposledy ms}, chyb, zamcenoDo, zalozeno, limit: {d, n}}
-//   pichacky/{cislo}/zaznamy/{id}  {start, end, est, del, u, s} + den, zacatek, konec, hodin (čitelně do konzole Firebase, u smazaných null)
-//   pichacky/_zakladani            {hodina, n, celkem} (brzda zakládání profilů)
-// Odpověď: 200 | 400 vstup | 401 klíč | 403 {zbyva} | 404 {novy} | 405 metoda | 409 číslo existuje | 423 {zamcenoDo} | 429 strop | 500
+//   pichacky/{cislo}               {pin: {s, h}, silny, klice: {sha256(klíč): naposledy ms}, kliceSpravy: {totéž}, chyb, zamcenoDo, zalozeno, limit: {d, n}, tym: tid|null, pokusy: {h, n}, tymuZalozil}
+//                                  kliceSpravy = přihlášení na stránce správce: nepočítá se do `vice` (telefon kvůli němu nečeká se skenem),
+//                                  po 30 dnech bez použití neplatí a změna PINu s ním chce i starý PIN
+//   pichacky/{cislo}/zaznamy/{id}  {start, end, est, del, u, s, up, zalozeno} + den, zacatek, konec, hodin (čitelně do konzole Firebase, u smazaných null)
+//                                  up: null | 'r' ručně opravil sám | 's' opravil správce (pak i uPred = u verze, ze které správce vycházel)
+//   pichacky/{cislo}/zmeny/{id}    {zaznam, kdo, kdy, pred, po} (jen opravy a jen u lidí v týmu; id od nejnovější)
+//   pichacky/_tymy/seznam/{tid}    {nazev, kod, zalozeno, spravci: [cislo], clenove: {[cislo]: {jmeno, od, do}}}
+//   pichacky/_kody/seznam/{kod}    {tid}
+//   pichacky/_zakladani            {hodina, n, celkem, tymu, tymHodina, tymuHodina} (brzda zakládání profilů a týmů)
+// Správce = je v `spravci`, je aktivní člen a má PIN aspoň na 6 číslic. Vidí a opravuje jen řádky, které začínají v od..do člena.
+// Odpověď: 200 | 400 vstup {duvod} | 401 klíč | 403 {zbyva}, není správce | 404 {novy}, kód, člen nebo řádek | 405 metoda
+//   | 409 číslo existuje, {nazev} jiný tým, {plny}, {bezSpravce}, {posledni}, {radek}, {byvaly} | 412 slabý PIN {pin} | 422 překryv {s}
+//   | 423 {zamcenoDo} | 429 strop | 500
 'use strict';
 const crypto = require('crypto');
 const scrypt = require('util').promisify(crypto.scrypt);
 
 const MINUTA = 60000, HODINA = 60 * MINUTA, DEN = 24 * HODINA;
 const CISLO_RE = /^\d{1,10}$/, PIN_RE = /^\d{4,8}$/, ID_RE = /^[a-z0-9]{4,40}$/;
-const KLICU_MAX = 10;              // zařízení na profil, nejstarší vypadne
+const KOD_ZNAKY = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', ID_ZNAKY = 'abcdefghijklmnopqrstuvwxyz0123456789';
+const KOD_RE = /^[A-HJKMNP-Z2-9]{8}$/, MESIC_RE = /^20[2-9]\d-(0[1-9]|1[0-2])$/;
+const KLICU_MAX = 10;              // zařízení na profil i se správou, nejstarší vypadne
 const CHYB_MAX = 5;                // chybné PINy do zámku
 const ZAMEK = 15 * MINUTA;         // první zámek, každý další dvojnásobek
 const ZAMEK_MAX = DEN;
@@ -24,9 +35,20 @@ const DELKA_MAX = 7 * DEN;
 const U_DOPREDU = 5 * MINUTA;      // tolerance hodin telefonu
 const PREKRYV = MINUTA;            // kurzor o kus zpět, ať neuteče souběžný zápis
 const VICE_DNI = 30 * DEN;
+const SILNY_PIN = 6;               // číslic, které musí mít PIN správce
+const VRATIT = 2 * MINUTA;         // smazání čerstvého začátku (tlačítko Vrátit) není oprava
+const RUCNE = HODINA;              // konec zapsaný o víc než tohle později není sken, ale ruční doplnění
+const BEZI_MAX = 14 * HODINA;      // delší otevřené měření je zapomenutý odchod, stejně jako v telefonu
+const TYMU_CELKEM = 50, TYMU_ZA_HODINU = 5, TYMU_NA_PROFIL = 3, CLENU_MAX = 100, POKUSU_HODINA = 20, ZMEN_HISTORIE = 50;
+const JMENO_MAX = 40, NAZEV_MAX = 60;
+const DAVKA_LIDI = 20;             // členů najednou v přehledu týmu
+const RADKU_MESIC = 500, OTEVRENYCH = 20; // strop čtení na člena
 
 const jeObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const celeC = (v) => Number.isSafeInteger(v) && v >= 0;
+const ma = (o, k) => jeObj(o) && Object.prototype.hasOwnProperty.call(o, k);
+const tvar = (v, re) => typeof v === 'string' && re.test(v);
+const nahodne = (znaky, n) => Array.from({length: n}, () => znaky[crypto.randomInt(znaky.length)]).join('');
 const sha = (v) => crypto.createHash('sha256').update(v, 'utf8').digest('hex');
 const otisk = async (pin, s) => (await scrypt(pin, Buffer.from(s, 'base64url'), 32)).toString('base64url');
 async function novyPin(pin) {
@@ -47,29 +69,101 @@ function praha(t) {
   for (const x of PRAHA.formatToParts(new Date(t))) p[x.type] = x.value;
   return {den: `${p.year}-${p.month}-${p.day}`, cas: `${Number(p.hour)}:${p.minute}`};
 }
+// Začátek měsíce 'YYYY-MM' v Praze (dalsi = o kolik měsíců dál); čas se nikdy nemění prvního, posun z té noci tedy platí
+function mesicOd(mesic, dalsi = 0) {
+  const [rok, m] = mesic.split('-').map(Number), utc = Date.UTC(rok, m - 1 + dalsi, 1);
+  return utc - parseInt(praha(utc).cas, 10) * HODINA;
+}
 
-// Záznam od klienta → očištěný, nebo null
+// Jméno nebo název: bez řídicích a neviditelných znaků, NFC, oříznuté; jinak null
+function text(v, max) {
+  if (typeof v !== 'string' || v.length > 500) return null;
+  const x = v.replace(/[\p{Cf}\p{Cs}]/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').normalize('NFC').trim(), n = [...x].length;
+  return n >= 1 && n <= max ? x : null;
+}
+
+// Záznam od klienta → očištěný, nebo null. Volitelně z = u verze ze serveru, ze které změna vychází,
+// kdy = čas akce v telefonu (sken, ťuknutí); neplatné hodnoty se berou jako neposlané.
 function zaznam(x, t) {
   if (!jeObj(x) || typeof x.id !== 'string' || !ID_RE.test(x.id)) return null;
   if (!celeC(x.start) || x.start < OD_KDY || x.start > t + DEN) return null;
   if (x.end !== null && (!celeC(x.end) || x.end < x.start || x.end > x.start + DELKA_MAX)) return null;
   if (typeof x.est !== 'boolean' || typeof x.del !== 'boolean' || !celeC(x.u) || x.u === 0) return null;
-  return {id: x.id, start: x.start, end: x.end, est: x.est, del: x.del, u: x.u > t + U_DOPREDU ? t : x.u};
+  return {id: x.id, start: x.start, end: x.end, est: x.est, del: x.del, u: x.u > t + U_DOPREDU ? t : x.u,
+    z: celeC(x.z) ? x.z : undefined, kdy: celeC(x.kdy) ? x.kdy : undefined};
 }
 const stejny = (a, b) => a.u === b.u && a.start === b.start && (a.end ?? null) === b.end && !!a.est === b.est && !!a.del === b.del;
-const ven = (id, d) => ({id, start: d.start, end: d.end ?? null, est: !!d.est, del: !!d.del, u: d.u});
+const obsah = (d) => ({start: d.start, end: d.end ?? null, est: !!d.est, del: !!d.del});
+const ven = (id, d) => ({id, ...obsah(d), u: d.u, up: d.up ?? null});
+
+// Řádek do databáze; smazaný v konzoli bez časů
+function radek(z, s) {
+  const a = z.del ? null : praha(z.start), maKonec = !z.del && z.end !== null;
+  return {...obsah(z), u: z.u, s, up: z.up, ...(z.zalozeno ? {zalozeno: z.zalozeno} : {}), ...(z.uPred ? {uPred: z.uPred} : {}),
+    den: a && a.den, zacatek: a && a.cas, konec: maKonec ? praha(z.end).cas : null,
+    hodin: maKonec ? Math.round((z.end - z.start) / HODINA * 100) / 100 : null};
+}
+// Je změna uloženého řádku ruční oprava? Běžné je ukončit (skenem nebo odhadem), vrátit vlastní konec a hned vzít zpět nový začátek.
+function jeOprava(a, b, t) {
+  if (b.del) return !a.del && (a.up === 's' || t - (a.zalozeno || 0) > VRATIT);
+  if (a.del || a.start !== b.start) return true;
+  const konec = a.end ?? null;
+  if (b.end === null) return konec !== null && a.up === 's'; // konec od správce zrušený
+  if (konec === null) return !b.est && kdyAkce(b, t) - b.end > RUCNE;
+  return konec !== b.end || (!!a.est && !b.est); // i potvrzení odhadu
+}
+// Kdy v telefonu vznikla změna: `kdy` od klienta (oříznuté na start..teď), jinak `u` (uTel = `u` před sloučením s opravou správce)
+const kdyAkce = (b, t) => b.kdy !== undefined ? Math.min(t, Math.max(b.start, b.kdy)) : b.uTel || b.u;
+// Viděl telefon uloženou verzi `b`? Nový klient to říká v `z`. U starého rozhoduje kurzor; řádky v jeho minutovém
+// překryvu (viz konec sync) mohly vzniknout souběžně se stažením, berou se proto jako neviděné.
+const videl = (od, z, b) => z.z !== undefined ? z.z === b.u : !!od && (od.id ? b.s < od.s || (b.s === od.s && z.id <= od.id) : b.s <= od.s);
+// Zápisy dne včetně nových, nebo null nad stropem
+function strop(p, t, kolik) {
+  const d = praha(t).den, n = (jeObj(p.limit) && p.limit.d === d ? p.limit.n || 0 : 0) + kolik;
+  return n > ZAPISU_DEN ? null : {d, n};
+}
+
+// Tým: člen včetně bývalých, aktivní člen, platní správci
+const clovek = (tym, c) => ma(tym.clenove, c) ? tym.clenove[c] : null;
+const aktivni = (tym, c) => !!clovek(tym, c) && (tym.clenove[c].do ?? null) === null;
+const aktivnich = (tym) => Object.keys(tym.clenove || {}).filter(c => aktivni(tym, c)).length;
+const spravci = (tym) => (Array.isArray(tym.spravci) ? tym.spravci : []).filter(c => aktivni(tym, c));
+const jmenaSpravcu = (tym) => spravci(tym).map(c => tym.clenove[c].jmeno);
+const jePosledni = (tym, c) => spravci(tym).length === 1 && spravci(tym)[0] === c;
+const vObdobi = (m, start) => start >= m.od && ((m.do ?? null) === null || start <= m.do);
+
+// Co je špatně na časech od správce, nebo null
+function chybaCasu(z, ted, m, t) {
+  if (z.start > t || z.end > t) return 'budoucnost';
+  if (!vObdobi(m, z.start)) return 'obdobi';
+  if (z.end === null) return ted && (ted.end ?? null) === null ? null : 'konec';
+  return z.end <= z.start ? 'konec' : z.end - z.start > DEN ? 'delka' : null;
+}
+// Minuty, které řádek zabírá (sekundy správce nevidí); zapomenuté měření je jen bod
+function minuty(r, t) {
+  const a = Math.floor(r.start / MINUTA), konec = r.end ?? (t - r.start <= BEZI_MAX ? t : r.start);
+  return [a, Math.max(a + 1, Math.floor(konec / MINUTA))];
+}
 
 // docId = FieldPath.documentId(); '__name__' je totéž textem (ať jde modul testovat bez Firebase)
 function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
   const profil = (cislo) => db.doc(`pichacky/${cislo}`);
+  const zaznamRef = (cislo, id) => db.doc(`pichacky/${cislo}/zaznamy/${id}`);
+  const tymRef = (tid) => db.doc(`pichacky/_tymy/seznam/${tid}`);
+  const kodRef = (kod) => db.doc(`pichacky/_kody/seznam/${kod}`);
   const data = (snap) => snap.exists ? snap.data() || {} : null;
   const klice = (p) => jeObj(p.klice) ? p.klice : {};
-  const maKlic = (p, k) => !!p && Object.prototype.hasOwnProperty.call(klice(p), k);
-  // Přidá nový klíč zařízení, nad limit vypadne nejdéle nepoužitý
-  function pridejKlic(p, t) {
-    const klic = crypto.randomBytes(32).toString('base64url');
-    const stare = Object.entries(klice(p)).sort((a, b) => b[1] - a[1]).slice(0, KLICU_MAX - 1);
-    return {klic, klice: {...Object.fromEntries(stare), [sha(klic)]: t}};
+  // Druh platného klíče: telefon platí, dokud ho nevytlačí jiný; správa 30 dní od posledního použití
+  const druh = (p, k, t) => ma(klice(p), k) ? 'klice' : ma(p.kliceSpravy, k) && t - p.kliceSpravy[k] < VICE_DNI ? 'kliceSpravy' : null;
+  const maKlic = (p, k, t) => !!p && !!druh(p, k, t);
+  // Přidá nový klíč zařízení, nad limit vypadne nejdéle nepoužitý; kvůli správě nejdřív jiný klíč správy
+  function pridejKlic(p, t, sprava) {
+    const klic = crypto.randomBytes(32).toString('base64url'), mapy = {klice: {}, kliceSpravy: {}};
+    const stare = ['klice', 'kliceSpravy'].flatMap((d, i) => Object.entries(jeObj(p[d]) ? p[d] : {}).map(([k, kdy]) => ({d, i, k, kdy})))
+      .filter(x => !x.i || t - x.kdy < VICE_DNI).sort((a, b) => (sprava ? a.i - b.i : 0) || b.kdy - a.kdy).slice(0, KLICU_MAX - 1);
+    for (const x of stare) mapy[x.d][x.k] = x.kdy;
+    mapy[sprava ? 'kliceSpravy' : 'klice'][sha(klic)] = t;
+    return {klic, mapy};
   }
 
   // Tvar vstupu; platnost klíče se ověřuje až v transakci
@@ -77,20 +171,70 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
   const odOk = (od) => od === null || od === undefined
     || (jeObj(od) && celeC(od.s) && typeof od.id === 'string' && (od.id === '' || ID_RE.test(od.id)));
 
+  const NE = {ok: false};
+
+  // Chybný PIN se počítá do zámku: každá pátá chyba zamkne, další zámek je dvojnásobný
+  function chybnyPin(tx, ref, p, t) {
+    const chyb = (p.chyb || 0) + 1, zamek = chyb % CHYB_MAX === 0;
+    const zamcenoDo = zamek ? t + Math.min(ZAMEK_MAX, ZAMEK * 2 ** (chyb / CHYB_MAX - 1)) : 0;
+    tx.set(ref, {...p, chyb, zamcenoDo});
+    return [403, zamek ? {zbyva: 0, zamcenoDo} : {zbyva: CHYB_MAX - chyb % CHYB_MAX}];
+  }
+
+  // Akce týmu v transakci: ověří klíč a načte tým volajícího (null = v žádném není); fn(tx, p, tym, t)
+  // Klíči správy se tu zapíše čas použití (nejvýš jednou za hodinu), ať po 30 dnech nepropadne, když se používá.
+  const clen = (b, fn) => klicOk(b.klic) && db.runTransaction(async (tx) => {
+    const t = now(), ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref)), d = p && druh(p, k, t);
+    if (!d) return [401, NE];
+    const tym = p.tym ? data(await tx.get(tymRef(p.tym))) : null, muj = tym && aktivni(tym, b.cislo) ? tym : null;
+    if (d !== 'kliceSpravy' || t - p.kliceSpravy[k] < HODINA) return fn(tx, p, muj, t);
+    let psano = false;
+    const tx2 = {get: (...a) => tx.get(...a), getAll: (...a) => tx.getAll(...a), delete: (...a) => tx.delete(...a),
+      set: (r, ...a) => { psano ||= r.path === ref.path; return tx.set(r, ...a); }};
+    const r = await fn(tx2, {...p, kliceSpravy: {...p.kliceSpravy, [k]: t}}, muj, t);
+    if (!psano) tx.set(ref, {...p, kliceSpravy: {...p.kliceSpravy, [k]: t}});
+    return r;
+  });
+  const spravce = (b, fn) => clen(b, (tx, p, tym, t) => !tym || !spravci(tym).includes(b.cislo) ? [403, NE]
+    : p.silny !== true ? [412, {pin: true}] : fn(tx, p, tym, t));
+
+  // Tým podle kódu, null nad stropem pokusů; počítá se každý pokus
+  async function podleKodu(tx, p, kod, t) {
+    const h = Math.floor(t / HODINA), n = jeObj(p.pokusy) && p.pokusy.h === h ? p.pokusy.n || 0 : 0;
+    if (n >= POKUSU_HODINA) return null;
+    const k = data(await tx.get(kodRef(kod))), tym = k && data(await tx.get(tymRef(k.tid)));
+    return {pokusy: {h, n: n + 1}, tid: k && k.tid, tym: tym && tym.kod === kod ? tym : null};
+  }
+  // Proč se kódem připojit nejde, nebo null (muj = tým, ve kterém volající už je)
+  const prekazka = (p, muj, k) => !k.tym ? [404, NE] : muj && p.tym !== k.tid ? [409, {nazev: muj.nazev}]
+    : !spravci(k.tym).length ? [409, {bezSpravce: true}] : null;
+  async function novyKod(tx) {
+    for (;;) {
+      const kod = nahodne(KOD_ZNAKY, 8);
+      if (!(await tx.get(kodRef(kod))).exists) return kod;
+    }
+  }
+  // Odkdy správce řádky uvidí; bývalému členovi zůstává původní `od`
+  const odKdy = (tym, cislo, t) => (clovek(tym, cislo) || {od: mesicOd(praha(t).den.slice(0, 7))}).od;
+  // Odchod: řádky do teď správce dál vidí
+  function odchod(tx, tid, tym, cislo, p, t) {
+    tx.set(tymRef(tid), {...tym, spravci: spravci(tym).filter(c => c !== cislo),
+      clenove: {...tym.clenove, [cislo]: {...tym.clenove[cislo], do: t}}});
+    if (p && p.tym === tid) tx.set(profil(cislo), {...p, tym: null});
+  }
+  // Historie opravy; id od nejnovější, ať ji jde číst bez řazení a bez složeného indexu
+  const zapisZmenu = (tx, cislo, zaznam, kdo, kdy, a, b) => tx.set(db.doc(`pichacky/${cislo}/zmeny/${1e13 - kdy}-${nahodne(ID_ZNAKY, 8)}`),
+    {zaznam, kdo, kdy, pred: a ? obsah(a) : null, po: obsah(b)});
+
   const akce = {
     // Celé v transakci: souběžné pokusy se seřadí a každý se započítá
-    prihlas: (b) => PIN_RE.test(b.pin) && db.runTransaction(async (tx) => {
+    prihlas: (b) => PIN_RE.test(b.pin) && (b.sprava === undefined || typeof b.sprava === 'boolean') && db.runTransaction(async (tx) => {
       const t = now(), ref = profil(b.cislo), p = data(await tx.get(ref));
       if (!p) return [404, {novy: true}];
       if (p.zamcenoDo > t) return [423, {zamcenoDo: p.zamcenoDo}];
-      if (!await pinSedi(b.pin, p.pin)) {
-        const chyb = (p.chyb || 0) + 1, zamek = chyb % CHYB_MAX === 0;
-        const zamcenoDo = zamek ? t + Math.min(ZAMEK_MAX, ZAMEK * 2 ** (chyb / CHYB_MAX - 1)) : 0;
-        tx.set(ref, {...p, chyb, zamcenoDo});
-        return [403, zamek ? {zbyva: 0, zamcenoDo} : {zbyva: CHYB_MAX - chyb % CHYB_MAX}];
-      }
-      const n = pridejKlic(p, t);
-      tx.set(ref, {...p, klice: n.klice, chyb: 0, zamcenoDo: 0});
+      if (!await pinSedi(b.pin, p.pin)) return chybnyPin(tx, ref, p, t);
+      const n = pridejKlic(p, t, b.sprava);
+      tx.set(ref, {...p, silny: b.pin.length >= SILNY_PIN, ...n.mapy, chyb: 0, zamcenoDo: 0});
       return [200, {klic: n.klic}];
     }),
 
@@ -101,65 +245,227 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
       const n = z.hodina === hodina ? z.n || 0 : 0, celkem = z.celkem || 0;
       if (n >= NOVYCH_ZA_HODINU || celkem >= NOVYCH_CELKEM) return [429, {ok: false}];
       const k = pridejKlic({}, t), pin = await novyPin(b.pin);
-      tx.set(ref, {pin, klice: k.klice, chyb: 0, zamcenoDo: 0, zalozeno: t, limit: {d: praha(t).den, n: 0}});
-      tx.set(brzda, {hodina, n: n + 1, celkem: celkem + 1});
+      tx.set(ref, {pin, silny: b.pin.length >= SILNY_PIN, ...k.mapy, chyb: 0, zamcenoDo: 0, zalozeno: t, limit: {d: praha(t).den, n: 0}, tym: null});
+      tx.set(brzda, {...z, hodina, n: n + 1, celkem: celkem + 1});
       return [200, {klic: k.klic}];
     }),
 
-    pin: (b) => PIN_RE.test(b.pin) && klicOk(b.klic) && db.runTransaction(async (tx) => {
-      const ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref));
-      if (!maKlic(p, k)) return [401, {ok: false}];
-      tx.set(ref, {...p, pin: await novyPin(b.pin), klice: {[k]: now()}});
+    // S klíčem správy (počítač, který může zůstat přihlášený) chce i starý PIN a chyby se počítají do zámku
+    pin: (b) => PIN_RE.test(b.pin) && klicOk(b.klic) && (b.stary === undefined || tvar(b.stary, PIN_RE)) && db.runTransaction(async (tx) => {
+      const t = now(), ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref)), d = p && druh(p, k, t);
+      if (!d) return [401, {ok: false}];
+      const sprava = d === 'kliceSpravy';
+      if (sprava && b.stary === undefined) return [400, {ok: false}];
+      if (sprava && p.zamcenoDo > t) return [423, {zamcenoDo: p.zamcenoDo}];
+      if (sprava && !await pinSedi(b.stary, p.pin)) return chybnyPin(tx, ref, p, t);
+      tx.set(ref, {...p, ...(sprava ? {chyb: 0, zamcenoDo: 0} : {}), pin: await novyPin(b.pin), silny: b.pin.length >= SILNY_PIN,
+        klice: {}, kliceSpravy: {}, [d]: {[k]: t}});
       return [200, {ok: true}];
     }),
 
     // Neplatný klíč = už je odhlášeno, taky 200
     odhlas: (b) => klicOk(b.klic) && db.runTransaction(async (tx) => {
-      const ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref));
-      if (maKlic(p, k)) {
-        const zbyle = {...klice(p)};
+      const ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref)), t = now();
+      if (maKlic(p, k, t)) {
+        const d = druh(p, k, t), zbyle = {...p[d]};
         delete zbyle[k];
-        tx.set(ref, {...p, klice: zbyle});
+        tx.set(ref, {...p, [d]: zbyle});
       }
       return [200, {ok: true}];
     }),
 
     sync: (b) => klicOk(b.klic) && Array.isArray(b.zmeny) && b.zmeny.length <= ZMEN_MAX && odOk(b.od) && sync(b),
+
+    tym: (b) => clen(b, (tx, p, tym) => [200, {tym: tym && {nazev: tym.nazev, jmeno: tym.clenove[b.cislo].jmeno, od: tym.clenove[b.cislo].od,
+      spravce: spravci(tym).includes(b.cislo), spravci: jmenaSpravcu(tym)}}]),
+
+    'tym-zaloz': (b) => {
+      const nazev = text(b.nazev, NAZEV_MAX), jmeno = text(b.jmeno, JMENO_MAX);
+      return !!nazev && !!jmeno && clen(b, async (tx, p, muj, t) => {
+        if (muj) return [409, {nazev: muj.nazev}];
+        if (p.silny !== true) return [412, {pin: true}];
+        const brzda = db.doc('pichacky/_zakladani'), z = data(await tx.get(brzda)) || {}, tymu = z.tymu || 0;
+        const hodina = Math.floor(t / HODINA), zaHodinu = z.tymHodina === hodina ? z.tymuHodina || 0 : 0, moje = p.tymuZalozil || 0;
+        if (tymu >= TYMU_CELKEM || zaHodinu >= TYMU_ZA_HODINU || moje >= TYMU_NA_PROFIL) return [429, NE];
+        const tid = nahodne(ID_ZNAKY, 16), kod = await novyKod(tx);
+        tx.set(tymRef(tid), {nazev, kod, zalozeno: t, spravci: [b.cislo],
+          clenove: {[b.cislo]: {jmeno, od: mesicOd(praha(t).den.slice(0, 7)), do: null}}});
+        tx.set(kodRef(kod), {tid});
+        tx.set(profil(b.cislo), {...p, tym: tid, tymuZalozil: moje + 1}); // za život profilu, odchod ho nesníží
+        tx.set(brzda, {...z, tymu: tymu + 1, tymHodina: hodina, tymuHodina: zaHodinu + 1});
+        return [200, {kod}];
+      });
+    },
+
+    'tym-nahled': (b) => tvar(b.kod, KOD_RE) && clen(b, async (tx, p, muj, t) => {
+      const k = await podleKodu(tx, p, b.kod, t);
+      if (!k) return [429, NE];
+      tx.set(profil(b.cislo), {...p, pokusy: k.pokusy});
+      return prekazka(p, muj, k) || [200, {nazev: k.tym.nazev, spravci: jmenaSpravcu(k.tym), od: odKdy(k.tym, b.cislo, t), ...(muj ? {muj: true} : {})}];
+    }),
+
+    // Kdo už v týmu je, dostane 200 beze změny (opakovaný požadavek po výpadku)
+    'tym-pripoj': (b) => {
+      const jmeno = text(b.jmeno, JMENO_MAX);
+      return !!jmeno && tvar(b.kod, KOD_RE) && clen(b, async (tx, p, muj, t) => {
+        const k = await podleKodu(tx, p, b.kod, t);
+        if (!k) return [429, NE];
+        const ne = prekazka(p, muj, k) || (!muj && aktivnich(k.tym) >= CLENU_MAX ? [409, {plny: true}] : null), pridat = !ne && !muj;
+        tx.set(profil(b.cislo), {...p, pokusy: k.pokusy, ...(pridat ? {tym: k.tid} : {})});
+        if (pridat) tx.set(tymRef(k.tid), {...k.tym, clenove: {...k.tym.clenove, [b.cislo]: {jmeno, od: odKdy(k.tym, b.cislo, t), do: null}}});
+        return ne || [200, {ok: true}];
+      });
+    },
+
+    'tym-odejdi': (b) => clen(b, (tx, p, tym, t) => {
+      if (tym && jePosledni(tym, b.cislo) && aktivnich(tym) > 1) return [409, {posledni: true}];
+      if (tym) odchod(tx, p.tym, tym, b.cislo, p, t);
+      return [200, {ok: true}];
+    }),
+
+    'tym-prehled': (b) => tvar(b.mesic, MESIC_RE) && prehled(b),
+    'tym-uprav': (b) => uprav(b),
+
+    'tym-historie': (b) => tvar(b.koho, CISLO_RE) && tvar(b.id, ID_RE) && spravce(b, async (tx, p, tym) => {
+      const m = clovek(tym, b.koho), r = m && data(await tx.get(zaznamRef(b.koho, b.id)));
+      if (!r || !vObdobi(m, r.start)) return [404, NE];
+      const {docs} = await tx.get(db.collection(`pichacky/${b.koho}/zmeny`).where('zaznam', '==', b.id).limit(ZMEN_HISTORIE));
+      // kdo: null = správce jiného týmu, ve kterém byl člověk dřív
+      return [200, {zmeny: docs.map(d => d.data()).map(x => ({kdo: (clovek(tym, x.kdo) || {jmeno: null}).jmeno, kdy: x.kdy, pred: x.pred, po: x.po}))}];
+    }),
+
+    'tym-clen': (b) => {
+      const jmeno = b.jmeno === undefined ? null : text(b.jmeno, JMENO_MAX);
+      const platne = !!jmeno || b.odeber === true || typeof b.spravce === 'boolean';
+      const jedno = [b.jmeno, b.odeber, b.spravce].filter(x => x !== undefined).length === 1;
+      return tvar(b.koho, CISLO_RE) && platne && jedno && spravce(b, async (tx, p, tym, t) => {
+        const m = clovek(tym, b.koho), je = aktivni(tym, b.koho), uz = spravci(tym).includes(b.koho), ref = tymRef(p.tym);
+        if (!m || (b.spravce === true && !je)) return [404, NE];
+        if (jmeno) tx.set(ref, {...tym, clenove: {...tym.clenove, [b.koho]: {...m, jmeno}}});
+        else if (b.spravce === true) {
+          if ((data(await tx.get(profil(b.koho))) || {}).silny !== true) return [412, {pin: true, koho: b.koho}];
+          if (!uz) tx.set(ref, {...tym, spravci: [...spravci(tym), b.koho]});
+        } else {
+          if (jePosledni(tym, b.koho)) return [409, {posledni: true}];
+          if (b.odeber && je) odchod(tx, p.tym, tym, b.koho, b.koho === b.cislo ? p : data(await tx.get(profil(b.koho))), t);
+          else if (uz) tx.set(ref, {...tym, spravci: spravci(tym).filter(c => c !== b.koho)});
+        }
+        return [200, {ok: true}];
+      });
+    },
+
+    'tym-kod': (b) => spravce(b, async (tx, p, tym) => {
+      const kod = await novyKod(tx);
+      tx.delete(kodRef(tym.kod));
+      tx.set(kodRef(kod), {tid: p.tym});
+      tx.set(tymRef(p.tym), {...tym, kod});
+      return [200, {kod}];
+    }),
   };
+
+  // Docházka týmu za pražský měsíc. Dotazy jen na jednopolní indexy (dvě rovnosti Firestore sloučí sám).
+  async function prehled(b) {
+    const r = await spravce(b, (tx, p, tym) => ({tym}));
+    if (!r || !r.tym) return r;
+    const tym = r.tym, t = now(), od = mesicOd(b.mesic), konec = mesicOd(b.mesic, 1);
+    const jeden = async ([cislo, m]) => {
+      const col = db.collection(`pichacky/${cislo}/zaznamy`), je = aktivni(tym, cislo);
+      const a = Math.max(od, m.od), z = je ? konec : Math.min(konec, m.do + 1);
+      const [mesic, otevrene] = await Promise.all([
+        a < z ? col.where('start', '>=', a).where('start', '<', z).orderBy('start').limit(RADKU_MESIC).get() : {docs: []},
+        je ? col.where('end', '==', null).where('del', '==', false).limit(OTEVRENYCH).get() : {docs: []},
+      ]);
+      const radky = new Map();
+      for (const d of [...mesic.docs, ...otevrene.docs]) {
+        const {del, ...x} = ven(d.id, d.data());
+        if (!del && vObdobi(m, x.start)) radky.set(x.id, {...x, ...(x.start < od || x.start >= konec ? {mimo: true} : {})});
+      }
+      return {cislo, jmeno: m.jmeno, od: m.od, do: m.do ?? null, spravce: spravci(tym).includes(cislo),
+        radky: [...radky.values()].sort((x, y) => x.start - y.start), ...(mesic.docs.length === RADKU_MESIC ? {necele: true} : {})};
+    };
+    const lide = Object.entries(tym.clenove), clenove = [];
+    for (let i = 0; i < lide.length; i += DAVKA_LIDI) clenove.push(...await Promise.all(lide.slice(i, i + DAVKA_LIDI).map(jeden)));
+    return [200, {nazev: tym.nazev, kod: tym.kod, ja: b.cislo, ted: t, clenove}];
+  }
+
+  // Správce založí (id null), opraví nebo smaže řádek kolegy; telefon kolegy ho dostane přes sync
+  function uprav(b) {
+    const novy = b.id === null, del = b.del;
+    if (!tvar(b.koho, CISLO_RE) || typeof del !== 'boolean' || (novy ? del : !tvar(b.id, ID_RE) || !celeC(b.u))) return false;
+    if (!del && (!celeC(b.start) || (b.end !== null && !celeC(b.end)))) return false;
+    return spravce(b, async (tx, p, tym, t) => {
+      const m = clovek(tym, b.koho), id = novy ? nahodne(ID_ZNAKY, 16) : b.id, ref = zaznamRef(b.koho, id);
+      if (!m) return [404, NE];
+      if (!aktivni(tym, b.koho)) return [409, {byvaly: true}]; // souhlas slibuje jen, že správce dál uvidí
+      const ted = novy ? null : data(await tx.get(ref));
+      if (!novy && (!ted || !vObdobi(m, ted.start))) return [404, NE];
+      if (ted && ted.u !== b.u) return [409, {radek: ven(id, ted)}];
+      const z = {...obsah(del ? ted : b), est: false, del, u: Math.max(t, ted ? ted.u + 1 : 0), up: 's', zalozeno: ted ? ted.zalozeno : t,
+        uPred: ted && (ted.uPred || ted.u)}; // víc oprav za sebou: telefon zná verzi před první z nich
+      if (ted && (del ? ted.del : stejny({...ted, u: z.u}, z))) return [200, {radek: ven(id, ted)}]; // beze změny
+      if (!del) {
+        const duvod = chybaCasu(z, ted, m, t);
+        if (duvod) return [400, {duvod}];
+        const [za, zk] = minuty(z, t);
+        const okoli = await tx.get(db.collection(`pichacky/${b.koho}/zaznamy`).where('start', '>=', z.start - DELKA_MAX)
+          .where('start', '<', zk * MINUTA).orderBy('start', 'desc').limit(STRANKA));
+        const kolize = okoli.docs.filter(d => d.id !== id).map(d => d.data()).filter(r => !r.del && za < minuty(r, t)[1]);
+        if (kolize.length) {
+          const s = kolize.find(r => vObdobi(m, r.start)); // řádek mimo období správce nevidí, jen se dozví, že překáží
+          return [422, {s: s ? {start: s.start, end: s.end ?? null} : null}];
+        }
+      }
+      const limit = strop(p, t, 1);
+      if (!limit) return [429, NE];
+      tx.set(ref, radek(z, t));
+      zapisZmenu(tx, b.koho, id, b.cislo, t, ted, z);
+      tx.set(profil(b.cislo), {...p, limit});
+      return [200, {radek: ven(id, z)}];
+    });
+  }
 
   // Zápis změn telefonu (novější `u` vyhrává) a vrácení všeho, co se na serveru změnilo od kurzoru
   async function sync({cislo, klic, zmeny, od}) {
     const ref = profil(cislo), k = sha(klic);
     const zapis = await db.runTransaction(async (tx) => {
       const t = now(), p = data(await tx.get(ref)); // čas až uvnitř: při opakování transakce musí `s` odpovídat zápisu
-      if (!maKlic(p, k)) return {kod: 401};
+      if (!maKlic(p, k, t)) return {kod: 401};
       const odmitnuto = [], platne = [];
       for (const x of zmeny) {
         const z = zaznam(x, t);
         if (z) platne.push(z);
         else odmitnuto.push(jeObj(x) && typeof x.id === 'string' ? x.id.slice(0, 100) : null);
       }
-      const ids = [...new Set(platne.map(z => z.id))], refy = ids.map(id => db.doc(`pichacky/${cislo}/zaznamy/${id}`));
-      const stav = new Map((refy.length ? await tx.getAll(...refy) : []).map((s, i) => [ids[i], data(s)]));
+      const ids = [...new Set(platne.map(z => z.id))], refy = ids.map(id => zaznamRef(cislo, id));
+      const bylo = new Map((refy.length ? await tx.getAll(...refy) : []).map((s, i) => [ids[i], data(s)])), stav = new Map(bylo);
       const psat = new Set(), novejsi = new Set();
       for (const z of platne) {
-        const ted = stav.get(z.id);
+        const ted = stav.get(z.id), b = bylo.get(z.id);
+        // Telefon zapisuje sken dřív, než si stáhne změny. Opravu správce, kterou ještě neviděl, proto nepřepíše
+        // ani s novějším `u`; projde jen konec, který v ní chybí.
+        if (b && b.up === 's' && !videl(od, z, b)) {
+          const x = z.u > (b.uPred || b.u) && !ted.del && (ted.end ?? null) === null && !z.del && z.end !== null
+            && zaznam({...z, start: b.start, u: Math.max(z.u, b.u + 1)}, t);
+          if (x) { stav.set(z.id, {...x, uTel: z.u}); psat.add(z.id); }
+          else if (!stejny(ted, z)) novejsi.add(z.id);
+          continue;
+        }
         if (ted && ted.u > z.u) { novejsi.add(z.id); continue; }
         if (ted && stejny(ted, z)) continue; // po přihlášení chodí celá historie znovu: beze změny nepsat a nepočítat
         stav.set(z.id, z);
         psat.add(z.id);
       }
-      const den = praha(t).den, n = (jeObj(p.limit) && p.limit.d === den ? p.limit.n || 0 : 0) + psat.size;
-      if (psat.size && n > ZAPISU_DEN) return {kod: 429};
+      const limit = strop(p, t, psat.size);
+      if (psat.size && !limit) return {kod: 429};
       for (const id of psat) {
-        const z = stav.get(id), a = z.del ? null : praha(z.start), maKonec = !z.del && z.end !== null; // smazaný v konzoli bez časů
-        tx.set(refy[ids.indexOf(id)], {start: z.start, end: z.end, est: z.est, del: z.del, u: z.u, s: t,
-          den: a && a.den, zacatek: a && a.cas, konec: maKonec ? praha(z.end).cas : null,
-          hodin: maKonec ? Math.round((z.end - z.start) / HODINA * 100) / 100 : null});
+        const a = bylo.get(id), z = stav.get(id), oprava = !!a && jeOprava(a, z, t);
+        stav.set(id, {...z, up: oprava ? 'r' : a ? a.up ?? null : null, zalozeno: a ? a.zalozeno : t});
+        tx.set(zaznamRef(cislo, id), radek(stav.get(id), t));
+        if (oprava && p.tym) zapisZmenu(tx, cislo, id, cislo, t, a, z); // nejvýš 2 zápisy na řádek, 401 na dávku
       }
-      const pouziti = t - klice(p)[k] >= HODINA; // čas použití klíče nejvýš jednou za hodinu
+      const d = druh(p, k, t), pouziti = t - p[d][k] >= HODINA; // čas použití klíče nejvýš jednou za hodinu
       if (psat.size || pouziti) {
-        tx.set(ref, {...p, ...(psat.size ? {limit: {d: den, n}} : {}), ...(pouziti ? {klice: {...klice(p), [k]: t}} : {})});
+        tx.set(ref, {...p, ...(psat.size ? {limit} : {}), ...(pouziti ? {[d]: {...p[d], [k]: t}} : {})});
       }
       return {odmitnuto, novejsi: [...novejsi].map(id => ven(id, stav.get(id))),
         vice: Object.entries(klice(p)).some(([x, kdy]) => x !== k && t - kdy < VICE_DNI)};
