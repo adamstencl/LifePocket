@@ -41,12 +41,6 @@ const callableFn=(name,opts)=>{
     return f(data);
   };
 };
-// Vypínač AI (5.18.1): false = žádné AI vstupy v UI a žádné volání claudeProxy.
-// Zapnutí: AI_ON=true + v konzoli config/ai.enabled=true (server bez něj AI odmítne)
-const AI_ON = false;
-// Parťák s chatem: jen se zapnutou AI a modulem rex (prof.modules se nemění, po zapnutí AI se vrátí)
-const rexOn = () => AI_ON && (prof?.modules || []).includes('rex');
-document.documentElement.classList.toggle('no-ai', !AI_ON); // CSS: .ai-only / .ai-off-only (style.css)
 const claudeProxyFn=callableFn('claudeProxy');
 const testPushFn=callableFn('testPush');
 const deleteAccountFn=callableFn('deleteAccount');
@@ -74,13 +68,8 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.18.1';
+const APP_VERSION = '5.18';
 const CHANGELOG = [
-  { v:'5.18.1', items:[
-    '🤖 AI parťák je zatím vypnutý: chat, AI návrhy receptů, jídelníčku a nákupu ani analýza zápisků teď nejsou k dispozici a žádná data se AI neposílají. Tvoje postavička, body i odznaky zůstávají'
-  ], en:[
-    '🤖 The AI buddy is switched off for now: chat, AI recipe, meal plan and shopping suggestions and journal analysis aren’t available and no data is sent to AI. Your character, points and badges stay'
-  ]},
   { v:'5.18', items:[
     '🌙 Večerní chvilka: na Domů se tě večer zeptám, co chceš zítra dokázat – jedna věc, jedno pole',
     '🎯 Ráno najdeš svůj cíl nahoře na Domů a odškrtneš ho jedním klepnutím; tečky za týden ukážou, jak se ti daří',
@@ -1346,7 +1335,6 @@ const AREAS=[
 // Kategorie cíle: uložená hodnota (česky, z <select id="g-cat">) → klíč popisku
 const GOAL_CAT_KEYS={'zdraví':'health','práce':'work','rodina':'family','finance':'finance','vzdělání':'edu','koníčky':'hobby','osobní':'growth','ostatní':'other'};
 const goalCatLabel=c=>lookupOr(GOAL_CAT_KEYS,c,null)?t('goal.tag.'+GOAL_CAT_KEYS[c]):c;
-// Bez AI (AI_ON=false) se modul parťáka (rex) nenabízí; uložené prof.modules zůstávají beze změny
 const MODS=[
   {id:'rex',emoji:'🤖'},
   {id:'habits',emoji:'🔥'},
@@ -1360,7 +1348,7 @@ const MODS=[
   {id:'checklist',emoji:'✅'},
   {id:'pets',emoji:'🐾'},
   {id:'finance',emoji:'💰'},
-].filter(m=>AI_ON||m.id!=='rex');
+];
 // Onboarding (4.60): moduly určuje jen šablona, parťák je jen vzhled a styl řeči.
 // Bez šablony („Vlastní výběr“) tyto moduly; doporučený parťák podle šablony.
 const ONB_BASE_MODS=['habits','shopping','calendar','goals'];
@@ -1422,7 +1410,6 @@ function aiLeftNote(rem) {
 let _aiRemaining = null; // zbývající dotazy dne podle poslední odpovědi serveru (null = nevíme)
 async function callClaudeRaw(messages, maxTokens = 500, quiet = false) {
   if (_accDeleting || _accDeleted || _accStopped) throw new Error('AI není k dispozici'); // během mazání účtu žádné AI dotazy
-  if (!AI_ON) throw Object.assign(new Error('AI off'), {code: 'lp/ai-off'}); // AI vypnutá (5.18.1)
   try {
     const result = await claudeProxyFn({messages, maxTokens, lang: LANG}); // lang: jazyk chybových zpráv serveru
     const rem = result?.data?.remaining;
@@ -2028,7 +2015,7 @@ function renderLangSwitch(){
 }
 // Název a popis modulu v jazyce appky (texty jen ve slovníku: mod.<id>, mod.<id>.desc)
 const modName=m=>t('mod.'+m.id);
-const modDesc=m=>t('mod.'+m.id+'.desc'+(!AI_ON&&m.id==='shopping'?'Off':'')); // bez AI text bez zmínky o AI (5.18.1)
+const modDesc=m=>t('mod.'+m.id+'.desc');
 const avVibe=a=>t('av.'+a.id+'.vibe');
 // Ukázkový návyk šablony v jazyce appky (ONB_TPLS drží jen nastavení návyku)
 const tplHabitName=(tpl,i)=>t('tpl.'+tpl+'.h'+(i+1));
@@ -2526,7 +2513,7 @@ window.saveEntry=async(opts)=>{
   const prev=createdId?null:entries.find(e=>e.id===id);
   const h=textHash(text);
   // 5.15: jen se zapnutou automatickou analýzou (prof.aiEntry); bez volby se po uložení zeptá (aiEntryAskAfter)
-  const wantAI=AI_ON&&!auto&&text.length>20&&h!==prev?.aiHash&&h!==_aiHashPending[id];
+  const wantAI=!auto&&text.length>20&&h!==prev?.aiHash&&h!==_aiHashPending[id];
   const runAI=wantAI&&prof.aiEntry===true;
   const fields={title,text,mood:entryMood,updatedAt:now,photo:curEntryPhoto||null};
   if(runAI){ fields.aiHash=h; _aiHashPending[id]=h; }
@@ -2556,7 +2543,7 @@ window.saveEntry=async(opts)=>{
 // Zavření dotazu bez volby = tentokrát bez analýzy, znovu se zeptá až v další relaci
 let _aiEntryAsked=false;
 async function aiEntryAskAfter(text, id, h){
-  if(!AI_ON||_aiEntryAsked||!CU) return;
+  if(_aiEntryAsked||!CU) return;
   _aiEntryAsked=true;
   const uid=CU.uid, v=await aiEntryAsk();
   if(!v||CU?.uid!==uid) return;
@@ -2605,7 +2592,7 @@ async function setAiEntry(on, quiet){
 window.setAiEntry=on=>setAiEntry(on);
 function renderAiEntrySetting(){
   const el=document.getElementById('set-aientry'); if(!el) return;
-  if(!AI_ON||!hasMod('journal')){ el.innerHTML=''; return; } // jen s modulem Deník (5.17.2) a zapnutou AI
+  if(!hasMod('journal')){ el.innerHTML=''; return; } // jen s modulem Deník (5.17.2)
   el.innerHTML=`<div class="togrow"><div class="toginf"><div class="tognm">✨ ${tH('aie.t')}</div><div class="togds">${tH('aie.d')}</div></div>
     <label class="togswitch"><input type="checkbox" ${prof?.aiEntry===true?'checked':''} aria-label="${tH('aie.t')}" onchange="setAiEntry(this.checked)"><span class="togsl"></span></label></div>`;
 }
@@ -7015,7 +7002,6 @@ window.addEventListener('pagehide', () => { if(_chatDirty && CU) persistChat(); 
 // Do souhrnu jde nejvýš posledních 40 zpráv a 30 000 znaků (server má strop 60 000)
 const SUMMARY_MAX_MSGS = 40, SUMMARY_MAX_CHARS = 30000;
 async function generateChatSummary() {
-  if (!AI_ON) return;
   if(chatH.length < 10) return;
   if(Number.isInteger(_aiRemaining) && _aiRemaining <= 3) return; // 4.93: poslední dotazy dne nechat uživateli
   try {
@@ -8577,7 +8563,7 @@ async function rexProactiveGreeting() {
   const today = toDS();
   if (lastGreet === today) return; // jednou denně
   if (accNew(1)) return; // první den: bez AI pozdravu (průvodce, žádná data, šetří denní limit)
-  if (!rexOn()) return; // vypnutý parťák (4.75) nebo AI (5.18.1): žádný AI dotaz
+  if (!hasMod('rex')) return; // vypnutý parťák (4.75): žádný AI dotaz
   localStorage.setItem('lp_rex_greet', today);
 
   const today_date = new Date();
@@ -8697,7 +8683,6 @@ function weeklyReportRules(maxSentences) {
 
 // Týdenní report — zavolej z chatu
 window.getRexWeeklyReport = async () => {
-  if (!AI_ON) return;
 
   appendMsg('user', t('chat.wrAsk'), '', '');
   const uid = CU?.uid;
@@ -8740,7 +8725,6 @@ window.getRexWeeklyReport = async () => {
 
 // Automaticky generuj týdenní report v neděli (pokud ještě nebyl tento týden)
 function checkAutoWeeklyReport() {
-  if (!AI_ON) return;
   const now = new Date();
   if(now.getDay() !== 0) return; // jen v neděli
   const localDateStr = toDS(now);
@@ -8755,7 +8739,6 @@ function checkAutoWeeklyReport() {
 }
 
 async function generateWeeklyReportSilent() {
-  if (!AI_ON) return;
   const today = new Date();
   const week = [];
   for (let i = 6; i >= 0; i--) {
@@ -9565,7 +9548,7 @@ function ctSteps() {
   const ids = simpleModOrder().filter(id => id !== 'ask' && Object.prototype.hasOwnProperty.call(CT, id));
   // S AI parťákem: 3 kroky z modulů + „Zeptej se {av} …“ (dřív jen 2 moduly, třetí vybraný se nepředstavil)
   const ask = needsVerify() && !done.includes('ct.' + 'ask') && !nudgeSafe(CT.ask.done) ? 'verify' : 'ask'; // 5.13: neověřený místo „Zeptej se“
-  return (rexOn() ? [...ids.slice(0, 3), ask] : ids.slice(0, 3))
+  return ((prof?.modules || []).includes('rex') ? [...ids.slice(0, 3), ask] : ids.slice(0, 3))
     .map(id => {
       const ok = !!nudgeSafe(CT[id].done);
       // pre = hotový ze skupiny (pozvaný, den 0, vlastní aktivita v modulu žádná): kroky se pak číslují od 1 bez něj
@@ -9704,7 +9687,6 @@ window.ctGo = mod => {
 window.ctClose = () => { _ctThanks = false; document.getElementById('ct-card')?.remove(); };
 // „Zeptej se {av} …“ (5.10): otevře chat a pošle dotaz podle profilu
 window.ctAsk = q => {
-  if (!rexOn()) return;
   const key = ['home', 'health', 'study', 'growth', 'basic'].includes(q) ? q : 'basic';
   lsSave('lp_ct_asked', 1);
   window.sp('avatar');
@@ -9738,7 +9720,7 @@ function quickStartHTML() {
     { id:'habit',    emoji:'🎯', text:t('qs.habit'),  page:'habits',   done: habits.length > 0 },
     { id:'focus',    emoji:'✅', text:t('qs.focus'),  action:"tkFocusInput()", done: tkAll().list.length > 0 }, // 5.15: první úkol
     { id:'water',    emoji:'💧', text:t('qs.water'),  page:'water',    done: wtMl(toDS()) > 0 },
-    { id:'recipe',   emoji:'🍳', text:t(AI_ON?'qs.recipe':'qs.recipeOff'), page:'cooking',  done: savedRecipes.length > 0 },
+    { id:'recipe',   emoji:'🍳', text:t('qs.recipe'), page:'cooking',  done: savedRecipes.length > 0 },
     { id:'shop',     emoji:'🛒', text:t('qs.shop'),   page:'shopping', done: shopItems.length > 0 },
     { id:'goal',     emoji:'🏆', text:t('qs.goal'),   page:'goals',    done: goals.length > 0 },
     { id:'family',   emoji:'👨‍👩‍👧', text:t('qs.family'), page:'settings', done: !!familyId },
@@ -17938,12 +17920,12 @@ function renderMealPlan() {
   if(note) note.hidden = !(isShared && !canEdit);
   const aiBtn = document.getElementById('mp-ai-btn');
   if(aiBtn) {
-    aiBtn.hidden = !AI_ON || !canEdit || !hasAnyMeal; // prázdný plán má AI v uvítací kartě; bez AI vůbec (5.18.1)
+    aiBtn.hidden = !canEdit || !hasAnyMeal; // prázdný plán má AI v uvítací kartě
     aiBtn.parentElement?.classList.toggle('mp-actions--one', aiBtn.hidden);
   }
 
   const welcomeBanner = !hasAnyMeal && canEdit && !loading
-    ? `<div class="mp-empty">${emptyHTML('mealplan', AI_ON ? `<button type="button" class="lp-es-more" onclick="generateMealPlanAI()">${tH('mp.emptyBtn')}</button>` : '')}</div>` : '';
+    ? `<div class="mp-empty">${emptyHTML('mealplan', `<button type="button" class="lp-es-more" onclick="generateMealPlanAI()">${tH('mp.emptyBtn')}</button>`)}</div>` : '';
 
   const todayIdx = mealTodayIdx();
   const MEAL_EMOJI = ['🌅','☀️','🌙'];
@@ -17959,7 +17941,7 @@ function renderMealPlan() {
         const label = `<span class="mp-slot-l">${MEAL_EMOJI[mi]} ${meal}</span>`;
         // Člen bez práv: u jídla ikona receptu (otevřít / uložit do mých receptů, 5.04)
         const rc = !canEdit && val ? mpRecipeFor(val) : null;
-        if(!canEdit) return `<div class="mp-row">${label}<div class="mp-slot mp-slot--ro${val?'':' is-empty'}">${val?esc(val):tH('mp.nothing')}</div>${val && (rc || AI_ON) ? `<button class="mp-del mp-rc" data-a0="${esc(val)}" data-a1="${mealKey}" onclick="mprMeal(this.dataset.a0,this.dataset.a1)" aria-label="${tH(rc ? 'mp.rcOpenAria' : 'mp.rcSaveAria', {val})}">${rc ? '📖' : '🔖'}</button>` : ''}</div>`;
+        if(!canEdit) return `<div class="mp-row">${label}<div class="mp-slot mp-slot--ro${val?'':' is-empty'}">${val?esc(val):tH('mp.nothing')}</div>${val ? `<button class="mp-del mp-rc" data-a0="${esc(val)}" data-a1="${mealKey}" onclick="mprMeal(this.dataset.a0,this.dataset.a1)" aria-label="${tH(rc ? 'mp.rcOpenAria' : 'mp.rcSaveAria', {val})}">${rc ? '📖' : '🔖'}</button>` : ''}</div>`;
         return `<div class="mp-row">${label}<button class="mp-slot${val?'':' is-empty'}" data-a0="${dayKey}" data-a1="${mealKey}" onclick="openMealPicker(this.dataset.a0,this.dataset.a1)">${val ? esc(val) : tH('mp.add.'+mi)}</button>${val ? `<button class="mp-del" data-a0="${dayKey}" data-a1="${mealKey}" onclick="clearMealSlot(this.dataset.a0,this.dataset.a1)" aria-label="${tH('mp.delAria', {meal, val})}">✕</button>` : ''}</div>`;
       }).join('')}
     </section>`;
@@ -18098,7 +18080,6 @@ function mealPlanNorm(plan) {
   return any ? out : null;
 }
 window.generateMealPlanAI = async () => {
-  if (!AI_ON) return;
   // Člen bez práv nesmí přepsat rodinný jídelníček
   if(!canEditMealPlan()) { toast(t('mp.adminOnlyShared')); return; }
   if(_mealAiBusy) return;
@@ -18292,7 +18273,7 @@ window.openAddFoodLog = () => {
         <label>${tH('kc.carbsG')}<input id="fl-c" type="number" inputmode="numeric" min="0" placeholder="45"></label>
         <label>${tH('kc.fatG')}<input id="fl-f" type="number" inputmode="numeric" min="0" placeholder="12"></label>
       </div>
-      ${AI_ON ? `<button onclick="aiEstimateFoodLog()" style="width:100%;background:rgba(245,200,66,.1);border:1px solid rgba(245,200,66,.3);border-radius:12px;padding:10px;font-family:'Crimson Pro',serif;font-size:14px;color:var(--accent);cursor:pointer;margin-bottom:8px">${tH('kc.aiEstimate')}</button>` : ''}
+      <button onclick="aiEstimateFoodLog()" style="width:100%;background:rgba(245,200,66,.1);border:1px solid rgba(245,200,66,.3);border-radius:12px;padding:10px;font-family:'Crimson Pro',serif;font-size:14px;color:var(--accent);cursor:pointer;margin-bottom:8px">${tH('kc.aiEstimate')}</button>
       <div style="display:flex;gap:8px">
         <button onclick="closeFoodLogModal()" style="flex:1;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px;font-family:'Crimson Pro',serif;font-size:15px;color:var(--text2);cursor:pointer">${tH('common.cancel')}</button>
         <button onclick="saveFoodLog(this)" style="flex:2;min-height:44px;background:var(--accent);border:none;border-radius:12px;padding:12px;font-family:'Crimson Pro',serif;font-size:15px;color:var(--on-accent);font-weight:700;cursor:pointer">${tH('kc.add')}</button>
@@ -18304,7 +18285,6 @@ window.openAddFoodLog = () => {
 window.closeFoodLogModal = () => document.getElementById('foodlog-modal')?.remove();
 
 window.aiEstimateFoodLog = async () => {
-  if (!AI_ON) return;
   const name = document.getElementById('fl-name').value.trim();
   if(!name) { toast(t('kc.nameFirst')); return; }
   toast(t('kc.aiBusy'));
@@ -18326,7 +18306,6 @@ window.aiEstimateFoodLog = async () => {
 
 let _foodPlanBusy = false;
 window.addFoodFromPlan = async (name, mealKey, btn) => {
-  if (!AI_ON) { const n = document.getElementById('fl-name'); if (n) n.value = name; document.getElementById('fl-kcal')?.focus(); return; }
   if(_foodPlanBusy) return; // dvojklik nesmí zapsat jídlo dvakrát
   _foodPlanBusy = true;
   const btns = [...document.querySelectorAll('#foodlog-modal button[data-a1]')];
@@ -18648,8 +18627,8 @@ async function mpiStart(names, fid, pendingKeys, opt = {}) {
     ${_mpi.past ? `<p class="mpi-note">${tH('mp.restNote')}</p>` : ''}
     <div class="mpi-meals">${missing.map(m => `<div class="mpi-meal">• ${esc(m.name)}</div>`).join('')}</div>
     ${cached ? `<p class="mpi-note">${tNH('mp.aiIngCached', cached)}</p>` : ''}
-    ${AI_ON ? `<button type="button" class="btn-sv mpi-main" onclick="mpiAi(this)">${tNH('mp.aiIngBtn', nq)}</button>` : ''}
-    <p class="mpi-hint">${tH(AI_ON ? 'mp.noRecHint' : 'mp.noRecHintOff')}</p>
+    <button type="button" class="btn-sv mpi-main" onclick="mpiAi(this)">${tNH('mp.aiIngBtn', nq)}</button>
+    <p class="mpi-hint">${tH('mp.noRecHint')}</p>
     <button type="button" class="btn-s mpi-close" onclick="mpiClose()">${tH('common.close')}</button>`);
   if(box) focusOverlay(box);
 }
@@ -18692,7 +18671,6 @@ function mpiLists() {
 // Chyba AI: limit dne už ohlásil callClaudeRaw (jinak by byly dva toasty)
 function mpiAiErr(e) { if(e?.code !== 'functions/resource-exhausted') toast('❌ ' + userErr(e, 'jidelnicek')); }
 window.mpiAi = async (btn) => {
-  if (!AI_ON) return;
   const st = _mpi;
   if(!st || _mpiBusy || !CU || st.uid !== CU.uid) return;
   _mpiBusy = true;
@@ -18857,7 +18835,7 @@ window.openMealPicker = (dayKey, mealKey) => {
   const cur = String(currentMealPlan()?.[dayKey]?.[mealKey] || '').trim(), curRec = cur ? mpRecipeFor(cur) : null;
   const curHTML = !cur ? '' : `<div class="mpr-cur"><span class="mpr-cur-n">${esc(cur)}</span>${curRec
     ? `<button type="button" class="mpr-cur-b" data-a0="${esc(curRec.id)}" onclick="mprOpen(this.dataset.a0)">${tH('mp.rcOpen')}</button>`
-    : AI_ON ? `<button type="button" class="mpr-cur-b" data-a0="${esc(cur)}" data-a1="${mealKey}" onclick="mprStart(this.dataset.a0,this.dataset.a1,true)">${tH('mp.rcSave')}</button>` : ''}</div>`;
+    : `<button type="button" class="mpr-cur-b" data-a0="${esc(cur)}" data-a1="${mealKey}" onclick="mprStart(this.dataset.a0,this.dataset.a1,true)">${tH('mp.rcSave')}</button>`}</div>`;
 
   const modal = document.createElement('div');
   modal.id = 'meal-picker-modal';
@@ -18943,7 +18921,7 @@ document.addEventListener('keydown', e => {
 // Klepnutí u jídla: recept existuje → otevřít ve Vaření, jinak nabídka uložit
 window.mprMeal = (name, mealKey) => {
   const r = mpRecipeFor(name);
-  if(r) window.mprOpen(r.id); else if(AI_ON) window.mprStart(name, mealKey, false);
+  if(r) window.mprOpen(r.id); else window.mprStart(name, mealKey, false);
 };
 window.mprOpen = (id) => {
   if(!savedRecipes.some(r => r.id === id)) return;
@@ -18955,7 +18933,6 @@ window.mprOpen = (id) => {
 };
 // go = rovnou generovat (tlačítko v okně jídla už cenu uvádí), jinak nejdřív úvod s tlačítkem
 window.mprStart = (name, mealKey, go) => {
-  if(!AI_ON) return;
   if(!CU) { toast(t('mp.loginReq')); return; }
   name = cutName(String(name || '').replace(/\s+/g, ' '), 200);
   if(!name || _mprBusy) return;
@@ -18994,7 +18971,6 @@ function mprRecipe(raw, name, mi) {
   return r;
 }
 window.mprGen = async (btn) => {
-  if (!AI_ON) return;
   const st = _mpr;
   if(!st || _mprBusy || !CU || st.uid !== CU.uid) return;
   _mprBusy = true;
@@ -22601,7 +22577,7 @@ window.finAiGo = () => { window.sp('settings'); setTimeout(() => { window.setJum
 function finEmptyHTML() {
   return '<div class="pet-empty"><div class="pet-empty-em" aria-hidden="true">💰</div><p class="pet-empty-t">' + tH('fin.empty.t') + '</p>'
     + '<p class="pet-empty-d">' + tH('fin.empty.d') + '</p><button type="button" class="btn-p fin-big-btn" onclick="finNewOpen()">' + tH('fin.empty.btn') + '</button>'
-    + '<div class="fin-empty-notes"><p><span aria-hidden="true">🏦</span> ' + tH('fin.empty.bank') + '</p>' + (AI_ON ? '<p><span aria-hidden="true">🔒</span> ' + tH('fin.empty.ai') + '</p>' : '') + '</div></div>';
+    + '<div class="fin-empty-notes"><p><span aria-hidden="true">🏦</span> ' + tH('fin.empty.bank') + '</p><p><span aria-hidden="true">🔒</span> ' + tH('fin.empty.ai') + '</p></div></div>';
 }
 function renderFin() {
   const box = document.getElementById('fin-content');
@@ -22715,7 +22691,7 @@ function finMonthHTML(b) {
     + det('one', tH('fin.sec.one') + ' (' + expO.length + ') · ' + F(expO.reduce((s, [, it]) => s + it.amt, 0)), expO.map(oneRow).join('')
       + '<button type="button" class="btn-s pet-wide" data-a0="exp" data-a1="one" onclick="finItemNew(this.dataset.a0,this.dataset.a1)">' + tH('fin.one.add') + '</button>')
     + '</div>';
-  if(AI_ON) h += '<button type="button" class="pet-link fin-ai-link" onclick="finAiGo()">' + tH(prof?.finAi === true ? 'fin.ai.seen.on' : 'fin.ai.seen.off') + ' <span aria-hidden="true">›</span></button>';
+  h += '<button type="button" class="pet-link fin-ai-link" onclick="finAiGo()">' + tH(prof?.finAi === true ? 'fin.ai.seen.on' : 'fin.ai.seen.off') + ' <span aria-hidden="true">›</span></button>';
   h += '<div class="fin-bar"><button type="button" class="btn-p" onclick="finAddOpen()">' + tH('fin.add.spend') + '</button>'
     + '<button type="button" class="btn-s" data-a0="inc" data-a1="one" onclick="finItemNew(this.dataset.a0,this.dataset.a1)">' + tH('fin.add.inc') + '</button></div>';
   return h;
@@ -23237,8 +23213,8 @@ function finWishOpen(b, wid) {
   const inner = '<div class="mtitle">' + tH('fin.tab.wish') + '</div>'
     + '<div class="fg"><label class="flbl" for="fw-name">' + tH('fin.wish.what') + '</label><input class="finp" id="fw-name" maxlength="40" autocomplete="off" enterkeyhint="next" value="' + esc(w?.name || '') + '" oninput="finWishAiChk()"></div>'
     + '<div class="fg"><label class="flbl" for="fw-price">' + tH('fin.wish.price') + '</label>' + finAmtInp('fw-price', b.cur, w?.price != null ? finPlain(w.price) : '', 'oninput="finWishPriceIn()"')
-    + (AI_ON ? '<button type="button" class="btn-s fin-ai-btn" id="fw-ai" onclick="finWishAi()"' + ((w?.name || '').length < 2 ? ' disabled' : '') + '>' + tH('fin.ai.btn') + '</button>'
-    + '<div class="pet-hint fin-ai-what">' + tH('fin.ai.what') + '</div>' : '') + '<div class="pet-hint" id="fw-ai-res" aria-live="polite"></div></div>'
+    + '<button type="button" class="btn-s fin-ai-btn" id="fw-ai" onclick="finWishAi()"' + ((w?.name || '').length < 2 ? ' disabled' : '') + '>' + tH('fin.ai.btn') + '</button>'
+    + '<div class="pet-hint fin-ai-what">' + tH('fin.ai.what') + '</div><div class="pet-hint" id="fw-ai-res" aria-live="polite"></div></div>'
     + '<div class="flbl fin-lbl">' + tH('fin.wish.prio') + '</div>' + finSeg([[1, tH('fin.wish.prio1')], [2, tH('fin.wish.prio2')], [3, tH('fin.wish.prio3')]].map(([v, l]) => [String(v), l]), String(_finWish.prio), 'finWishPrio', t('fin.wish.prio'), ' fin-pseg')
     + '<div class="fg"><label class="flbl" for="fw-cat">' + tH('fin.item.cat') + '</label>' + finCatSel(b, 'fw-cat', w?.cat || 'other') + '</div>'
     + '<div class="macts">' + (w ? '<button type="button" class="btn-s fin-del-btn" data-a0="' + esc(wid) + '" onclick="finClose(\'m-finwish\');finWishDel(this.dataset.a0)">🗑️ ' + tH('common.delete') + '</button>' : '')
@@ -23258,7 +23234,6 @@ function finAiBtn(busy) {
 }
 // Jen na klepnutí: AI dostane jen název (jako data) a měnu rozpočtu, nic dalšího
 window.finWishAi = async () => {
-  if (!AI_ON) return;
   const s = _finWish, name = cutName(finVal('fw-name'), 40);
   if(!s || name.length < 2 || _finAiBusy) return;
   if(navigator.onLine === false) { toast(t('fin.ai.offline')); return; }
@@ -23404,7 +23379,7 @@ function finSetLiveHTML(b) {
     h += '<p class="fin-sub"><span aria-hidden="true">👤</span> ' + tH('fin.new.me') + '</p>';
     if(myGroupIds().length) h += '<button type="button" class="btn-s pet-wide fin-share-btn" onclick="finShare()">' + tH('fin.share') + '</button>';
   }
-  if(AI_ON) h += '<button type="button" class="pet-link fin-ai-link" onclick="finClose(\'m-finset\');finAiGo()">' + tH(prof?.finAi === true ? 'fin.ai.seen.on' : 'fin.ai.seen.off') + ' <span aria-hidden="true">›</span></button>';
+  h += '<button type="button" class="pet-link fin-ai-link" onclick="finClose(\'m-finset\');finAiGo()">' + tH(prof?.finAi === true ? 'fin.ai.seen.on' : 'fin.ai.seen.off') + ' <span aria-hidden="true">›</span></button>';
   if(allFin().length < FIN_MAX.budgets) h += '<button type="button" class="btn-s pet-wide" onclick="finClose(\'m-finset\');finNewOpen()">' + tH('fin.set.newBudget') + '</button>';
   if(finCanManage(b)) h += '<button type="button" class="pet-link pet-del" onclick="finDelete()">' + tH('fin.set.del') + '</button>';
   return h;
@@ -23547,7 +23522,7 @@ window.finDelete = async () => {
 function rSetFinAi() {
   const el = document.getElementById('set-finai');
   if(!el) return;
-  if(!AI_ON || !hasMod('finance')) { el.innerHTML = ''; return; }
+  if(!hasMod('finance')) { el.innerHTML = ''; return; }
   el.innerHTML = '<div class="togrow fin-ai-row"><div class="toginf"><div class="tognm" id="set-finai-t">' + tH('set.finAi.t') + '</div><div class="togds" id="set-finai-d">' + tH('set.finAi.d') + '</div></div>'
     + '<label class="togswitch"><input type="checkbox" id="set-finai-cb" aria-labelledby="set-finai-t" aria-describedby="set-finai-d"' + (prof?.finAi === true ? ' checked' : '') + ' onchange="finAiSet(this.checked)"><span class="togsl"></span></label></div>';
 }
@@ -23639,7 +23614,7 @@ function subModules(){
 function buildNav(){
   const av=curAv();
   applyAvTexts();
-  const showRex=rexOn();
+  const showRex=(prof.modules||[]).includes('rex');
   const home={id:'dashboard',emoji:'🏠',label:t('nav.home')};
   const rex=showRex?[{id:'avatar',emoji:av.emoji,label:av.name,aria:t('nav.rexAria',{av:av.name})}]:[];
   const hasUI=['goals','journal','calendar','habits','water','cooking','shopping','mealplan','checklist','pets','finance'];
@@ -23837,7 +23812,7 @@ window.sp=id=>{
   markBn(id);
   document.getElementById('abody').style.overflowY=id==='avatar'?'hidden':'auto';
   if(id==='settings'){initSet();rSetMods();loadNotifSettings();setTimeout(checkNotifStatus,100);renderCustomRemindersList();loadSupport();}
-  if(id==='avatar'){rAvPage();if(AI_ON){if(!chatH.length)loadChatHistory();aiIntroMaybe();}}
+  if(id==='avatar'){rAvPage();if(!chatH.length)loadChatHistory();aiIntroMaybe();}
   if(id==='mealplan'){
     const tab=getMealTab();
     switchMealTab(tab);renderMealPlan();
@@ -23878,8 +23853,8 @@ async function loadDailyQuoteNow() {
   const cached = lsGet('lp_daily_quote', null);
   if (cached?.date === today && (cached.lang || 'cs') === LANG) return cached.text;
 
-  // Pokus o AI citát (bez AI rovnou lokální, 5.18.1)
-  if (AI_ON) try {
+  // Pokus o AI citát
+  try {
       const av = curAv();
       const text = await callClaude([
         {role:'system', content:t('ai.quote.sys',{name:aiAvName()})+aiAvRule()},
@@ -24147,7 +24122,7 @@ function svyOpts() {
   const mods = SVY_MODS.filter(hasMod).map(id => ({id, l: (MODS.find(m => m.id === id)?.emoji || '') + ' ' + t('mod.' + id)}));
   const ours = [];
   if (myGroupIds().length) ours.push({id: 'share', l: t('survey.o.share')});
-  if (rexOn()) ours.push({id: 'ai', l: t('survey.o.ai', {av: avName()})});
+  if (hasMod('rex')) ours.push({id: 'ai', l: t('survey.o.ai', {av: avName()})});
   return [...mods.slice(0, 3), ...ours, ...mods.slice(3), {id: 'other', l: t('survey.o.other')}];
 }
 const svyFilled = S => S.helps.length > 0 || S.txt.trim() !== '' || S.rate > 0;
@@ -24544,7 +24519,7 @@ function rDash(){
   }
   const dnm=document.getElementById('d-avnm'); if(dnm) dnm.textContent=av.name;
   const dch=document.getElementById('d-avchat'); // 💬 v banneru: v jednoduchém režimu parťák není v liště (4.69)
-  if(dch){ dch.hidden=!(isSimple()&&rexOn()); dch.setAttribute('aria-label',t('dash.chatAria',{av:av.name})); dch.closest('.avbanner')?.classList.toggle('av-simple',!dch.hidden); } // av-simple: bublina na celou šířku (5.08)
+  if(dch){ dch.hidden=!(isSimple()&&(prof.modules||[]).includes('rex')); dch.setAttribute('aria-label',t('dash.chatAria',{av:av.name})); dch.closest('.avbanner')?.classList.toggle('av-simple',!dch.hidden); } // av-simple: bublina na celou šířku (5.08)
   gameRenderUI(); // emoji nebo kruh úrovně v banneru
   // Dynamická Rex zpráva podle skutečného stavu
   const today_r=toDS();
@@ -24789,7 +24764,7 @@ function rDash(){
   if(mods.includes('cooking')&&!slots){ // prázdná pobídka: v prvních 14 dnech jednoduchého režimu ne
     mw.cooking=`<div class="dw" onclick="sp('cooking')">
       <div class="dw-head"><div class="dw-title">${tH('dash.cook.title')}</div><div class="dw-arrow">→</div></div>
-      <div class="dw-empty">${tH(AI_ON?'dash.cook.text':'dash.cook.textOff')}</div>
+      <div class="dw-empty">${tH('dash.cook.text')}</div>
     </div>`;
   }
 
@@ -25870,7 +25845,6 @@ window.togMic=()=>{
 
 // DAY SUMMARY
 window.togDS=()=>{
-  if(!AI_ON) return;
   if(!('webkitSpeechRecognition'in window||'SpeechRecognition'in window)){toast(t('chat.dsChrome'));return;}
   if(dsOn){stopDS();return;}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -26513,7 +26487,7 @@ function chatFitHist(sysLen,hist,max=CHAT_REQ_MAX){
 }
 
 // CHAT SEND
-window.askC=t=>{if(!AI_ON||_chatSending)return;document.getElementById('c-inp').value=t;send();};
+window.askC=t=>{if(_chatSending)return;document.getElementById('c-inp').value=t;send();};
 window.ck=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}};
 window.ar=el=>{el.style.height='auto';el.style.height=Math.min(el.scrollHeight,130)+'px';};
 // Jen jeden dotaz naráz (4.75): Enter, mikrofon a návrhy otázek nesmí poslat druhý dřív, než dorazí odpověď
@@ -26524,7 +26498,6 @@ window.send=async()=>{
   try{ await chatSend(); } finally{ _chatSending=false; }
 };
 async function chatSend(){
-  if(!AI_ON) return;
   const inp=document.getElementById('c-inp'),userMsg=inp.value.trim();if(!userMsg)return;
   document.getElementById('cwelcome')?.remove();
   inp.value='';inp.style.height='auto';
@@ -26578,7 +26551,7 @@ function aiIntroDone(){
 }
 let _aiIntroQ=false;
 function aiIntroMaybe(){
-  if(!AI_ON||!CU||aiIntroDone()||_aiIntroQ) return;
+  if(!CU||aiIntroDone()||_aiIntroQ) return;
   _aiIntroQ=true;
   whenUiFree(()=>{
     _aiIntroQ=false;
@@ -26622,7 +26595,6 @@ function verifyCardHTML(){
     <button type="button" class="btn-s verify-b" onclick="resendVerify()">${tH('chat.verifyBtn')}</button>`;
 }
 window.rexRecipe=async(food,btnEl)=>{
-  if(!AI_ON) return;
   btnEl?.remove();
   // Zobraz loading v chatu
   const c=document.getElementById('chatmsgs');
@@ -28230,7 +28202,6 @@ function cookUserPrompt(query,n,pantry,recent){
 }
 
 window.askRecipe=async()=>{
-  if(!AI_ON) return;
   const inp=document.getElementById('cook-inp');
   const query=inp.value.trim();
   cookInpUpd();
@@ -28297,7 +28268,7 @@ window.openManualRecipe = function() {
         <div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
             <div style="font-size:13px;font-weight:600;color:var(--text2)">${tH('ck.mr.stepsLbl')}</div>
-            ${AI_ON ? `<button onclick="aiSuggestSteps()" style="background:var(--accent);color:var(--on-accent);border:none;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Crimson Pro',serif">${tH('ck.mr.aiSteps')}</button>` : ''}
+            <button onclick="aiSuggestSteps()" style="background:var(--accent);color:var(--on-accent);border:none;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Crimson Pro',serif">${tH('ck.mr.aiSteps')}</button>
           </div>
           <textarea id="mr-steps" class="finp" rows="6" placeholder="${tH('ck.mr.stepsPh').replace(/\n/g,'&#10;')}" style="resize:vertical;font-size:14px"></textarea>
         </div>
@@ -28314,7 +28285,6 @@ window.openManualRecipe = function() {
 };
 
 window.aiSuggestSteps = async function() {
-  if (!AI_ON) return;
   const name = document.getElementById('mr-name')?.value.trim();
   const ingr = document.getElementById('mr-ingredients')?.value.trim();
   const stepsEl = document.getElementById('mr-steps');
@@ -29095,7 +29065,6 @@ window.pantryToShop = function(gidArg) {
 };
 
 window.aiShopSuggest = async function() {
-  if (!AI_ON) return;
   if(!savedRecipes.length){ toast(t('pantry.aiNoRecipes')); return; }
   const btn = document.querySelector('[onclick="aiShopSuggest()"]');
   if(btn){ btn.textContent = t('pantry.aiBusy'); btn.disabled = true; }
@@ -29471,14 +29440,13 @@ function renderPlannedMeals() {
         <div class="planned-meal-source">📓 ${esc(m.source)}</div>
       </div>
       <div class="planned-meal-btns">
-        ${AI_ON ? `<button class="pm-btn pm-btn-recipe" data-a0="${esc(m.name)}" onclick="cookPlanned(this.dataset.a0, ${i})">${tH('nt.cook')}</button>` : ''}
+        <button class="pm-btn pm-btn-recipe" data-a0="${esc(m.name)}" onclick="cookPlanned(this.dataset.a0, ${i})">${tH('nt.cook')}</button>
         <button class="pm-btn pm-btn-del" onclick="removePlanned(${i})">×</button>
       </div>
     </div>`).join('');
 }
 
 window.cookPlanned = (name, idx) => {
-  if (!AI_ON) return;
   // Přejdi na vaření s předvyplněným jídlem
   sp('cooking');
   setTimeout(() => {
@@ -29553,7 +29521,6 @@ function parseEntryAnalysis(raw) {
 // Analýza uloženého zápisku: jídla, návyky a nálada JEDNÍM dotazem na AI (dřív tři).
 // Chyba nebo nečitelná odpověď = nic se nenabídne, bez hlášky.
 async function analyzeEntry(text, wantMood, entryId) {
-  if (!AI_ON) return;
   const habitCtx = habits.length
     ? habits.map(h => tA('aip.entry.habit', {name: ctxT(h.name, 60), kind: h.type==='count' ? tA('aip.entry.count', {n: Number(h.goal)||1}) : tA('aip.entry.check')})).join('\n')
     : tA('aip.none');
@@ -29822,8 +29789,7 @@ function tourList(map) {
 }
 // Věta o propojení s jiným modulem (tour.<modul>.xp) jen, když je ten modul zapnutý
 const TOUR_XP = {habits:'goals', goals:'habits', cooking:'shopping', shopping:'cooking', mealplan:'cooking'};
-for (const [m, other] of Object.entries(TOUR_XP)) Object.defineProperty(TOUR_MODULES[m], 'text', {get(){ return t('tour.' + m + '.x' + (!AI_ON && m === 'cooking' ? 'Off' : '')) + // bez AI recept nenavrhuje (5.18.1)
-  ((prof?.modules || []).includes(other) ? ' ' + t('tour.' + m + '.xp') : ''); }});
+for (const [m, other] of Object.entries(TOUR_XP)) Object.defineProperty(TOUR_MODULES[m], 'text', {get(){ return t('tour.' + m + '.x') + ((prof?.modules || []).includes(other) ? ' ' + t('tour.' + m + '.xp') : ''); }});
 Object.defineProperty(TOUR_MODULES.dashboard, 'text', {get(){ const w = tourList(TOUR_W_DASH); return w ? tH('tour.dashboard.x', {what: w}) : t('tour.dashboard.x0'); }});
 TOUR_MODULES.avatar = {
   get title(){ try{ const av=curAv(); return esc(av.emoji+' '+av.name); }catch(e){ return t('tour.avatar.t'); } }, // do HTML, vlastní jméno (5.07)
@@ -29885,14 +29851,14 @@ function tourSteps() {
     // Pořadí z lišty a Více (buildNav), pak zbylé zapnuté; jen moduly s textem a vlastní stránkou
     const bar = [...document.querySelectorAll('#bottom-nav-inner .bnbtn')].map(b => b.id.slice(3)).concat(_bnMore.map(p => p.id));
     const full = [...new Set([...bar, ...simpleModOrder()])].filter(m => m !== 'dashboard' && mods.includes(m) && TOUR_MODULES[m] && document.getElementById('p-' + m));
-    return ['dashboard', ...full, ...(rexOn() ? ['avatar'] : [])];
+    return ['dashboard', ...full, ...(mods.includes('rex') ? ['avatar'] : [])];
   }
   // Člen skupiny s Nákupy (pozvaný) uvidí hned sdílený nákup
   const grpShop = !!(familyId || extraGroupIds.length) && mods.includes('shopping') ? 'shopping' : null;
   // Jednoduchý režim (4.69): první modul z lišty (odpověď z onboardingu)
   const simpleMain = isSimple() ? simpleModOrder().find(m => TOUR_MODULES[m]) : null;
   const main = [grpShop, simpleMain, Object.prototype.hasOwnProperty.call(TOUR_MAIN, prof?.template) ? TOUR_MAIN[prof.template] : null, ...TOUR_FALLBACK].find(m => m && mods.includes(m) && TOUR_MODULES[m]);
-  return ['dashboard', ...(main ? [main] : []), ...(rexOn() ? ['avatar'] : [])];
+  return ['dashboard', ...(main ? [main] : []), ...(mods.includes('rex') ? ['avatar'] : [])];
 }
 let _tourStep = 0;
 
@@ -30007,7 +29973,6 @@ window.dismissTour = () => {
 
 // Kontextové nápovědy při první návštěvě modulu
 function showModuleHint(moduleId) {
-  if(moduleId === 'avatar' && !AI_ON) return; // nápověda k chatu, bez AI není co vysvětlovat (5.18.1)
   const key = 'lp_hint_' + moduleId;
   if(localStorage.getItem(key)) return; // už viděl
   if(!localStorage.getItem('lp_tour_done')) return; // probíhá tour, nepřekrývat

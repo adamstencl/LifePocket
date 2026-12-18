@@ -3334,7 +3334,3 @@ html.lp-iosb:not(.lp-noinstall) #pantry-notes{bottom:max(144px,calc(var(--iosb-h
 .fin-cat:focus-visible,.fin-pill:focus-visible,.fin-month-btn:focus-visible,.fin-wish-chk:focus-visible,.fin-tile:focus-visible,.fin-dw-add:focus-visible,.fin-row--btn:focus-visible,.fin-row-mainbtn:focus-visible,.fin-chip:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.fin-meter>i{transition:none}}
 @media (max-width:380px){.fin-new-row .fin-amt-w{flex-basis:112px}.fin-big{font-size:34px}.fin-cmp{font-size:14px;gap:6px 8px}}
-/* Vypínač AI (5.18.1, AI_ON v app.js): html.no-ai skryje AI prvky, .ai-off-only je jejich náhrada */
-html.no-ai .ai-only{display:none!important}
-html:not(.no-ai) .ai-off-only{display:none!important}
-.av-off-note{margin:16px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--card2);color:var(--text2);font-size:15px;line-height:1.45;text-align:center}
