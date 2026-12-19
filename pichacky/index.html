@@ -52,6 +52,8 @@ body:is(.reg,.ucet,.tym) :is(#state,#now,#week,#cloud,#go,#msg,#who,#under,#nale
 :is(#reg,#ucet,#tym) p{margin-top:16px}
 :is(#reg,#ucet,#tym) .full{width:100%;min-height:68px;font-size:24px;font-weight:800;margin:18px 0 12px}button:disabled{cursor:default}:is(#reg,#ucet,#tym) .full:disabled{opacity:.6}
 #uTym{border-bottom:2px solid color-mix(in srgb,var(--soft) 40%,transparent);padding-bottom:20px}#uTym .acts,#uOzn button{margin-top:12px}
+#smazat{margin-top:14px;color:var(--red)}#smazF{margin-top:20px;border-top:2px solid color-mix(in srgb,var(--soft) 40%,transparent)}
+#ucet .cerv{background:var(--red);border-color:var(--red);color:light-dark(#fff,#12131c)}#smP:empty{display:none}
 #tymP,#tS,#tT{overflow-wrap:anywhere}#kod{text-transform:uppercase}#kodP:empty,#odP:empty,#uP:empty,#tP:empty{display:none}
 #sprava{display:inline-flex;align-items:center;min-height:44px;margin-top:14px;color:inherit;text-underline-offset:4px}
 #tT:focus-visible{outline:0}#tym p{margin-top:12px}#tS{font-size:20px;font-weight:600;line-height:1.35}
@@ -65,7 +67,7 @@ body:is(.reg,.ucet,.tym) :is(#state,#now,#week,#cloud,#go,#msg,#who,#under,#nale
 #now small{font-size:.4em;opacity:.75}
 #go{flex:1;width:100%;min-height:190px;font-size:54px;font-weight:800;margin-top:8px;border-radius:18px;background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#12131c);touch-action:manipulation}
 #hero.on #go{background:#fff;border-color:#fff;color:#1b35d1}
-#go:active{transform:scale(.985)}#go:disabled{cursor:default}
+#go:active{transform:scale(.985)}#go:disabled,#go.klid{cursor:default}#go.klid{opacity:.6;transform:none}
 #msg{display:flex;align-items:center;gap:12px;margin-top:14px;padding:8px 8px 8px 14px;border-radius:8px;background:color-mix(in srgb,currentColor 13%,transparent);min-height:60px}
 #msg span{flex:1}
 #hero .in{min-height:min(calc(100svh - 56px),820px);display:flex;flex-direction:column}
@@ -98,6 +100,11 @@ body:is(.reg,.ucet,.tym) :is(#state,#now,#week,#cloud,#go,#msg,#who,#under,#nale
     <p id="uP" role="status"></p><button type="button" id="nastavPin" class="full">Nastavit PIN</button>
     <div id="uOzn" hidden><p id="oznP" role="status"></p><button type="button" id="ozn"></button></div>
     <div class="acts" style="margin-top:20px"><button type="button" id="odhlas">Odhlásit z tohoto telefonu</button><button type="button" id="zpet">Zpět</button></div>
+    <button type="button" id="smazat">Smazat profil a všechny záznamy</button>
+    <form id="smazF" novalidate hidden><p id="smT"></p>
+      <label id="smL">PIN pro potvrzení<input id="smPin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label>
+      <p id="smP" role="status"></p><button id="smGo" class="full cerv">Smazat natrvalo</button>
+      <div class="acts"><button type="button" id="smNe">Nemazat</button></div></form>
     <a id="sprava" href="/pichacky-sprava/">Vést docházku týmu</a></div>
   <p id="state">Mimo práci</p>
   <div id="now" role="timer" aria-label="Dnes odpracováno"><span>0:00</span><small>:00</small></div>
@@ -269,6 +276,7 @@ function hero(){
   $('cloud').textContent=k?ceka?'Čeká na odeslání':'Uloženo v databázi':k===''?'Přihlas se znovu':'Jen v telefonu, nastavit PIN';
   $('go').textContent=o?'Skončit':'Začít';
   $('go').disabled=!!(pend||busy||dead);
+  const z=klid();$('go').classList.toggle('klid',z);z?$('go').setAttribute('aria-disabled','true'):$('go').removeAttribute('aria-disabled');
 }
 const dayList=()=>{
   const m=new Map();
@@ -386,6 +394,10 @@ const odloz=(a,n=me)=>a.length?localStorage.setItem(SKEN+n,JSON.stringify(a.leng
 const pridej=p=>{const a=skeny();if(!a.some(x=>x.at===p.at))odloz([...a,p])};
 const odeber=at=>odloz(skeny().filter(x=>x.at!==at));
 const vic=()=>klic()&&localStorage.getItem(VICE+me);
+/* velké tlačítko: druhé ťuknutí (nebo opakovaný Enter) do 2 s po předchozím se nepočítá, tlačítko je na tu chvíli ztlumené;
+   disabled ne, ať při ovládání klávesnicí neuteče fokus. Skeny mají vlastní minutovou pojistku v dvakrat() */
+const PAUZA=2000;let tuk=-Infinity;
+const klid=()=>performance.now()-tuk<PAUZA;
 async function punch(p){
   if(dead||busy)return;
   if(!fresh){pend=p;return hero()}
@@ -559,7 +571,7 @@ const dohnat=()=>{if(ceka||Date.now()-naposled>30000)cloud()};
 /* obrazovky: '' = měření, 'reg' = číslo a PIN, 'ucet' = účet, 'tym' = souhlas s připojením k týmu */
 function show(s){
   scr=s;for(const i of['reg','ucet','tym']){document.body.classList.toggle(i,i===s);$(i).hidden=i!==s}
-  for(const i of['pin','pin2','novy','novy2','kod'])$(i).value='';
+  for(const i of['pin','pin2','novy','novy2','kod','smPin'])$(i).value='';
   hero();scrollTo(0,0);
 }
 let novyP=false, jede=false; /* zakládá se nový profil; čeká se na odpověď formuláře */
@@ -632,6 +644,7 @@ function ucet(t){
   $('pinF').hidden=$('odhlas').hidden=!k;$('nastavPin').hidden=!!k;$('nastavPin').textContent=k===''?'Přihlásit se znovu':'Nastavit PIN';
   $('uP').textContent=t||(k?'':k===''?'Přihlášení přestalo platit. Záznamy v telefonu zůstávají.':'Záznamy jsou zatím jen v tomhle telefonu. S PINem se budou zálohovat.');
   $('uTym').hidden=!k;if(k)tymStav();oznStav();
+  $('smazat').hidden=false;$('smazF').hidden=true;
 }
 $('who').onclick=()=>ucet();
 $('nastavPin').onclick=reg;
@@ -659,6 +672,40 @@ $('odhlas').onclick=async()=>{
   busy=false;$('odhlas').disabled=false;
   if(zbyva){ucet(klic()?'Odhlásit zatím nejde. Část záznamů ještě není v databázi a ztratila by se. Zkus to s připojením.':'');return flush()}
   const q=skeny();smaz(n);odloz(q,n);localStorage.removeItem(ME);me='';fresh=false;rows=[];ceka=0;$('who').hidden=true;say('');reg();
+};
+
+/* smazání profilu: s platným klíčem na serveru (PIN), jinak jen data v telefonu; obojí až po druhém potvrzení */
+$('smazat').onclick=()=>{
+  const k=klic();
+  $('smT').textContent=k?'Smaže se profil číslo '+me+' a všechny jeho záznamy v databázi i v tomhle telefonu. Odejdeš z týmu a správce tvoje hodiny už neuvidí. Na ostatních telefonech zůstane jejich kopie, smaž profil i tam. Vrátit to nejde.'
+    :k===''?'Smažou se záznamy čísla '+me+' v tomhle telefonu. Záznamy v databázi zůstanou, pro jejich smazání se nejdřív přihlas znovu.'
+    :'Profil číslo '+me+' je jen v tomhle telefonu. Smažou se všechny jeho záznamy. Vrátit to nejde.';
+  $('smL').hidden=!k;$('smPin').value='';$('smP').textContent='';$('smazat').hidden=true;$('smazF').hidden=false;
+  k?$('smPin').focus():$('smNe').focus();
+};
+$('smNe').onclick=()=>{$('smazF').hidden=true;$('smazat').hidden=false;$('smazat').focus()};
+/* po smazání: pryč i data čísla v telefonu včetně čekajících skenů, zpět na úvod */
+function smazano(n,text){
+  smaz(n);if(localStorage.getItem(ME)===n)localStorage.removeItem(ME);
+  if(me!==n)return;
+  me='';fresh=false;rows=[];ceka=0;pend=null;$('who').hidden=true;say('');reg();$('regP').textContent=text;
+}
+$('smazF').onsubmit=async e=>{
+  e.preventDefault();if(jede||busy)return;
+  const n=me,k=klic(),pin=$('smPin').value,msg=t=>{$('smP').textContent=t};
+  if(!k)return smazano(n,'Záznamy čísla '+n+' jsou z telefonu smazané.');
+  if(!pinOk(pin))return msg('PIN má 4 až 8 číslic.');
+  jede=$('smGo').disabled=true;msg('Mažu…');
+  const r=await api({a:'smaz',cislo:n,klic:k,pin}).catch(()=>({st:0}));
+  jede=$('smGo').disabled=false;
+  if(r.st===200)return smazano(n,'Profil '+n+' je smazaný i se všemi záznamy.');
+  if(me!==n||scr!=='ucet'||$('smazF').hidden)return;
+  if(r.st===401&&klic(n)===k){localStorage.setItem(KLIC+n,'');hero();return ucet('Přihlášení přestalo platit, profil už možná smazaný je. Přihlas se znovu: když je číslo volné, smaž už jen data v telefonu.')}
+  $('smPin').value='';
+  if(r.zamcenoDo)return msg('Moc špatných pokusů. Zkus to znovu '+kdy(r.zamcenoDo)+'.');
+  if(r.st===403){msg('PIN nesedí.'+(r.zbyva>0?' Zbývá pokusů: '+r.zbyva+'.':''));return $('smPin').focus()}
+  if(r.st===409&&r.posledni)return msg('Jsi poslední správce týmu a jsou v něm další lidé. Nejdřív ve správě docházky udělej správcem někoho dalšího, nebo ostatní z týmu odeber.');
+  msg(r.st?'Profil se nesmazal. Zkus to znovu.':'Nevím, jestli se profil smazal. Zkontroluj připojení a zkus to znovu.');
 };
 
 /* tým: pozvánka z adresy nebo opsaný kód → náhled → souhlas; s měřením nesouvisí, chyba serveru zůstane jen v tomhle bloku
@@ -766,7 +813,10 @@ $('kodF').onsubmit=async e=>{
   msg(r.st===404?'Tenhle kód neplatí. Zkontroluj ho, nebo si řekni správci o nový.':tymNe(r)||TYM_OFF);
 };
 
-$('go').onclick=()=>punch({at:Date.now(),scan:false,zamer:$('go').textContent.toLowerCase()});
+$('go').onclick=()=>{
+  if(klid())return;
+  tuk=performance.now();punch({at:Date.now(),scan:false,zamer:$('go').textContent.toLowerCase()});hero();setTimeout(hero,PAUZA+50);
+};
 $('msgBtn').onclick=()=>{const f=act;say('');f&&f()};
 $('prev').onclick=()=>{view=mon0(addD(view,-1));card()};
 $('next').onclick=()=>{view=mon0(addD(view,32));card()};
