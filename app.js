@@ -27677,7 +27677,7 @@ function sdRevEditHtml(R, r){
     + '<div class="sd-eq"><label class="sr-only" for="sd-e-qty">' + tH('sd.rev.qty') + '</label>'
     + '<input class="finp" id="sd-e-qty" type="text" inputmode="decimal" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="' + tH('sd.rev.qtyPh') + '" value="' + esc(q) + '" onkeydown="sdRevKey(event)">'
     + '<label class="sr-only" for="sd-e-unit">' + tH('sd.rev.unit') + '</label>'
-    + '<select class="finp" id="sd-e-unit">' + ['', ...SD_UNITS].map(x => '<option value="' + x + '"' + (x === u ? ' selected' : '') + '>' + esc(x ? shopUnit(x) : '–') + '</option>').join('') + '</select></div>'
+    + '<select class="finp" id="sd-e-unit" onkeydown="sdRevKey(event)">' + ['', ...SD_UNITS].map(x => '<option value="' + x + '"' + (x === u ? ' selected' : '') + '>' + esc(x ? shopUnit(x) : '–') + '</option>').join('') + '</select></div>'
     + '<div class="sd-eacts"><button type="button" class="btn-s" onclick="sdRevSave()">' + tH('sd.rev.eSave') + '</button>'
     + '<button type="button" class="btn-s" onclick="sdRevEditEnd()">' + tH('sd.rev.eBack') + '</button></div></div></li>';
 }

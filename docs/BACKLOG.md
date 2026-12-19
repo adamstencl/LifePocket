@@ -256,3 +256,8 @@
 - Zpět: neporovnává souběžné úpravy druhého člena (updatedAt/done).
 - Sdílený příznak „mikrofon běží“ (chat, deník, diktování).
 - shopParse vždy Haiku 5.5 – zmínit v CLAUDE.md u config/ai.
+
+## Z 5.19.1 (kontrolní list diktování)
+- Dlouhý název + poznámka: cutName může uříznout „)“ → duplicita/kategorie s poznámkou.
+- 🎤 při otevřeném listu: aria-disabled.
+- Zásoby: poznámka od AI se zahazuje (jako dřív).
