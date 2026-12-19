@@ -249,3 +249,10 @@
 - Večerní push při done=0, closed>0, left>0 píše „Splnil jsi 0 z N“ – varianta se zmínkou o uzavřených.
 - Starší klient vidí částečný den jako zmeškaný (jen přechod).
 - Cíl: sdílení seznamu s 🎯 do skupiny – upozornění; 🔔 bez času + ranní souhrn = 2 notifikace.
+
+## Z 5.19 (diktování)
+- Celkový strop poslechu (např. 60 s) – při hluku se relace restartují dál.
+- Text nad 600 znaků: nechat v poli s hláškou místo tichého ořezu.
+- Zpět: neporovnává souběžné úpravy druhého člena (updatedAt/done).
+- Sdílený příznak „mikrofon běží“ (chat, deník, diktování).
+- shopParse vždy Haiku 5.5 – zmínit v CLAUDE.md u config/ai.
