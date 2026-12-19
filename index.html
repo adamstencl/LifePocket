@@ -944,8 +944,11 @@ else{try{inv(null);}catch(e){}show();}
             <div id="shop-parse-hint" class="shop-parse-hint" hidden aria-live="polite"></div>
             <div id="shop-pantry-hint" style="display:none;font-size:12px;color:var(--text3);padding:2px 4px;font-family:'Crimson Pro',serif;font-style:italic"></div>
           </div>
+          <button type="button" id="shop-mic" class="shop-mic" aria-pressed="false" aria-label="Nadiktovat nákup" title="Nadiktovat nákup" data-i18n-attr="aria-label:shop.dict.aria;title:shop.dict.aria" onclick="shopDictToggle()">🎤</button>
           <button class="btn-p" style="width:auto;padding:10px 18px" onclick="addShopItem()" data-i18n="shop.addBtn">+ Přidat</button>
         </div>
+        <!-- Diktování nákupu (5.19): náhled poslechu / textové pole (obsah doplní shopDictPanel) -->
+        <div id="shop-dict" class="shop-dict" hidden></div>
 
         <!-- Pravidelný nákup -->
         <div style="margin-bottom:12px">

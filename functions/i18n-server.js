@@ -208,6 +208,8 @@ const cs = {
   'err.aiRefused': 'AI na tento dotaz nemůže odpovědět. Zkus ho formulovat jinak.',
   'err.aiMaxTok': 'AI nestihla odpověď dopsat (limit délky). Zkus to prosím znovu.',
   'err.aiEmpty': 'Claude API: prázdná odpověď',
+  'err.shopText': 'Chybí text nákupu, nebo je moc dlouhý (nejvýš {n} znaků).',
+  'err.shopBad': 'AI vrátila nečitelnou odpověď. Zkus to prosím znovu.',
   // ── notifyFamily, restoreGroup ──
   'err.nfNoMsg': 'Chybí zpráva.',
   'err.nfNoGroup': 'Nejsi v rodinné skupině.',
@@ -406,6 +408,8 @@ const en = {
   'err.aiRefused': 'The AI can’t answer this request. Try rephrasing it.',
   'err.aiMaxTok': 'The AI could not finish the answer (length limit). Please try again.',
   'err.aiEmpty': 'Claude API: empty response',
+  'err.shopText': 'The shopping text is missing or too long (max. {n} characters).',
+  'err.shopBad': 'The AI sent an unreadable reply. Please try again.',
   'err.nfNoMsg': 'The message is missing.',
   'err.nfNoGroup': 'You are not in a family group.',
   'err.nfNotMember': 'You are not a member of this group.',

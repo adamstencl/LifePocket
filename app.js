@@ -68,8 +68,19 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.18';
+const APP_VERSION = '5.19';
 const CHANGELOG = [
+  { v:'5.19', items:[
+    '🎤 Nákup můžeš nadiktovat: klepni na mikrofon u Nákupů a řekni třeba „mléko, dva rohlíky a něco na večeři“ – položky se samy rozdělí a přidají (i do sdíleného seznamu)',
+    '🧊 Stejně nadiktuješ i Zásoby: nové věci se přidají, u těch, co už doma máš, se jen navýší množství',
+    '↩️ Přidané z diktování jde hned vrátit tlačítkem Vrátit; co už v seznamu je, se nepřidá dvakrát',
+    '⌨️ Když telefon diktování v aplikaci neumí (třeba iPhone), napiš to nebo použij mikrofon na klávesnici'
+  ], en:[
+    '🎤 You can dictate your shopping: tap the microphone in Shopping and say e.g. “milk, two rolls and something for dinner” – items get split and added automatically (shared lists too)',
+    '🧊 You can dictate your Pantry the same way: new things get added, for things you already have only the amount goes up',
+    '↩️ Items added by dictation can be undone right away; anything already on the list isn’t added twice',
+    '⌨️ If your phone can’t dictate in the app (e.g. iPhone), type it or use the microphone on your keyboard'
+  ]},
   { v:'5.18', items:[
     '🌙 Večerní chvilka: na Domů se tě večer zeptám, co chceš zítra dokázat – jedna věc, jedno pole',
     '🎯 Ráno najdeš svůj cíl nahoře na Domů a odškrtneš ho jedním klepnutím; tečky za týden ukážou, jak se ti daří',
@@ -1627,7 +1638,7 @@ function logClientError(msg, src, stack) {
 // Česká věta pro uživatele podle kódu/obsahu chyby; technický detail jen do konzole a zapisovače chyb
 // e může být Error, chyba Firebase (e.code) nebo událost SpeechRecognition (e.error)
 // Kontexty volání AI (ctx bez diakritiky, viz aiErrCtx): chat, týdenní report, recepty, kalorie, jídelníček, nálada
-const AI_ERR_CTX = ['chat', 'report', 'recept', 'kalorie', 'jidelnicek', 'jidlo z planu', 'nalada'];
+const AI_ERR_CTX = ['chat', 'report', 'recept', 'kalorie', 'jidelnicek', 'jidlo z planu', 'nalada', 'diktovani'];
 const aiErrCtx = ctx => AI_ERR_CTX.includes(String(ctx).normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 function userErr(e, ctx = '') {
   const full = String(e?.code || '');
@@ -27321,6 +27332,327 @@ window.addShopItem=async(pick)=>{
   toast(gid?t('shop.addedTo',{name,to:grpLabel(gid)}):t('shop.addedPlain'));
 };
 
+// ── DIKTOVÁNÍ NÁKUPU A ZÁSOB (5.19) ── 🎤 → přepis prohlížečem (Web Speech API) → AI rozdělí na položky (claudeProxy, režim shopParse)
+// Bez rozpoznávání řeči (iPhone v PWA, zamítnutý mikrofon…) textové pole; text jde stejnou cestou. Na server jde jen text.
+// target: 'shop' = nákupní seznam (#shop-dict), 'pantry' = zásoby (panel pod zásobami v Nákupech nebo ve Vaření)
+const SD_MAX = 600, SD_SILENCE_MS = 2200, SD_WAIT_MS = 7000;
+const _sd = {rec: null, on: false, stop: false, base: '', interim: '', timer: 0, busy: false, empty: 0, gen: 0, err: '', target: 'shop', box: null};
+const SD_BOXES = ['shop-dict', 'pantry-dict-shop', 'pantry-dict-cook'];
+function sdK(k){ return (_sd.target === 'pantry' ? 'pantry.dict.' : 'shop.dict.') + k; }
+// Panel pro cíl: zásoby podle otevřené stránky (Vaření / Nákupy)
+function sdBoxFor(target){
+  if(target !== 'pantry') return document.getElementById('shop-dict');
+  const cid = document.getElementById('p-cooking')?.classList.contains('active') ? 'pantry-content' : 'shop-pantry-content';
+  pantryDictPlace(cid);
+  return _sdPBox[cid] || null;
+}
+// Panel zásob je trvalý uzel: renderPantry přepisuje obsah zásob, panel (rozepsaný text, fokus) se vrátí pod tlačítka
+const _sdPBox = {};
+function pantryDictPlace(cid){
+  const el = document.getElementById(cid);
+  if(!el) return;
+  let box = _sdPBox[cid];
+  if(!box){ box = _sdPBox[cid] = document.createElement('div'); box.id = cid === 'pantry-content' ? 'pantry-dict-cook' : 'pantry-dict-shop'; box.className = 'shop-dict pantry-dict'; box.hidden = true; }
+  const top = el.querySelector('.pantry-actions-top');
+  if(top) top.after(box); else el.appendChild(box);
+}
+function shopDictSR(){ return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+// Název bez poznámky v závorce („mléko (polotučné)“ → „mléko“)
+function shopDictBase(n){ return String(n || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); }
+// Stejná položka: shodný klíč, nebo slova se stejným kořenem („mléko“ ~ „mléka“, „rohlík“ ~ „rohlíky“), pravidlo jako shopDictCat
+function shopDictSame(a, b){
+  const na = shopAcNorm(shopDictBase(a)), nb = shopAcNorm(shopDictBase(b));
+  if(!na || !nb) return false;
+  if(na === nb || shopKey(na) === shopKey(nb)) return true;
+  const wa = na.split(' '), wb = nb.split(' ');
+  if(wa.length !== wb.length) return false;
+  return wa.every((x, j) => {
+    const y = wb[j];
+    if(x === y) return true;
+    const l = x.length >= y.length ? x : y, s = l === x ? y : x;
+    let i = 0; while(i < s.length && l[i] === s[i]) i++;
+    return i >= Math.max(4, l.length - 2) && i >= s.length - 2;
+  });
+}
+// Čistá funkce (testovatelná v node): položky od AI → co přidat a co už v seznamu je (nekoupené) nebo se opakuje
+function shopDictPlan(items, listItems){
+  const open = (listItems || []).filter(i => i && !i.done && typeof i.name === 'string');
+  const add = [], dup = [];
+  for(const it of (Array.isArray(items) ? items : [])){
+    const base = cutName(typeof it?.name === 'string' ? it.name.replace(/\s+/g, ' ') : '', 60);
+    if(!base || !/\p{L}/u.test(base)) continue;
+    if(open.some(i => shopDictSame(i.name, base))){ if(!dup.includes(base)) dup.push(base); continue; }
+    if(add.some(a => shopDictSame(a.name, base))) continue; // stejná věc dvakrát v jednom diktování
+    const note = typeof it.note === 'string' ? cutName(it.note.replace(/\s+/g, ' '), 30) : '';
+    const n = Number(it.quantity);
+    const qty = (typeof it.quantity === 'number' && n > 0) ? fmtShopQty(Math.round(n * 1000) / 1000, shopUnit(it.unit || 'ks')) : '';
+    add.push({name: note ? cutName(base + ' (' + note + ')', 60) : base, qty: cutName(qty, 30), category: guessShopCategory(base)});
+  }
+  return {add, dup};
+}
+// Stav tlačítek 🎤 (nákup #shop-mic, zásoby .pantry-mic – ty se překreslují s renderPantry, viz sdMicAttrs)
+function sdMicAttrs(target){
+  const on = _sd.on && _sd.target === target, lbl = t(on ? 'shop.dict.stopAria' : target === 'pantry' ? 'pantry.dict.aria' : 'shop.dict.aria');
+  return {on, lbl, busy: _sd.busy && _sd.target === target};
+}
+function shopDictMicUi(){
+  for(const [target, sel] of [['shop', '#shop-mic'], ['pantry', '.pantry-mic']]){
+    const a = sdMicAttrs(target);
+    document.querySelectorAll(sel).forEach(b => {
+      b.classList.toggle('rec', a.on);
+      b.setAttribute('aria-pressed', String(a.on));
+      b.setAttribute('aria-label', a.lbl);
+      b.title = a.lbl;
+      b.disabled = a.busy;
+    });
+  }
+}
+// Tlačítko 🎤 do HTML zásob (buildPantryHtml)
+function pantryMicHtml(){
+  const a = sdMicAttrs('pantry');
+  return '<button type="button" class="shop-mic pantry-mic' + (a.on ? ' rec' : '') + '" aria-pressed="' + a.on + '" aria-label="' + esc(a.lbl) + '" title="' + esc(a.lbl) + '"'
+    + (a.busy ? ' disabled' : '') + ' onclick="shopDictToggle(\'pantry\')">🎤</button>';
+}
+// Panel pod polem: mode 'listen' | 'busy' | 'fb' (textové pole); reason = proč se ukazuje pole (chyba, offline…)
+function shopDictPanel(mode, text = '', reason = ''){
+  const w = _sd.box || sdBoxFor(_sd.target);
+  shopDictMicUi();
+  // Otevřený je vždy nejvýš jeden panel (pole shop-dict-txt má jedno ID)
+  SD_BOXES.forEach(id => { const b = document.getElementById(id); if(b && b !== w && !b.hidden){ b.hidden = true; b.innerHTML = ''; } });
+  if(!w) return;
+  if(!mode){ w.hidden = true; w.innerHTML = ''; return; }
+  w.hidden = false;
+  const help = '<div class="shop-dict-help">' + tH('shop.dict.help') + '</div>';
+  if(mode === 'listen'){
+    const heard = (_sd.base + ' ' + _sd.interim).trim();
+    w.innerHTML = '<div class="shop-dict-live" id="shop-dict-live" aria-live="polite">'
+      + (heard ? tH('shop.dict.hear', {txt: heard.slice(-160)}) : tH(sdK('listening'))) + '</div>' + help;
+    return;
+  }
+  if(mode === 'busy'){
+    w.innerHTML = '<div class="shop-dict-live" role="status">' + tH('shop.dict.busy') + '</div>';
+    return;
+  }
+  const sr = !!shopDictSR();
+  w.innerHTML = (reason ? '<div class="shop-dict-why" role="alert">' + esc(reason) + '</div>' : '')
+    + '<label class="shop-dict-lbl" for="shop-dict-txt">' + tH('shop.dict.fbLabel') + '</label>'
+    + '<textarea id="shop-dict-txt" class="finp shop-dict-txt" rows="3" maxlength="' + SD_MAX + '" placeholder="' + tH(sdK('fbPh')) + '" onkeydown="shopDictKey(event)">' + esc(text) + '</textarea>'
+    + '<div class="shop-dict-acts">'
+    + '<button type="button" class="btn-p shop-dict-add" onclick="shopDictSend()">' + tH('shop.dict.add') + '</button>'
+    + (sr ? '<button type="button" class="btn-s" data-a0="' + esc(_sd.target) + '" onclick="shopDictToggle(this.dataset.a0)">' + tH('shop.dict.again') + '</button>' : '')
+    + '<button type="button" class="btn-s" onclick="shopDictClose()">' + tH('common.close') + '</button>'
+    + '</div>' + help;
+  const ta = document.getElementById('shop-dict-txt');
+  if(ta){ ta.focus(); try{ ta.setSelectionRange(ta.value.length, ta.value.length); }catch(e){} }
+}
+function shopDictClearTimer(){ if(_sd.timer){ clearTimeout(_sd.timer); _sd.timer = 0; } }
+function shopDictArm(ms){ shopDictClearTimer(); _sd.timer = setTimeout(() => shopDictStop(), ms); }
+// Ukončit poslech (druhý klik, ticho); výsledek zpracuje onend
+function shopDictStop(){
+  shopDictClearTimer();
+  _sd.stop = true;
+  if(_sd.rec){ try{ _sd.rec.stop(); }catch(e){ shopDictFinish(); } }
+  else shopDictFinish();
+}
+function shopDictFinish(reason){
+  if(!_sd.on) return;
+  shopDictClearTimer();
+  const text = (_sd.base + ' ' + _sd.interim).replace(/\s+/g, ' ').trim();
+  _sd.on = false; _sd.rec = null; _sd.interim = '';
+  if(reason || !text){ shopDictPanel('fb', text, reason || t('shop.dict.empty')); return; }
+  sdSubmit(text);
+}
+// Jedna relace rozpoznávání (continuous=false: Android jinak duplikuje slova); po větě se spustí další, dokud nepřijde ticho
+function shopDictSession(SR){
+  const gen = _sd.gen;
+  let rec;
+  try{ rec = new SR(); }catch(e){ shopDictFinish(t('shop.dict.noSR')); return; }
+  _sd.rec = rec;
+  rec.lang = LOCALE; rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 1;
+  let fin = '', int0 = '', got = false; // int0: poslední průběžný text (když prohlížeč při stop nedá konečný výsledek)
+  rec.onresult = e => {
+    if(gen !== _sd.gen) return;
+    let int = '';
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const tr = e.results[i][0]?.transcript || '';
+      if(e.results[i].isFinal) fin += tr + ' '; else int += tr;
+    }
+    got = true; int0 = int;
+    _sd.interim = (fin + int).trim();
+    shopDictPanel('listen');
+    shopDictArm(SD_SILENCE_MS);
+  };
+  rec.onerror = e => {
+    if(gen !== _sd.gen) return;
+    const err = e?.error;
+    if(err === 'aborted') return;
+    if(err === 'no-speech'){ _sd.stop = true; return; } // ticho: onend dokončí s tím, co zaznělo
+    // Zamítnutý mikrofon, služba nedostupná (iPhone PWA), síť…: textové pole s dosavadním textem
+    _sd.stop = true; _sd.err = userErr(e, 'mikrofon');
+  };
+  rec.onend = () => {
+    if(gen !== _sd.gen) return;
+    if(_sd.rec === rec) _sd.rec = null;
+    _sd.base = (_sd.base + ' ' + fin + ' ' + int0).replace(/\s+/g, ' ').trim();
+    _sd.interim = '';
+    if(_sd.err){ const r = _sd.err; _sd.err = ''; shopDictFinish(r); return; }
+    _sd.empty = got ? 0 : _sd.empty + 1;
+    if(_sd.stop || !_sd.on || _sd.empty >= 3){ shopDictFinish(); return; }
+    setTimeout(() => { if(_sd.on && gen === _sd.gen && !_sd.stop) shopDictSession(SR); }, 150);
+  };
+  try{ rec.start(); }
+  catch(e){ _sd.rec = null; shopDictFinish(userErr(e, 'mikrofon')); }
+}
+window.shopDictToggle = (target) => {
+  target = target === 'pantry' ? 'pantry' : 'shop';
+  if(!CU || _sd.busy) return;
+  if(_sd.on){ shopDictStop(); return; }
+  acClose();
+  const SR = shopDictSR();
+  // Text z pole zůstává jen při opakování ve stejném cíli
+  const prev = (_sd.target === target && document.getElementById('shop-dict-txt')?.value) || '';
+  _sd.target = target; _sd.box = sdBoxFor(target);
+  if(!SR){ shopDictPanel('fb', prev, t('shop.dict.noSR')); return; }
+  _sd.gen++; _sd.on = true; _sd.stop = false; _sd.base = prev.trim(); _sd.interim = ''; _sd.empty = 0; _sd.err = '';
+  shopDictPanel('listen');
+  shopDictArm(SD_WAIT_MS); // nikdo nemluví → konec
+  shopDictSession(SR);
+};
+window.shopDictClose = () => {
+  if(_sd.on){ _sd.gen++; _sd.on = false; shopDictClearTimer(); try{ _sd.rec?.abort(); }catch(e){} _sd.rec = null; }
+  shopDictPanel(null);
+  (_sd.target === 'pantry' ? _sd.box?.parentElement?.querySelector('.pantry-mic') : document.getElementById('shop-mic'))?.focus();
+};
+window.shopDictKey = e => {
+  if(e.key === 'Escape'){ e.preventDefault(); window.shopDictClose(); }
+  else if(e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing){ e.preventDefault(); window.shopDictSend(); }
+};
+window.shopDictSend = () => sdSubmit(document.getElementById('shop-dict-txt')?.value || '');
+// Text → AI (claudeProxy shopParse) → položky; vrací pole od serveru, nebo null (chyba je v panelu, text zůstane)
+async function sdParse(text, target){
+  _sd.busy = true;
+  shopDictPanel('busy');
+  try{
+    const r = await claudeProxyFn({mode: 'shopParse', target, text, lang: LANG});
+    const rem = r?.data?.remaining;
+    if(Number.isInteger(rem)){ _aiRemaining = rem; aiLeftNote(rem); }
+    const items = Array.isArray(r?.data?.items) ? r.data.items : null;
+    if(!items) throw new SyntaxError('shopParse: bad reply');
+    return items;
+  }catch(e){
+    _sd.busy = false;
+    shopDictPanel('fb', text, navigator.onLine === false ? t('shop.dict.offline') : userErr(e, 'diktovani'));
+    return null;
+  }finally{ _sd.busy = false; shopDictMicUi(); }
+}
+async function sdSubmit(raw){
+  if(_sd.busy || !CU) return;
+  const text = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, SD_MAX);
+  if(!text || !/\p{L}/u.test(text)){ shopDictPanel('fb', text, t('shop.dict.empty')); return; }
+  if(navigator.onLine === false){ shopDictPanel('fb', text, t('shop.dict.offline')); return; }
+  if(_accDeleting || _accDeleted || _accStopped) return;
+  return _sd.target === 'pantry' ? pantryDictSubmit(text) : shopDictSubmit(text);
+}
+// Nákup: položky do zobrazeného seznamu (osobní / skupina), bez potvrzování; lišta se Zpět
+async function shopDictSubmit(text){
+  const fid = shopGid(), uid = CU.uid;
+  if(!shopTargetReady(fid)){ shopDictPanel('fb', text); return; } // seznam skupiny se načítá (toast), text zůstane
+  const items = await sdParse(text, 'shop');
+  if(!items) return;
+  if(CU?.uid !== uid) return;
+  if(fid && !shopGroups().includes(fid)){ shopDictPanel('fb', text, t('ck.shopGrpErr')); return; } // mezitím odešel ze skupiny
+  const {add, dup} = shopDictPlan(items, shopItemsOf(fid));
+  const dupTxt = dup.length ? tN('shop.dict.dup', dup.length, {names: dup.slice(0, 3).join(', ') + (dup.length > 3 ? '…' : '')}) : '';
+  if(!add.length){
+    if(dup.length){ shopDictPanel(null); toast(t('shop.dict.nothingNew', {dup: dupTxt}), 4500); }
+    else shopDictPanel('fb', text, t('shop.dict.none'));
+    return;
+  }
+  shopDictPanel(null);
+  installUnlock('shopping');
+  const now = new Date().toISOString(), refs = [];
+  shopBatchAdd(fid, add.map(a => ({name: a.name, category: a.category, done: false, qty: a.qty, createdAt: now})), refs);
+  if(fid) logGroupActivity(fid, 'shop', 'add', add[0].name, add.length);
+  undoNote(tN('shop.dict.added', add.length) + shopToSfx(fid) + (dupTxt ? ' · ' + dupTxt : ''), () => {
+    if(CU?.uid !== uid || (fid && !shopGroups().includes(fid))) return;
+    const ws = [];
+    for(let k = 0; k < refs.length; k += 400){
+      const b = writeBatch(db);
+      refs.slice(k, k + 400).forEach(r => b.delete(r));
+      ws.push(b.commit());
+    }
+    toast(t('undo.done'));
+    return Promise.all(ws);
+  }, 8000);
+}
+
+// Zásoby (5.19): jednotka od AI → jednotka zásob (ks/g/kg/ml/l); dkg a dl se přepočtou, balení = kusy
+function pantryDictQty(q, u){
+  let n = (typeof q === 'number' && q > 0) ? Math.round(q * 1000) / 1000 : 1, unit = 'ks';
+  if(u === 'kg' || u === 'g' || u === 'l' || u === 'ml') unit = u;
+  else if(u === 'dkg'){ n = Math.round(n * 10 * 1000) / 1000; unit = 'g'; }
+  else if(u === 'dl'){ n = Math.round(n * 100 * 1000) / 1000; unit = 'ml'; }
+  return {n, unit};
+}
+// Čistá funkce (testovatelná v node): položky od AI → nové zásoby a navýšení existujících (stejný název podle
+// pantryIngName nebo stejný kořen slova). Datum spotřeby zásoby nemají, poznámka se nepoužívá.
+// Nepřevoditelná jednotka (2 l k zásobě v ks) přičte 1 jako odškrtnutí nákupu (pantryAddToItem).
+function pantryDictPlan(items, pantryItems){
+  const have = (pantryItems || []).filter(p => p && typeof p.name === 'string' && p.name);
+  const add = [], inc = [];
+  for(const it of (Array.isArray(items) ? items : [])){
+    const name = cutName(typeof it?.name === 'string' ? it.name.replace(/\s+/g, ' ') : '', 60);
+    if(!name || !/\p{L}/u.test(name)) continue;
+    const {n, unit} = pantryDictQty(it.quantity, it.unit);
+    const pn = pantryIngName(name);
+    const m = have.find(p => pantryIngName(p.name) === pn) || have.find(p => shopDictSame(p.name, name));
+    if(m){
+      const pu = (m.unit || 'ks').toLowerCase(), c = convertUnits(n, unit, pu);
+      const d = Math.round((c !== null ? c : 1) * 1000) / 1000;
+      const e = inc.find(x => x.id === m.id);
+      if(e) e.delta = Math.round((e.delta + d) * 1000) / 1000; else inc.push({id: m.id, name: m.name, unit: pu, delta: d});
+      continue;
+    }
+    const a = add.find(x => shopDictSame(x.name, name));
+    if(a){ const c = convertUnits(n, unit, a.unit); a.qty = Math.round((a.qty + (c !== null ? c : 1)) * 1000) / 1000; continue; }
+    add.push({name, qty: n, unit});
+  }
+  return {add, inc};
+}
+// Zásoby: nové položky + navýšení existujících v zobrazených zásobách (Moje / skupina); lišta se Zpět
+async function pantryDictSubmit(text){
+  const gid = pantryGid(), uid = CU.uid;
+  if(!pantryReady(gid)){
+    if(gid) subscribeGroupPantry(gid); else subPantryMine();
+    shopDictPanel('fb', text, t(pantryErr(gid) ? 'pantry.loadErr' : 'pantry.loading'));
+    return;
+  }
+  if(!gid) await pantryMigSettle(); // Moje: nejdřív přenos lp_pantry (jako u odškrtnutí nákupu)
+  const items = await sdParse(text, 'pantry');
+  if(!items) return;
+  if(CU?.uid !== uid) return;
+  if(gid && !pantryGroups().includes(gid)){ shopDictPanel('fb', text, t('ck.shopGrpErr')); return; }
+  const {add, inc} = pantryDictPlan(items, pantryItemsOf(gid));
+  if(!add.length && !inc.length){ shopDictPanel('fb', text, t('shop.dict.none')); return; }
+  shopDictPanel(null);
+  const now = Date.now(), created = add.map(() => genId()), b = writeBatch(db);
+  add.forEach((a, i) => b.set(pantryDoc(gid, created[i]), {name: a.name, qty: a.qty, unit: a.unit, minQty: null, updatedAt: now}));
+  inc.forEach(x => b.update(pantryDoc(gid, x.id), {qty: increment(x.delta), updatedAt: now}));
+  b.commit().catch(pantryWriteErr);
+  if(gid) logGroupActivity(gid, 'pantry', 'add', (add[0] || inc[0]).name, add.length + inc.length);
+  const names = inc.slice(0, 3).map(x => cutName(x.name, 30)).join(', ') + (inc.length > 3 ? '…' : '');
+  const msg = [add.length ? tN('shop.dict.added', add.length) : '', inc.length ? t('pantry.dict.more', {names}) : ''].filter(Boolean).join(' · ');
+  undoNote(msg + pantrySfx(gid), () => {
+    if(CU?.uid !== uid || (gid && !pantryGroups().includes(gid))) return;
+    const u = writeBatch(db);
+    created.forEach(id => u.delete(pantryDoc(gid, id)));
+    // Navýšení zpět nejvýš o to, co v zásobě je (mezitím mohla ubýt)
+    inc.forEach(x => { const it = pantryItemsOf(gid).find(i => i.id === x.id); const back = it ? Math.min(x.delta, pantryQty(it)) : 0; if(back > 0) u.update(pantryDoc(gid, x.id), {qty: increment(-back), updatedAt: Date.now()}); });
+    toast(t('undo.done'));
+    return u.commit();
+  }, 8000);
+}
+
 // ── OBLÍBENÉ POLOŽKY NÁKUPU ──────────────────────────
 function getFavShopItems() { return lsGet('lp_fav_shop', []); }
 function saveFavShopItems(favs) { localStorage.setItem('lp_fav_shop', JSON.stringify(favs)); }
@@ -28872,6 +29204,7 @@ function buildPantryHtml(gid) {
     ${low.length ? `<div class="pantry-alert">⚠️ ${tNH('pantry.low', low.length)}: ${low.map(i => esc(i.name)).join(', ')}</div>` : ''}
     <div class="pantry-actions-top">
       <button class="btn-sv pantry-add-btn" data-a0="${g}" onclick="openPantryAdd({gid:this.dataset.a0})">${tH('pantry.add')}</button>
+      ${pantryMicHtml()}
       ${low.length ? `<button class="btn-cook-suggest" data-a0="${g}" onclick="pantryToShop(this.dataset.a0)">${tH('pantry.toShop')}</button>` : ''}
     </div>
     ${sorted.length === 0 && pantryFromCache(gid) ? `<div class="pantry-empty" role="status">${tH(navigator.onLine === false ? 'pantry.offline' : 'pantry.loading')}</div>` : ''}
@@ -28926,7 +29259,10 @@ function renderPantry() {
   const gid = pantryGid();
   if (CU) { if (gid) subscribeGroupPantry(gid); else subPantryMine(); } // zásoby skupiny se načtou při prvním zobrazení
   const html = buildPantryHtml(gid);
-  ['pantry-content', 'shop-pantry-content'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = html; });
+  const sdTa = document.activeElement?.closest?.('.pantry-dict') ? document.activeElement : null; // rozepsaný diktát v zásobách (5.19)
+  const sdSel = sdTa ? [sdTa.selectionStart, sdTa.selectionEnd] : null;
+  ['pantry-content', 'shop-pantry-content'].forEach(id => { const el = document.getElementById(id); if (el) { el.innerHTML = html; pantryDictPlace(id); } });
+  if (sdTa?.isConnected && document.activeElement !== sdTa) { sdTa.focus(); try { sdTa.setSelectionRange(sdSel[0], sdSel[1]); } catch (e) {} }
   updatePantryBadge();
   window.cookInpUpd?.(); // nápověda „z tvých zásob“ ve Vaření (5.11)
 }
