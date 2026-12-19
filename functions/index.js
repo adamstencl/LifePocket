@@ -83,7 +83,7 @@ function buildClaudeBody(cfg, input) {
   return body;
 }
 
-// ── Diktování nákupu a zásob (5.19): režim shopParse (target 'shop' | 'pantry') ─
+// ── Diktování nákupu a zásob (5.19): režim shopParse (target 'shop' | 'pantry'); 5.19.1 pole unsure ─
 // Klient posílá jen nadiktovaný text a cíl; prompt i schéma skládá server. Model vždy Haiku 5.5 (levný, rychlý),
 // effort a limity jako běžný AI dotaz.
 const SHOP_PARSE_MAX_CHARS = 600;
@@ -101,9 +101,10 @@ const SHOP_PARSE_SCHEMA = {
           name: {type: 'string'},
           quantity: {anyOf: [{type: 'number'}, {type: 'null'}]},
           unit: {anyOf: [{type: 'string', enum: SHOP_PARSE_UNITS}, {type: 'null'}]},
-          note: {anyOf: [{type: 'string'}, {type: 'null'}]}
+          note: {anyOf: [{type: 'string'}, {type: 'null'}]},
+          unsure: {type: 'boolean'}
         },
-        required: ['name', 'quantity', 'unit', 'note'],
+        required: ['name', 'quantity', 'unit', 'note', 'unsure'],
         additionalProperties: false
       }
     }
@@ -125,6 +126,7 @@ const SHOP_PARSE_RULES = [
   '- Ignore filler words and hesitations ("tak", "ehm", "ještě", "a", "no", "um", "also", "and").',
   '- Keep vague things as an item as said: "něco na večeři" -> name "něco na večeři".',
   '- note is a short detail that is not quantity (e.g. "polotučné", "bez laktózy"), otherwise null.',
+  '- unsure is true when you are not confident about the item: the words look garbled or misheard by speech-to-text, the item does not make sense as a grocery or household product, or it is ambiguous what was meant. Still return such an item (your best guess of the name) with unsure true; otherwise unsure is false. Deliberately vague items ("něco na večeři") and normal items are not unsure.',
   '- At most ' + SHOP_PARSE_MAX_ITEMS + ' items. If the text contains nothing that makes sense as shopping, return an empty items array.'
 ].join('\n');
 const shopParseSystem = target => (SHOP_PARSE_INTRO[target] || SHOP_PARSE_INTRO.shop) + '\n' + SHOP_PARSE_RULES;
@@ -162,7 +164,7 @@ function normShopParseItems(text) {
     const quantity = (typeof it.quantity === 'number' && Number.isFinite(q) && q > 0 && q <= 10000) ? Math.round(q * 1000) / 1000 : null;
     const unit = (quantity !== null && SHOP_PARSE_UNITS.includes(it.unit)) ? it.unit : null;
     const note = clean(it.note, 40) || null;
-    out.push({name, quantity, unit, note});
+    out.push({name, quantity, unit, note, unsure: it.unsure === true}); // 5.19.1: nejistá položka (klient ji předem odškrtne)
   }
   return out;
 }

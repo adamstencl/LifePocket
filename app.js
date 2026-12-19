@@ -68,8 +68,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.19';
+const APP_VERSION = '5.19.1';
 const CHANGELOG = [
+  { v:'5.19.1', items:[
+    '🎤 Po nadiktování nejdřív zkontroluješ, co se přidá: v seznamu rozpoznaných položek můžeš něco odškrtnout nebo opravit název a množství, pak klepneš na Přidat',
+    '⚠️ Co appka neslyšela jistě, je označené a předem odškrtnuté, takže se nepřidá nesmysl; Zrušit nechá text v poli k opravě'
+  ], en:[
+    '🎤 After dictating you first check what gets added: in the list of recognised items you can untick something or fix its name and amount, then tap Add',
+    '⚠️ Anything the app didn’t hear clearly is marked and unticked, so no nonsense gets added; Cancel keeps the text in the field so you can fix it'
+  ]},
   { v:'5.19', items:[
     '🎤 Nákup můžeš nadiktovat: klepni na mikrofon u Nákupů a řekni třeba „mléko, dva rohlíky a něco na večeři“ – položky se samy rozdělí a přidají (i do sdíleného seznamu)',
     '🧊 Stejně nadiktuješ i Zásoby: nové věci se přidají, u těch, co už doma máš, se jen navýší množství',
@@ -27374,14 +27381,14 @@ function shopDictSame(a, b){
     return i >= Math.max(4, l.length - 2) && i >= s.length - 2;
   });
 }
-// Čistá funkce (testovatelná v node): položky od AI → co přidat a co už v seznamu je (nekoupené) nebo se opakuje
+// Čistá funkce (testovatelná v node): položky od AI → co přidat a co už v seznamu je (nekoupené) nebo se opakuje; it.force = přidat i duplicitu
 function shopDictPlan(items, listItems){
   const open = (listItems || []).filter(i => i && !i.done && typeof i.name === 'string');
   const add = [], dup = [];
   for(const it of (Array.isArray(items) ? items : [])){
     const base = cutName(typeof it?.name === 'string' ? it.name.replace(/\s+/g, ' ') : '', 60);
     if(!base || !/\p{L}/u.test(base)) continue;
-    if(open.some(i => shopDictSame(i.name, base))){ if(!dup.includes(base)) dup.push(base); continue; }
+    if(!it.force && open.some(i => shopDictSame(i.name, base))){ if(!dup.includes(base)) dup.push(base); continue; } // force: uživatel duplicitu v listu zaškrtl (5.19.1)
     if(add.some(a => shopDictSame(a.name, base))) continue; // stejná věc dvakrát v jednom diktování
     const note = typeof it.note === 'string' ? cutName(it.note.replace(/\s+/g, ' '), 30) : '';
     const n = Number(it.quantity);
@@ -27505,7 +27512,7 @@ function shopDictSession(SR){
 }
 window.shopDictToggle = (target) => {
   target = target === 'pantry' ? 'pantry' : 'shop';
-  if(!CU || _sd.busy) return;
+  if(!CU || _sd.busy || _sdRev) return; // _sdRev: otevřený kontrolní list (5.19.1)
   if(_sd.on){ shopDictStop(); return; }
   acClose();
   const SR = shopDictSR();
@@ -27553,7 +27560,7 @@ async function sdSubmit(raw){
   if(_accDeleting || _accDeleted || _accStopped) return;
   return _sd.target === 'pantry' ? pantryDictSubmit(text) : shopDictSubmit(text);
 }
-// Nákup: položky do zobrazeného seznamu (osobní / skupina), bez potvrzování; lišta se Zpět
+// Nákup: AI položky → kontrolní list (5.19.1); přidává se až po potvrzení
 async function shopDictSubmit(text){
   const fid = shopGid(), uid = CU.uid;
   if(!shopTargetReady(fid)){ shopDictPanel('fb', text); return; } // seznam skupiny se načítá (toast), text zůstane
@@ -27561,13 +27568,17 @@ async function shopDictSubmit(text){
   if(!items) return;
   if(CU?.uid !== uid) return;
   if(fid && !shopGroups().includes(fid)){ shopDictPanel('fb', text, t('ck.shopGrpErr')); return; } // mezitím odešel ze skupiny
-  const {add, dup} = shopDictPlan(items, shopItemsOf(fid));
+  sdRevOpen({target: 'shop', text, fid, uid}, items);
+}
+// Nákup po potvrzení: vybrané řádky do zobrazeného seznamu (osobní / skupina); lišta se Zpět.
+// Duplicitu, kterou uživatel v listu sám zaškrtl (r.dup), přidá; nově vzniklou mezitím (manželka přidala) vynechá a zmíní.
+function shopDictApply(R, rows){
+  const {fid, uid, text} = R;
+  if(CU?.uid !== uid) return;
+  if(fid && !shopGroups().includes(fid)){ shopDictPanel('fb', text, t('ck.shopGrpErr')); return; }
+  const {add, dup} = shopDictPlan(rows.map(r => ({name: r.name, quantity: r.quantity, unit: r.unit, note: null, force: !!r.dup})), shopItemsOf(fid));
   const dupTxt = dup.length ? tN('shop.dict.dup', dup.length, {names: dup.slice(0, 3).join(', ') + (dup.length > 3 ? '…' : '')}) : '';
-  if(!add.length){
-    if(dup.length){ shopDictPanel(null); toast(t('shop.dict.nothingNew', {dup: dupTxt}), 4500); }
-    else shopDictPanel('fb', text, t('shop.dict.none'));
-    return;
-  }
+  if(!add.length){ toast(dup.length ? t('shop.dict.nothingNew', {dup: dupTxt}) : t('shop.dict.none'), 4500); return; }
   shopDictPanel(null);
   installUnlock('shopping');
   const now = new Date().toISOString(), refs = [];
@@ -27585,6 +27596,165 @@ async function shopDictSubmit(text){
     return Promise.all(ws);
   }, 8000);
 }
+
+// ── KONTROLNÍ LIST DIKTOVÁNÍ (5.19.1) ── po AI nejdřív seznam rozpoznaných položek: odškrtnout, upravit, ⚠ nejisté
+// Společný pro Nákup i Zásoby. Zrušit (i Esc, klik vedle, Zpět) nic nepřidá a vrátí text do pole k opravě.
+const SD_UNITS = ['ks', 'kg', 'g', 'dkg', 'l', 'ml', 'dl', 'bal']; // shodné se SHOP_PARSE_UNITS na serveru
+let _sdRev = null; // {target, text, fid | gid, uid, rows: [{name, quantity, unit, unsure, on, dup}], edit, done}
+// Čistá funkce (testovatelná v node): položky od AI → řádky listu. Nákup: poznámka do názvu, stejná věc jen jednou.
+// Nejisté (unsure od AI) předem odškrtnuté; starý server pole nemá = jisté.
+function sdRevRows(items, target){
+  const rows = [];
+  for(const it of (Array.isArray(items) ? items : [])){
+    let name = cutName(typeof it?.name === 'string' ? it.name.replace(/\s+/g, ' ') : '', 60);
+    if(!name || !/\p{L}/u.test(name)) continue;
+    const note = target === 'shop' && typeof it.note === 'string' ? cutName(it.note.replace(/\s+/g, ' '), 30) : '';
+    if(note) name = cutName(name + ' (' + note + ')', 60);
+    if(target === 'shop' && rows.some(r => shopDictSame(r.name, name))) continue;
+    const q = Number(it.quantity);
+    const quantity = (typeof it.quantity === 'number' && q > 0 && q <= 10000) ? Math.round(q * 1000) / 1000 : null;
+    const unit = quantity !== null && SD_UNITS.includes(it.unit) ? it.unit : null;
+    const unsure = it.unsure === true;
+    rows.push({name, quantity, unit, unsure, on: !unsure, dup: false});
+  }
+  return rows;
+}
+// Nákup: položka už je v seznamu a není odškrtnutá
+function sdRevDup(R, name){
+  return R.target === 'shop' && shopItemsOf(R.fid).some(i => i && !i.done && typeof i.name === 'string' && shopDictSame(i.name, name));
+}
+function sdMicEl(target){
+  return target === 'pantry' ? _sd.box?.parentElement?.querySelector('.pantry-mic') : document.getElementById('shop-mic');
+}
+function sdRevOpen(R, items){
+  const rows = sdRevRows(items, R.target);
+  if(!rows.length){ shopDictPanel('fb', R.text, t('shop.dict.none')); return; } // AI nic nenašla: hláška jako dosud
+  rows.forEach(r => { r.dup = sdRevDup(R, r.name); if(r.dup) r.on = false; });
+  Object.assign(R, {rows, edit: -1, done: false});
+  shopDictPanel(null);
+  document.getElementById('m-sdrev')?.remove();
+  _sdRev = R;
+  const m = document.createElement('div');
+  m.id = 'm-sdrev'; m.className = 'moverlay open sd-rev-ov';
+  m.innerHTML = '<div class="modal sd-rev" role="dialog" aria-modal="true" aria-labelledby="sd-rev-t" aria-describedby="sd-rev-heard"></div>';
+  // Zavření bez přidání (Zrušit, Esc, klik vedle, Zpět): text zpět do pole; po přidání fokus na 🎤
+  mountGroupSheet(m, () => {
+    if(_sdRev === R) _sdRev = null;
+    if(!R.done) shopDictPanel('fb', R.text);
+    return document.getElementById('shop-dict-txt') || sdMicEl(R.target);
+  });
+  m.addEventListener('keydown', e => trapTab(m, e));
+  sdRevRender();
+  focusOverlay(m);
+}
+function sdRevQty(R, r){
+  if(R.target !== 'pantry') return r.quantity ? fmtShopQty(r.quantity, shopUnit(r.unit || 'ks')) : '';
+  const {n, unit} = pantryDictQty(r.quantity, r.unit);
+  return fmtShopQty(n, unitLabel(unit));
+}
+function sdRevRowHtml(R, r, i){
+  const inc = R.target === 'pantry' ? pantryDictPlan([r], pantryItemsOf(R.gid)).inc[0] : null;
+  const tags = [];
+  if(r.unsure) tags.push('<span class="sd-tag sd-tag-w">' + tH('sd.rev.unsure') + '</span>');
+  if(r.dup) tags.push('<span class="sd-tag">' + tH('sd.rev.dup') + '</span>');
+  if(inc) tags.push('<span class="sd-tag">' + tH('sd.rev.inc', {q: fmtShopQty(inc.delta, unitLabel(inc.unit))}) + '</span>');
+  const qty = inc ? '' : sdRevQty(R, r);
+  return '<li class="sd-row' + (r.on ? '' : ' off') + (r.unsure ? ' warn' : '') + '">'
+    + '<label class="sd-chk"><input type="checkbox" class="sd-cb" data-a0="' + i + '" onchange="sdRevChk(+this.dataset.a0,this.checked)"' + (r.on ? ' checked' : '')
+    + ' aria-label="' + tH('sd.rev.chk', {name: r.name}) + '"></label>'
+    + '<button type="button" class="sd-main" data-a0="' + i + '" onclick="sdRevEdit(+this.dataset.a0)">'
+    + '<span class="sr-only">' + tH('common.edit') + ': </span>'
+    + '<span class="sd-name">' + (r.unsure ? '<span aria-hidden="true">⚠️ </span>' : '') + esc(r.name) + '</span>'
+    + (qty ? '<span class="sd-qty">' + esc(qty) + '</span>' : '') + tags.join('')
+    + '<span class="sd-ed" aria-hidden="true">✏️</span></button></li>';
+}
+function sdRevEditHtml(R, r){
+  const q = r.quantity ? (LANG === 'en' ? String(r.quantity) : String(r.quantity).replace('.', ',')) : '';
+  const u = r.unit || (r.quantity ? 'ks' : '');
+  return '<li class="sd-row sd-edit"><div class="sd-ef">'
+    + '<label class="sr-only" for="sd-e-name">' + tH('sd.rev.name') + '</label>'
+    + '<input class="finp" id="sd-e-name" maxlength="60" autocomplete="off" enterkeyhint="done" value="' + esc(r.name) + '" onkeydown="sdRevKey(event)">'
+    + '<div class="sd-eq"><label class="sr-only" for="sd-e-qty">' + tH('sd.rev.qty') + '</label>'
+    + '<input class="finp" id="sd-e-qty" type="text" inputmode="decimal" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="' + tH('sd.rev.qtyPh') + '" value="' + esc(q) + '" onkeydown="sdRevKey(event)">'
+    + '<label class="sr-only" for="sd-e-unit">' + tH('sd.rev.unit') + '</label>'
+    + '<select class="finp" id="sd-e-unit">' + ['', ...SD_UNITS].map(x => '<option value="' + x + '"' + (x === u ? ' selected' : '') + '>' + esc(x ? shopUnit(x) : '–') + '</option>').join('') + '</select></div>'
+    + '<div class="sd-eacts"><button type="button" class="btn-s" onclick="sdRevSave()">' + tH('sd.rev.eSave') + '</button>'
+    + '<button type="button" class="btn-s" onclick="sdRevEditEnd()">' + tH('sd.rev.eBack') + '</button></div></div></li>';
+}
+// Překreslení listu; focusSel = co dostane fokus (jinak se zachová fokus na stejném prvku podle id / data-a0)
+function sdRevRender(focusSel){
+  const R = _sdRev, box = document.querySelector('#m-sdrev .sd-rev');
+  if(!R || !box) return;
+  const a = document.activeElement, keep = !focusSel && box.contains(a) ? (a.id ? '#' + a.id : a.dataset?.a0 != null ? '.' + a.className.split(' ')[0] + '[data-a0="' + a.dataset.a0 + '"]' : '') : '';
+  const n = R.rows.filter(r => r.on).length;
+  box.innerHTML = '<div class="mtitle" id="sd-rev-t">' + tH(R.target === 'pantry' ? 'sd.rev.titleP' : 'sd.rev.title') + '</div>'
+    + '<div class="sd-rev-heard" id="sd-rev-heard">' + tH('sd.rev.heard', {txt: R.text}) + '</div>'
+    + '<ul class="sd-rev-list">' + R.rows.map((r, i) => i === R.edit ? sdRevEditHtml(R, r) : sdRevRowHtml(R, r, i)).join('') + '</ul>'
+    + '<div class="sd-rev-acts"><button type="button" class="btn-p" id="sd-rev-ok" onclick="sdRevOk()"' + (n ? '' : ' disabled') + '>' + tH('sd.rev.add', {n}) + '</button>'
+    + '<button type="button" class="btn-s" id="sd-rev-no" onclick="sdRevCancel()">' + tH('common.cancel') + '</button></div>';
+  const f = (focusSel || keep) && box.querySelector(focusSel || keep);
+  if(f) f.focus({preventScroll: !focusSel});
+}
+window.sdRevChk = (i, on) => {
+  const R = _sdRev, r = R?.rows[i];
+  if(!r) return;
+  r.on = !!on;
+  sdRevRender();
+};
+window.sdRevEdit = i => {
+  const R = _sdRev;
+  if(!R?.rows[i]) return;
+  if(R.edit >= 0 && R.edit !== i && !sdRevSave(true)) return; // rozpracovaná úprava jiného řádku: nejdřív uložit
+  R.edit = i;
+  sdRevRender('#sd-e-name');
+  const inp = document.getElementById('sd-e-name');
+  try{ inp?.setSelectionRange(inp.value.length, inp.value.length); }catch(e){}
+};
+window.sdRevEditEnd = () => {
+  const R = _sdRev;
+  if(!R || R.edit < 0) return;
+  const i = R.edit;
+  R.edit = -1;
+  sdRevRender('.sd-main[data-a0="' + i + '"]');
+};
+// Uložení úpravy: název 1–60 znaků s písmenem (jako ruční přidání), množství číslo 0–10000 (prázdné = bez množství)
+function sdRevSave(silent){
+  const R = _sdRev, r = R?.rows[R?.edit];
+  if(!r) return true;
+  const ni = document.getElementById('sd-e-name'), qi = document.getElementById('sd-e-qty');
+  const name = cutName(String(ni?.value || '').replace(/\s+/g, ' '), 60);
+  if(!name || !/\p{L}/u.test(name)){ toast(t('common.nameReq')); ni?.focus(); return false; }
+  const qs = String(qi?.value || '').trim().replace(',', '.');
+  const q = qs === '' ? 0 : (/^\d{1,5}(\.\d{1,3})?$/.test(qs) ? Number(qs) : NaN);
+  if(!Number.isFinite(q) || q > 10000){ toast(t('sd.rev.qtyErr')); qi?.focus(); return false; }
+  const u = document.getElementById('sd-e-unit')?.value || '';
+  const i = R.edit;
+  r.name = name;
+  r.quantity = q > 0 ? Math.round(q * 1000) / 1000 : null;
+  r.unit = r.quantity !== null ? (SD_UNITS.includes(u) ? u : 'ks') : null;
+  r.unsure = false; // opravené uživatelem
+  r.dup = sdRevDup(R, name);
+  r.on = !r.dup;
+  R.edit = -1;
+  if(!silent) sdRevRender('.sd-main[data-a0="' + i + '"]');
+  return true;
+}
+window.sdRevSave = () => sdRevSave();
+window.sdRevKey = e => {
+  if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); sdRevSave(); }
+  else if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); window.sdRevEditEnd(); }
+};
+window.sdRevCancel = () => document.getElementById('m-sdrev')?.remove();
+window.sdRevOk = () => {
+  const R = _sdRev;
+  if(!R || R.done) return;
+  if(R.edit >= 0 && !sdRevSave(true)) return;
+  const rows = R.rows.filter(r => r.on);
+  if(!rows.length){ sdRevRender(); return; }
+  R.done = true;
+  document.getElementById('m-sdrev')?.remove();
+  if(R.target === 'pantry') pantryDictApply(R, rows); else shopDictApply(R, rows);
+};
 
 // Zásoby (5.19): jednotka od AI → jednotka zásob (ks/g/kg/ml/l); dkg a dl se přepočtou, balení = kusy
 function pantryDictQty(q, u){
@@ -27619,7 +27789,7 @@ function pantryDictPlan(items, pantryItems){
   }
   return {add, inc};
 }
-// Zásoby: nové položky + navýšení existujících v zobrazených zásobách (Moje / skupina); lišta se Zpět
+// Zásoby: AI položky → kontrolní list (5.19.1); u existujících ukáže „navýší se o …“
 async function pantryDictSubmit(text){
   const gid = pantryGid(), uid = CU.uid;
   if(!pantryReady(gid)){
@@ -27632,8 +27802,15 @@ async function pantryDictSubmit(text){
   if(!items) return;
   if(CU?.uid !== uid) return;
   if(gid && !pantryGroups().includes(gid)){ shopDictPanel('fb', text, t('ck.shopGrpErr')); return; }
-  const {add, inc} = pantryDictPlan(items, pantryItemsOf(gid));
-  if(!add.length && !inc.length){ shopDictPanel('fb', text, t('shop.dict.none')); return; }
+  sdRevOpen({target: 'pantry', text, gid, uid}, items);
+}
+// Zásoby po potvrzení: nové položky + navýšení existujících v zobrazených zásobách (Moje / skupina); lišta se Zpět
+function pantryDictApply(R, rows){
+  const {gid, uid, text} = R;
+  if(CU?.uid !== uid) return;
+  if(gid && !pantryGroups().includes(gid)){ shopDictPanel('fb', text, t('ck.shopGrpErr')); return; }
+  const {add, inc} = pantryDictPlan(rows, pantryItemsOf(gid));
+  if(!add.length && !inc.length){ toast(t('shop.dict.none'), 4500); return; }
   shopDictPanel(null);
   const now = Date.now(), created = add.map(() => genId()), b = writeBatch(db);
   add.forEach((a, i) => b.set(pantryDoc(gid, created[i]), {name: a.name, qty: a.qty, unit: a.unit, minQty: null, updatedAt: now}));
