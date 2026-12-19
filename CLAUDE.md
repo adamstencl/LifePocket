@@ -35,6 +35,7 @@ Stručně, česky, na konci úkolu: hotovo / běží / čeká na uživatele. Ot�
 Soubor `app.js` je velký a sdílený: jen jeden koder naráz, nebo oddělený `git worktree` a pak sloučit. Nesahat do cizích rozpracovaných souborů.
 
 ## Architektura a rozhodnutí
+- Píchačky (`/pichacky/`, `/pichacky-sprava/`, `functions/pichacky.js`, kolekce `pichacky`): samostatná PWA na odpracované hodiny, s LifePocketem sdílí jen doménu a Firebase. Před jakoukoli prací na ní si přečti `docs/PICHACKY.md`.
 - Hosting: GitHub Pages, doména `lifepocket.app` (soubor `CNAME`), push do `main` = nasazení appky. Service worker je network-first, `CACHE` se bumpuje při změně souborů.
 - Firebase projekt `lifepocket-d8f0e`, plán Blaze (bez něj Cloud Functions nefungují). Funkce v `europe-west1`: `claudeProxy` (AI, limit 50/den přes `rateLimits/{uid}`), `notifyFamily`, `testPush`, `sendScheduledNotifications` (cron každých 5 min, Europe/Prague), `dailyStats` (03:10, anonymní souhrny do `config/stats_daily`), `deleteAccount` (smazání účtu z appky), `rotateGroupCode` (nový kód skupiny, přesun dat). Model AI se přepíná v `config/ai.model` (allowlist Haiku 4.5 / 5.5) bez nasazení.
 - GitHub Actions (`.github/workflows/`, nastavení v `docs/GITHUB-ACTIONS.md`): CI kontroly na každý push a PR, funkce se nasadí samy po změně `functions/**`, pravidla Firestore jen ručně se zadáním „ANO". Ověřeno funkční 2026-10-07 (servisní účet `github-deploy`, secret `FIREBASE_SERVICE_ACCOUNT`, Cloud Billing API zapnuté). Při změně funkcí stačí push, nasazení proběhne v cloudu bez PC.
