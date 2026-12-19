@@ -4,7 +4,7 @@ Samostatná malá PWA na odpracované hodiny, postavená v chatu na claude.ai (1
 
 ## Stav (19. 12. 2026)
 - Nasazeno a funkční. Adam to zkouší sám na sobě, pípá NFC čipem (SONOFF NTAG215) a QR kódem.
-- Kolegové to zatím nepoužívají. Před ostrým provozem viz „Než to dostanou kolegové“.
+- Zatím jen Adam. Směr a plán viz „Směr produktu“ a „Plán práce“ níže.
 
 ## Jak se to používá
 - **Píchačky:** https://lifepocket.app/pichacky/ . Přihlášení číslem a PINem (4–8 číslic, správce aspoň 6).
@@ -73,8 +73,22 @@ Nasazení: nejdřív server (push změn ve `functions/**`, nasadí se sám přes
 - Nedokončené smazání (výpadek uprostřed `docisti`) nechá zbytek záznamů pod značkou `mazani`, dokud stejné číslo někdo nezaloží. Případně doplnit noční úklid.
 - Smazání profilu neodebere jméno z týmů, které člověk dřív opustil (profil na ně nemá odkaz); jeho záznamy jsou ale pryč. Dokud se nový majitel téhož čísla do takového týmu nepřipojí, správce by viděl jeho zpětně zadané řádky spadající do starého od..do (málo pravděpodobné; řešení: při `smaz` projít týmy, nebo uložit `zalozeno` profilu a v přehledu brát max(od, zalozeno)).
 
-## Než to dostanou kolegové
-1. Domluvit s vedením Empolasu: jde o údaje zaměstnanců v Adamově soukromém projektu.
-2. Vlastní adresa `pichacky.lifepocket.app`: nový GitHub repo `pichacky` s Pages a souborem `CNAME`, záznam DNS `CNAME pichacky → adamstencl.github.io` u správce domény (dělá Adam), přidat novou adresu do `WQ_ORIGINS` ve `functions/index.js`. Ze starých adres `/pichacky/` a `/pichacky-sprava/` přesměrovat na novou i s `#pichnout`, ať vytištěné QR a zapsané čipy fungují dál. Historie se na nové adrese obnoví přihlášením číslem a PINem.
-3. Zvážit samostatný Firebase projekt jen pro Píchačky (data oddělená od LifePocketu, dají se předat firmě).
-4. Zásady ochrany soukromí: kdo co vidí, jak dlouho se data drží, smazání profilu z appky. `privacy.html` Píchačky zatím nezmiňuje.
+## Směr produktu (rozhodnuto 19. 12. 2026)
+Píchačky nebudou pro Empolas. Adam je chce nabízet malým firmám (do 10 lidí), které pracují u zákazníků: úklid, řemesla, údržba, ostraha. Předplatné kolem 290 Kč měsíčně za firmu. Analýza (SWOT, Lean Canvas, ekonomika, segmenty) je v Claude Docs „Píchačky: SWOT a Lean Canvas“.
+
+**Hlavní argument: čip na místě + vlastní telefon.** Čip u zákazníka dokládá, kde člověk byl, a jeho pípnutí nejde zkopírovat. Vlastní telefon dokládá, kdo to byl: kartu jde půjčit, telefon nikdo nepůjčí. Dvě věci najednou, které klasické systémy (karta u terminálu, GPS) nemají pohromadě.
+
+## Plán práce
+1. **Doména a značka** (rozhoduje a kupuje Adam), samostatný Firebase projekt, nový repo s Pages a `CNAME`, adresa do CORS funkce. Ze starých `/pichacky/` a `/pichacky-sprava/` přesměrovat i s `#pichnout`. Musí být hotové dřív, než se čipy rozdají, protože adresa se do čipu zapisuje.
+2. **Čipy NTAG 424 DNA se SUN** (objednáno 19. 12., dorazí kolem 30. 12.; po doručení ověřit aplikací NXP TagInfo, že jde opravdu o NTAG 424 DNA):
+   - čip při každém přiložení otevře adresu s šifrovaným UID, počítadlem a CMAC; server ji ověří klíčem čipu a odmítne opakované počítadlo;
+   - klíče čipů jen na serveru (odvozené z hlavního klíče podle UID), nikdy v klientovi ani v repu;
+   - bez signálu telefon uschová podepsanou adresu a server ji ověří při synchronizaci; záznam dostane příznak „ověřeno čipem“ (čas ze serveru) nebo „ověřeno se zpožděním“ (čas z telefonu);
+   - **místa:** správce zaregistruje čip a pojmenuje ho (objekt zákazníka), pípnutí nese místo, výkaz jde filtrovat podle místa;
+   - nastavení tým: „docházka jen čipem“ vypne QR a velké tlačítko, ruční zápis zůstane jako výjimka označená správci;
+   - skript na nastavení čipů přes USB čtečku (ACR1252U nebo ACR122U), kterou Adam kupuje.
+3. **Jeden telefon na člověka** (zavře mezeru „přihlásím se na telefonu kolegy“): ve firemním týmu jde účet používat na jednom zařízení, nové přihlášení vyžaduje schválení správce a správce dostane upozornění. Stránka správce (`kliceSpravy`) se nepočítá.
+4. **Výkaz pro klienta** podle místa (PDF nebo CSV pro přílohu faktury).
+5. Zásady ochrany soukromí, obchodní podmínky, smlouva o zpracování osobních údajů (Adam je zpracovatel pro firmy). Platby až po prvních platících firmách.
+
+Pořadí: nejdřív ověřit zájem u 5–10 úklidových firem a pilot se 2–3 z nich, nové funkce podle pilotu.
