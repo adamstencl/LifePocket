@@ -3382,3 +3382,235 @@ html.lp-iosb:not(.lp-noinstall) #pantry-notes{bottom:max(144px,calc(var(--iosb-h
 .fin-cat:focus-visible,.fin-pill:focus-visible,.fin-month-btn:focus-visible,.fin-wish-chk:focus-visible,.fin-tile:focus-visible,.fin-dw-add:focus-visible,.fin-row--btn:focus-visible,.fin-row-mainbtn:focus-visible,.fin-chip:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.fin-meter>i{transition:none}}
 @media (max-width:380px){.fin-new-row .fin-amt-w{flex-basis:112px}.fin-big{font-size:34px}.fin-cmp{font-size:14px;gap:6px 8px}}
+
+/* ═════════════════════════════════════════════════════════════════════
+   STYL MODERNÍ (5.20) – html.style-modern, návrh docs/NAVRH-VZHLED-MODERNI.md (směr Tech)
+   Domácí (bez třídy) se nemění: všechna pravidla níž jsou pod html.style-modern, jen .lpm je v Domácím skryté.
+   Krok 1: tokeny, písmo a úvodní stránka; plné komponenty a ikony v appce přijdou v dalších verzích.
+   ═════════════════════════════════════════════════════════════════════ */
+html:not(.style-modern) .lpm{display:none!important}
+/* Tokeny: tmavý (dark-gold) a světlý (sunshine; oranžová se v Moderním přepne na světlou v app.js) */
+html.style-modern{
+  --m-f:'Inter','InterVariable',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --m-mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --m-t:150ms cubic-bezier(.2,.7,.3,1);
+  --radius:10px;--radius-lg:12px;--radius-sm:6px;
+  --orb-opacity:0;
+}
+html.style-modern,html.style-modern[data-theme="dark-gold"]{
+  color-scheme:dark;
+  --bg:#0a0b0d;--m-bg2:#0e1013;--card:#111318;--card2:#171a21;--card3:#1f232b;
+  --border:#1f232b;--border2:#2c313c;
+  --accent:#22d3ee;--accent2:#06b6d4;--accent-text:#22d3ee;--on-accent:#03181c;
+  --text:#eef0f3;--text1:#eef0f3;--text2:#a3aab6;--text3:#7d8593;
+  --green:#34d399;--red:#f87171;--blue:#60a5fa;--on-green:#0a0b0d;
+  --shadow:0 1px 0 rgba(0,0,0,.3);--shadow-lg:0 12px 32px rgba(0,0,0,.45);
+  --wk-miss-bg:rgba(248,113,113,.10);
+  --m-grid:rgba(255,255,255,.035);--m-soft:rgba(34,211,238,.10);--m-line:rgba(34,211,238,.38);
+  --m-glow:0 0 0 1px rgba(34,211,238,.38),0 0 18px rgba(34,211,238,.16);--m-ok-soft:rgba(52,211,153,.12);
+}
+html.style-modern[data-theme="sunshine"],html.style-modern[data-theme="tangerine"]{
+  color-scheme:light;
+  --bg:#f5f6f8;--m-bg2:#ffffff;--card:#ffffff;--card2:#f1f3f6;--card3:#e9ecf1;
+  --border:#e3e6eb;--border2:#cfd4dc;
+  --accent:#0e7490;--accent2:#0e7490;--accent-text:#0e7490;--on-accent:#ffffff;
+  --text:#0b0d12;--text1:#0b0d12;--text2:#454d5a;--text3:#636b78;
+  --green:#059669;--red:#dc2626;--blue:#2563eb;--on-green:#ffffff;
+  --shadow:0 1px 2px rgba(15,23,42,.06);--shadow-lg:0 12px 32px rgba(15,23,42,.12);
+  --wk-miss-bg:rgba(220,38,38,.07);
+  --m-grid:rgba(15,23,42,.05);--m-soft:rgba(14,116,144,.08);--m-line:rgba(14,116,144,.35);
+  --m-glow:0 0 0 1px rgba(14,116,144,.35),0 0 0 4px rgba(14,116,144,.08);--m-ok-soft:rgba(5,150,105,.10);
+}
+/* Písmo: Inter všude (i inline styly z app.js), JetBrains Mono jen čísla a štítky; bez kurzívy a zlatých přechodů v textu */
+html.style-modern body,html.style-modern body *{font-family:var(--m-f)!important;font-style:normal!important}
+html.style-modern body em,html.style-modern body i,html.style-modern body cite,html.style-modern body .u-italic{font-style:italic!important}
+html.style-modern body .lpm-num{font-family:var(--m-mono)!important;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+html.style-modern body{background:var(--bg);-webkit-font-smoothing:antialiased;font-feature-settings:'cv11','ss03'}
+html.style-modern .orb{display:none}
+html.style-modern .logo-name,html.style-modern .hlogo,html.style-modern .ptitle{background:none!important;-webkit-text-fill-color:currentColor!important;animation:none}
+html.style-modern .ptitle{color:var(--text);letter-spacing:-.025em;font-weight:650}
+html.style-modern .hlogo{color:var(--text);font-size:16px;font-weight:650;letter-spacing:-.02em}
+html.style-modern .dgreet,html.style-modern .stitle,html.style-modern .mtitle{letter-spacing:-.025em;font-weight:650}
+html.style-modern .ic{width:20px;height:20px;flex:none;display:inline-block;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+html.style-modern :focus-visible{outline-color:var(--accent)}
+/* Rám appky: lišty, karty, okna (tokeny místo natvrdo zapsaných zlatých/béžových barev) */
+html.style-modern .hdr{background:color-mix(in srgb,var(--bg) 88%,transparent);border-bottom:1px solid var(--border);box-shadow:none}
+html.style-modern .bottom-nav{background:color-mix(in srgb,var(--m-bg2) 92%,transparent);border-top:1px solid var(--border);box-shadow:none}
+html.style-modern #theme-toggle-btn{border-radius:8px!important;color:var(--text2)}
+html.style-modern #theme-toggle-btn .ic{width:18px;height:18px}
+html.style-modern .upill{border-radius:8px}
+html.style-modern .card{background:var(--card);border-color:var(--border);border-radius:12px;box-shadow:none;backdrop-filter:none}
+html.style-modern .modal{background:var(--card);border-color:var(--border2);border-radius:12px;box-shadow:var(--shadow-lg)}
+html.style-modern .setsec,html.style-modern .dw{background:var(--card);border-color:var(--border);border-radius:10px}
+html.style-modern .toast{background:var(--card2);border:1px solid var(--border2);border-radius:8px;box-shadow:var(--shadow-lg)}
+html.style-modern .btn-p,html.style-modern .qchat,html.style-modern .btn-send,html.style-modern .msg.user{background:var(--accent);color:var(--on-accent);box-shadow:none;border:none}
+html.style-modern .btn-p{border-radius:8px;font-size:16px;font-weight:600;letter-spacing:-.01em;transition:box-shadow var(--m-t),opacity var(--m-t)}
+html.style-modern .btn-p:hover:not(:disabled){transform:none;box-shadow:var(--m-glow)}
+html.style-modern .qchat{border-radius:8px;font-weight:600}
+html.style-modern .btn-s{background:var(--card);border-color:var(--border2);color:var(--text);border-radius:8px}
+html.style-modern .btn-s:hover{border-color:var(--text3)}
+html.style-modern .spin{border-top-color:currentColor}
+html.style-modern .dw-hcheck.done{color:var(--on-green)}
+/* inline tlačítka z app.js s tmavým textem na akcentu / zelené (ve světlém Moderním by byla nečitelná) */
+html.style-modern [style*="background:var(--accent)"][style*="color:#1a1a1a"]{color:var(--on-accent)!important}
+html.style-modern [style*="background:var(--green)"][style*="color:#1a1a1a"]{color:var(--on-green)!important}
+html.style-modern[data-theme="sunshine"] .msg.user,html.style-modern[data-theme="tangerine"] .msg.user{background:var(--accent);color:var(--on-accent)}
+html.style-modern[data-theme="sunshine"] .hdr,html.style-modern[data-theme="tangerine"] .hdr{background:color-mix(in srgb,var(--m-bg2) 90%,transparent);border-bottom-color:var(--border)}
+html.style-modern[data-theme="sunshine"] .bottom-nav,html.style-modern[data-theme="tangerine"] .bottom-nav{background:color-mix(in srgb,var(--m-bg2) 94%,transparent);border-top-color:var(--border)}
+html.style-modern[data-theme="sunshine"] .card,html.style-modern[data-theme="tangerine"] .card{background:var(--card);box-shadow:none}
+html.style-modern[data-theme="sunshine"] .btn-p,html.style-modern[data-theme="sunshine"] .btn-p:hover{box-shadow:none}
+html.style-modern[data-theme="sunshine"] .habit-group-body{background:var(--card2)}
+@supports not (background:color-mix(in srgb,red,blue)){
+  html.style-modern .hdr{background:var(--bg)}
+  html.style-modern .bottom-nav{background:var(--m-bg2)}
+}
+/* Nastavení → Vzhled: volba stylu, v Moderním jen tmavá a světlá barva */
+.style-sub{margin-top:12px}
+.style-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 4px}
+.style-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:76px;padding:12px 14px;border-radius:14px;cursor:pointer;text-align:left;border:2px solid transparent;transition:border-color .2s,box-shadow .2s}
+.style-card--home{background:#faf8f0;border-color:#e0d8c0}
+.style-card--home .style-card-nm{font-family:'Playfair Display',serif;font-style:italic;font-size:18px;font-weight:700;color:#9c6200}
+.style-card--home .style-card-ds{font-family:'Crimson Pro',serif;font-size:14px;color:#6a5f40}
+.style-card--modern{background:#0a0b0d;border-color:#2c313c;border-radius:10px}
+.style-card--modern .style-card-nm{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;font-weight:650;letter-spacing:-.02em;color:#22d3ee}
+.style-card--modern .style-card-ds{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:12px;color:#a3aab6}
+.style-card[aria-checked="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.style-card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+html.style-modern body .style-card--home .style-card-nm{font-family:'Playfair Display',serif!important;font-style:italic!important}
+html.style-modern body .style-card--home .style-card-ds{font-family:'Crimson Pro',serif!important}
+html.style-modern .style-card--modern[aria-checked="true"]{box-shadow:0 0 0 2px var(--accent),0 0 18px var(--m-soft)}
+html.style-modern .theme-card[data-t="tangerine"],html.style-modern [data-i18n="set.theme.desc"]{display:none!important}
+html.style-modern #theme-cards{grid-template-columns:1fr 1fr!important}
+html.style-modern .theme-card{border-radius:10px!important}
+html.style-modern .theme-card[data-t="dark-gold"]{background:#0a0b0d!important;border-color:#2c313c!important}
+html.style-modern .theme-card[data-t="dark-gold"] div:nth-child(2){color:#22d3ee!important}
+html.style-modern .theme-card[data-t="dark-gold"] div:nth-child(3){color:#a3aab6!important}
+html.style-modern .theme-card[data-t="sunshine"]{background:#f5f6f8!important;border-color:#cfd4dc!important}
+html.style-modern .theme-card[data-t="sunshine"] div:nth-child(2){color:#0e7490!important}
+html.style-modern .theme-card[data-t="sunshine"] div:nth-child(3){color:#454d5a!important}
+html.style-modern .theme-card div:nth-child(3){visibility:hidden} /* „Výchozí“ patří Domácímu */
+
+/* ── Úvodní stránka a přihlášení v Moderním ── */
+html.style-modern #s-login{padding:0;align-items:flex-start;overflow-x:clip}
+html.style-modern #s-login .lp-card{width:100%;max-width:560px;margin:0 auto;padding:0 0 40px;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+html.style-modern .lp-card :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+/* lepkavá lišta přes celou šířku okna (obsah zarovnaný se sloupcem 560 px) */
+html.style-modern .lp-brand{position:sticky;top:0;z-index:20;justify-content:flex-start;gap:10px;margin:0 calc(50% - 50vw);padding:env(safe-area-inset-top) max(8px,calc(50vw - 50% + 8px)) 0 max(16px,calc(50vw - 50% + 16px));height:calc(56px + env(safe-area-inset-top));
+  background:color-mix(in srgb,var(--bg) 85%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+@supports not (background:color-mix(in srgb,red,blue)){html.style-modern .lp-brand{background:var(--bg)}}
+html.style-modern .lp-brand .app-icon-wrap{display:none}
+html.style-modern .lpm-logo{width:22px;height:22px;color:var(--accent)}
+html.style-modern .lp-brand .logo-name{margin:0 auto 0 0;font-size:16px;font-weight:650;letter-spacing:-.02em;color:var(--text);text-align:left}
+html.style-modern .lpm-top-btn{min-height:44px;padding:0 10px;background:none;border:0;border-radius:8px;color:var(--accent-text);font-size:15px;font-weight:600;cursor:pointer}
+html.style-modern .lpm-top-btn:hover{background:var(--card2)}
+html.style-modern #s-login:has(#auth-panel:not([hidden])) .lpm-top-btn{display:none}
+html.style-modern #lp-landing,html.style-modern #auth-panel{position:relative;isolation:isolate;padding:28px 16px 0}
+/* jemná mřížka za hero, směrem dolů vybledne */
+html.style-modern #lp-landing::before{content:"";position:absolute;inset:0 calc(50% - 50vw) auto;height:520px;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(var(--m-grid) 1px,transparent 1px),linear-gradient(90deg,var(--m-grid) 1px,transparent 1px);background-size:24px 24px;background-position:-1px -1px;
+  -webkit-mask-image:linear-gradient(#000 30%,transparent);mask-image:linear-gradient(#000 30%,transparent)}
+html.style-modern .lpm-dot{width:6px;height:6px;border-radius:50%;flex:none;display:inline-block;background:var(--green);box-shadow:0 0 0 3px var(--m-ok-soft)}
+html.style-modern .lpm-tag{display:inline-flex;align-items:center;gap:8px;margin:0;padding:6px 10px;border:1px solid var(--border2);border-radius:999px;background:var(--card);
+  font:500 11px/1.2 var(--m-mono)!important;letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
+html.style-modern .lpm-tag .lpm-dot{animation:lpm-pulse 2.4s ease-in-out infinite}
+@keyframes lpm-pulse{50%{box-shadow:0 0 0 5px transparent}}
+html.style-modern .lp-hero{text-align:left;font-size:34px;line-height:1.08;font-weight:700;letter-spacing:-.035em;margin:18px 0 12px;color:var(--text)}
+/* akcent: blikající kurzor na konci nadpisu */
+html.style-modern .lp-hero::after{content:"";display:inline-block;width:.42em;height:.09em;margin-left:.08em;background:var(--accent);box-shadow:0 0 12px var(--m-line);vertical-align:baseline;animation:lpm-caret 1.1s steps(1) infinite}
+@keyframes lpm-caret{0%,60%{opacity:1}61%,100%{opacity:0}}
+html.style-modern .lp-sub{text-align:left;margin:0;max-width:none;font-size:17px;line-height:1.45;color:var(--text2)}
+html.style-modern .lp-ctas{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin:22px 0 12px}
+html.style-modern .lp-ctas .btn-p,html.style-modern .lp-ctas .btn-s{min-height:52px;height:auto;padding:8px 14px;font-size:17px;font-weight:600;line-height:1.2;border-radius:8px}
+html.style-modern .lp-ctas .btn-s{color:var(--text)}
+html.style-modern .lp-ctas2{grid-template-columns:1fr;margin:24px 0 10px}
+html.style-modern .lp-trust{text-align:left;margin:0;font:500 11px/1.4 var(--m-mono)!important;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);display:flex;align-items:center;gap:8px}
+html.style-modern .lp-trust::before{content:"";width:14px;height:14px;flex:none;background:var(--accent);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat}
+/* telefon s ukázkou */
+html.style-modern .lpm-stage{position:relative;margin:26px 0 0;padding-top:24px;height:420px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+html.style-modern .lpm-phone{position:absolute;left:50%;top:24px;width:262px;height:540px;transform:translateX(-50%);border-radius:36px;padding:9px;background:var(--card);border:1px solid var(--border2);
+  box-shadow:0 0 0 6px var(--bg),0 0 0 7px var(--border),0 30px 80px -20px var(--m-line)}
+html.style-modern .lpm-phone::after{content:"";position:absolute;top:16px;left:50%;width:70px;height:20px;margin-left:-35px;border-radius:12px;background:#000}
+html.style-modern .lpm-screen{width:100%;height:100%;border-radius:28px;overflow:hidden;background:var(--bg);position:relative}
+html.style-modern .lpm-scr{position:absolute;left:0;top:14px;width:390px;transform:scale(.6256);transform-origin:0 0;color:var(--text);font-size:15px;line-height:1.4}
+html.style-modern .lpm-float{position:absolute;z-index:2;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:12px;white-space:nowrap;color:var(--text);
+  background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--border2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+html.style-modern .lpm-float .ic{width:16px;height:16px}
+html.style-modern .lpm-f1{left:0;top:-2px}
+html.style-modern .lpm-f2{right:0;top:300px}
+html.style-modern .lpm-acc{color:var(--accent-text)}
+html.style-modern .lpm-dim{color:var(--text3)}
+html.style-modern .lpm-s-top{height:56px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--border);font-weight:650}
+html.style-modern .lpm-s-top .ic{width:22px;height:22px}
+html.style-modern .lpm-s-av{margin-left:auto;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-size:13px;background:var(--card2);border:1px solid var(--border2)}
+html.style-modern .lpm-s-main{padding:16px}
+html.style-modern .lpm-s-eye{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.06em;color:var(--text3)}
+html.style-modern .lpm-s-h1{font-size:26px;font-weight:650;letter-spacing:-.025em;margin:6px 0 16px}
+html.style-modern .lpm-s-panel{background:var(--card);border:1px solid var(--border);border-radius:10px}
+html.style-modern .lpm-s-eye2{padding:12px 16px 0;font:500 11px/1.3 var(--m-mono)!important;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+html.style-modern .lpm-s-day{display:flex;gap:16px;align-items:center;padding:12px 16px 14px}
+html.style-modern .lpm-ring{position:relative;width:92px;height:92px;flex:none}
+html.style-modern .lpm-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+html.style-modern .lpm-ring circle{fill:none;stroke-width:6}
+html.style-modern .lpm-ring .bg{stroke:var(--border)}
+html.style-modern .lpm-ring .fg{stroke:var(--accent);stroke-linecap:round}
+html.style-modern .lpm-ring-l{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+html.style-modern .lpm-ring-l b{font-size:22px;font-weight:600;line-height:1}
+html.style-modern .lpm-ring-l span{font-size:10px;line-height:1.6;color:var(--text3);text-transform:uppercase;letter-spacing:.06em}
+html.style-modern .lpm-s-rows{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px;font-size:14px;color:var(--text2)}
+html.style-modern .lpm-s-rows>div{display:flex;align-items:center;gap:9px}
+html.style-modern .lpm-s-rows .ic{width:17px;height:17px;color:var(--text3)}
+html.style-modern .lpm-s-rows b{margin-left:auto;font-weight:600;color:var(--text)}
+html.style-modern .lpm-s-rows b.lpm-acc{color:var(--accent-text)}
+html.style-modern .lpm-s-mate{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--border)}
+html.style-modern .lpm-s-mic{width:36px;height:36px;border-radius:8px;flex:none;display:grid;place-items:center;color:var(--accent);background:var(--m-soft);border:1px solid var(--m-line)}
+html.style-modern .lpm-s-mic .ic{width:18px;height:18px}
+html.style-modern .lpm-s-mate b{font-size:12px;color:var(--text)}
+html.style-modern .lpm-s-mate p{margin:2px 0 0;font-size:15px;line-height:1.4}
+html.style-modern .lpm-s-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+html.style-modern .lpm-s-tiles>div{display:flex;flex-direction:column;gap:4px;padding:14px;background:var(--card);border:1px solid var(--border);border-radius:10px;font-size:13px;color:var(--text3)}
+html.style-modern .lpm-s-tiles .ic{color:var(--text2)}
+html.style-modern .lpm-s-tiles b{font-size:26px;font-weight:600;color:var(--text);margin-top:6px}
+/* sekce 01 · 02 … (číslo z CSS čítače, text nadpisu z překladu) */
+html.style-modern #lp-landing{counter-reset:lpsec}
+html.style-modern .lp-sec{text-align:left;margin:36px 0 10px;font:500 11px/1.3 var(--m-mono)!important;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+html.style-modern .lp-sec::before{counter-increment:lpsec;content:counter(lpsec,decimal-leading-zero) " · "}
+html.style-modern .lp-prev-h,html.style-modern .lp-shots,html.style-modern .lp-em,html.style-modern .lp-b-t:not(.lpm){display:none}
+html.style-modern .lp-benefits{gap:0;margin:0;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+html.style-modern .lp-benefit{background:none;border:0;border-radius:0;padding:14px 16px;gap:14px}
+html.style-modern .lp-benefit+.lp-benefit{border-top:1px solid var(--border)}
+html.style-modern .lpm-bico{width:36px;height:36px;border-radius:8px;flex:none;display:grid;place-items:center;border:1px solid var(--border2);color:var(--accent)}
+html.style-modern .lp-b-t{font-size:15px;font-weight:600}
+html.style-modern .lp-b-d{font-size:13px;line-height:1.45;margin-top:3px;color:var(--text2)}
+html.style-modern .lp-mods{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;margin:0;background:var(--border);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+html.style-modern .lp-mods li{display:flex;align-items:center;gap:10px;background:var(--card);border:0;border-radius:0;padding:14px 12px;font-size:14px;color:var(--text2)}
+html.style-modern .lp-mods li .ic{color:var(--text)}
+@media(min-width:520px){html.style-modern .lp-mods{grid-template-columns:repeat(4,1fr)}html.style-modern .lp-mods li{flex-direction:column;align-items:flex-start;gap:8px}}
+html.style-modern .lp-promise{text-align:left;margin:0;max-width:none;font-size:13px;color:var(--text3)}
+html.style-modern .lp-legal{font-size:13px;color:var(--text3)}
+html.style-modern .lp-legal a{color:var(--text2);text-underline-offset:3px}
+html.style-modern .lp-invite{background:var(--card);border:1px solid var(--m-line);border-radius:10px;font-size:14px}
+html.style-modern .lp-verified{background:var(--card);border-color:var(--green);border-radius:10px;margin:16px 16px 0}
+html.style-modern .lp-inapp-on .lp-hero{font-size:26px;margin:12px 0 8px}
+html.style-modern .lp-inapp-on .lpm-stage{display:none}
+/* přihlášení / registrace */
+html.style-modern .lp-back{color:var(--text2);font-size:15px}
+html.style-modern #auth-mode-lbl{font-size:26px!important;font-weight:650!important;text-align:left!important;letter-spacing:-.025em!important;margin:4px 0 18px!important}
+html.style-modern .google-btn{min-height:48px;padding:12px 16px;background:var(--card);color:var(--text);border:1px solid var(--border2);border-radius:8px;box-shadow:none;font-size:15px;font-weight:600}
+html.style-modern .google-btn:hover{transform:none;box-shadow:none;border-color:var(--text3)}
+html.style-modern #auth-panel input{min-height:48px!important;border-radius:8px!important;background:var(--card)!important;border:1px solid var(--border2)!important;transition:border-color var(--m-t),box-shadow var(--m-t)}
+html.style-modern #auth-panel input:focus{border-color:var(--accent)!important;box-shadow:var(--m-glow)}
+html.style-modern #auth-panel input::placeholder{color:var(--text3)}
+html.style-modern #pass-eye-btn{color:var(--text3)!important}
+html.style-modern #pass-eye-btn .ic{width:20px;height:20px}
+html.style-modern #auth-panel .btn-p{min-height:48px;font-size:16px!important}
+html.style-modern .lp-link{color:var(--accent-text);font-size:14px}
+html.style-modern .privacy{font-size:12px;color:var(--text3);line-height:1.5}
+html.style-modern .lp-age{color:var(--text2)}
+html.style-modern .err{border-radius:8px}
+@media(max-width:380px){html.style-modern .lp-hero{font-size:30px}html.style-modern .lp-ctas .btn-p,html.style-modern .lp-ctas .btn-s{font-size:16px}}
+@media(prefers-reduced-motion:reduce){
+  html.style-modern .lp-hero::after,html.style-modern .lpm-tag .lpm-dot{animation:none}
+  html.style-modern .btn-p,html.style-modern #auth-panel input{transition:none}
+}

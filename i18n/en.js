@@ -79,6 +79,16 @@ export default {
   'landing.shot3Alt': 'Habit list with streaks and completed days',
   'landing.shot3Src': 'img/shot-habits-en.webp',
   'landing.try': 'Try LifePocket for free →',
+  // Modern landing page (5.20): tag and app preview in the phone
+  'landing.m1t': 'For the whole household',
+  'landing.m2t': 'Share only what you want',
+  'landing.m3t': 'A buddy who connects the dots',
+  'landing.mTag': 'Real-time shared shopping list',
+  'landing.mF1': 'Peter bought milk',
+  'landing.mF2': 'Dentist – Emma',
+  'landing.mHi': 'Good morning, Jana',
+  'landing.mDay': 'Today',
+  'landing.mMate': 'Thursday looks busy. Shall I suggest a quick dinner?',
   'landing.promise': 'No ads, no paid plan. Start with one module and add more any time.',
 
   // ── Legal documents (URL by language) ──
@@ -306,6 +316,16 @@ export default {
   'set.theme.lightSub': 'Default',
   'set.theme.orange': 'Orange',
   'set.theme.orangeSub': 'Juicy mode',
+  // Appearance style (5.20): Cozy / Modern
+  'set.style.title': 'Style',
+  'set.style.desc': 'Cozy is warm and playful, Modern is clean and technical.',
+  'set.style.home': 'Cozy',
+  'set.style.homeSub': 'Warm, with a decorative font',
+  'set.style.modern': 'Modern',
+  'set.style.modernSub': 'Clean, dark, with icons',
+  'set.style.colors': 'Colours',
+  'set.style.toastHome': 'Style: Cozy',
+  'set.style.toastModern': 'Style: Modern',
   'set.mods.title': '📱 Modules',
   'set.mods.desc': 'Turn parts of the app on or off.',
   'set.mods.dash': '🏠 Edit Home',

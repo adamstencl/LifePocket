@@ -80,6 +80,16 @@ export default {
   'landing.shot3Alt': 'Seznam návyků se sériemi a splněnými dny',
   'landing.shot3Src': 'img/shot-habits-cs.webp',
   'landing.try': 'Vyzkoušet LifePocket zdarma →',
+  // Moderní vzhled úvodní stránky (5.20): štítek a ukázka appky v telefonu
+  'landing.m1t': 'Pro celou domácnost',
+  'landing.m2t': 'Sdílíš jen to, co chceš',
+  'landing.m3t': 'Parťák, který vidí souvislosti',
+  'landing.mTag': 'Sdílený nákup v reálném čase',
+  'landing.mF1': 'Petr koupil mléko',
+  'landing.mF2': 'Zubař – Ema',
+  'landing.mHi': 'Dobré ráno, Jana',
+  'landing.mDay': 'Stav dne',
+  'landing.mMate': 'Ve čtvrtek máš nabito. Navrhnu rychlou večeři?',
   'landing.promise': 'Žádné reklamy ani placený tarif. Začni jedním modulem, další přidáš kdykoli.',
 
   // ── Právní dokumenty (URL podle jazyka) ──
@@ -307,6 +317,16 @@ export default {
   'set.theme.lightSub': 'Výchozí',
   'set.theme.orange': 'Oranžové',
   'set.theme.orangeSub': 'Šťavnatý režim',
+  // Styl vzhledu (5.20): Domácí / Moderní
+  'set.style.title': 'Styl',
+  'set.style.desc': 'Domácí je útulný a hravý, Moderní je čistý a technický.',
+  'set.style.home': 'Domácí',
+  'set.style.homeSub': 'Útulný, s ozdobným písmem',
+  'set.style.modern': 'Moderní',
+  'set.style.modernSub': 'Čistý, tmavý, s ikonami',
+  'set.style.colors': 'Barvy',
+  'set.style.toastHome': 'Vzhled: Domácí',
+  'set.style.toastModern': 'Vzhled: Moderní',
   'set.mods.title': '📱 Moduly',
   'set.mods.desc': 'Zapni nebo vypni části aplikace.',
   'set.mods.dash': '🏠 Upravit Domů',

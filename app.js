@@ -68,8 +68,17 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.19.1';
+const APP_VERSION = '5.20';
 const CHANGELOG = [
+  { v:'5.20', items:[
+    '✨ Nový vzhled Moderní: tmavý, čistý, s jednotnými ikonami a technickým písmem. Přepneš ho v Nastavení → Vzhled, vzhled Domácí zůstává',
+    '🌓 Moderní má tmavou i světlou variantu, přepínáš je tlačítkem vpravo nahoře',
+    '👋 Nová úvodní stránka pro nové návštěvníky; stávající uživatelé mají dál svůj vzhled Domácí'
+  ], en:[
+    '✨ New Modern style: dark, clean, with consistent icons and a technical font. Switch it in Settings → Appearance, the Cozy style stays',
+    '🌓 Modern has a dark and a light variant, switch them with the button in the top right',
+    '👋 New landing page for new visitors; existing users keep their Cozy style'
+  ]},
   { v:'5.19.1', items:[
     '🎤 Po nadiktování nejdřív zkontroluješ, co se přidá: v seznamu rozpoznaných položek můžeš něco odškrtnout nebo opravit název a množství, pak klepneš na Přidat',
     '⚠️ Co appka neslyšela jistě, je označené a předem odškrtnuté, takže se nepřidá nesmysl; Zrušit nechá text v poli k opravě'
@@ -1744,6 +1753,7 @@ async function startSession(u){
   if(s.exists()){prof=s.data();
     if(!s.metadata.fromCache) _nudgeSyncAt=Date.now(); // čerstvý profil: stav nabídek je aktuální (nudgeSync)
     if(await syncProfileLang(u.uid)) return; // jazyk profilu se liší od zařízení → reload
+    syncProfileStyle(); // styl účtu (5.20): uložený, jinak Domácí pro účty z doby před 5.20
     // Moduly se berou přesně podle uloženého výběru (dřívější migrace vynucovala rex + checklist i po vypnutí – 4.65 zrušeno)
     selMods=new Set(prof.modules||[]);
     if(hcOk()) initApp(); else hcShow(); // bez souhlasu s údaji o zdraví (5.14.1) se appka ani data nespustí
@@ -2074,6 +2084,7 @@ async function refreshProfileFromServer(uid){
     prof=s.data();
     if(await syncProfileLang(uid)) return; // jazyk z jiného zařízení → reload
     if(CU?.uid!==uid) return; // během čekání odhlášení / jiný účet (4.78)
+    syncProfileStyle();
     // 5.14.1: offline start na obrazovce souhlasu – souhlas ze serveru appku spustí, bez souhlasu se nic nenačítá
     if(!_appStarted){ if(hcOk()){ selMods=new Set(prof.modules||[]); initApp(); } return; }
     selMods=new Set(prof.modules||[]);
@@ -6687,8 +6698,18 @@ window.togglePassVis=()=>{
   const btn=document.getElementById('pass-eye-btn');
   if(!inp)return;
   inp.type=inp.type==='password'?'text':'password';
-  if(btn){btn.textContent=inp.type==='password'?'👁️':'🙈';btn.setAttribute('aria-label',t(inp.type==='password'?'auth.showPass':'auth.hidePass'));}
+  if(btn){passEyeSet(btn);btn.setAttribute('aria-label',t(inp.type==='password'?'auth.showPass':'auth.hidePass'));}
 };
+// Oko u hesla: Domácí emoji, Moderní čárová ikona (5.20)
+function passEyeSet(btn){
+  const hid=document.getElementById('pass-inp')?.type!=='text';
+  if(isModern()) btn.innerHTML=icSvg(hid?'eye':'eyeoff'); else btn.textContent=hid?'👁️':'🙈';
+}
+// Nadpis přihlášení / registrace: v Moderním bez úvodního emoji (5.20)
+function authModeLbl(isReg){
+  const s=t(isReg?'auth.modeRegister':'auth.modeLogin');
+  return isModern()?s.replace(/^[^\p{L}\p{N}]+/u,''):s;
+}
 
 let _authMode='login';
 window.toggleLoginMode=(mode)=>{
@@ -6707,7 +6728,7 @@ window.toggleLoginMode=(mode)=>{
     pi.placeholder=t(pk); pi.setAttribute('aria-label',t(pk)); pi.setAttribute('data-i18n-attr','placeholder:'+pk+';aria-label:'+pk);
   }
   const lbl=document.getElementById('auth-mode-lbl');
-  if(lbl)lbl.textContent=t(isReg?'auth.modeRegister':'auth.modeLogin');
+  if(lbl)lbl.textContent=authModeLbl(isReg);
   document.getElementById('login-err').classList.remove('show');
 };
 
@@ -6853,6 +6874,7 @@ window.finishOnboard=async()=>{
   const addSamples=!!(selTpl&&selMods.has('habits')&&(simple||document.getElementById('tpl-samples-chk')?.checked));
   if(selTpl) prof.template=selTpl;
   prof.lang=LANG;
+  prof.style=curStyle(); // nový účet si nese styl z úvodní stránky (5.20), bez pole by dostal Domácí
   const tz=deviceTz(); if(tz) prof.tz=tz;
   // Offline (4.75): na potvrzení serveru čekat nejvýš 4 s, zápis se pak dokončí z fronty; chyba do 4 s jde do catch
   prof.healthConsent={v:HC_VER,at:new Date().toISOString()}; // zaškrtnuto v kroku 1 (profNoTokens ho vynechá, proto zvlášť)
@@ -7151,39 +7173,92 @@ const THEMES = {
   'sunshine':   { emoji:'☀️', label:t('set.theme.light'),  bg:'#faf8f0', accent:'#d4870a', tc:'#faf8f0' },
   'tangerine':  { emoji:'🍊', label:t('set.theme.orange'), bg:'#fff1e6', accent:'#c94800', tc:'#fff1e6' },
 };
+// Styl Moderní (5.20): jen tmavá (dark-gold) a světlá (sunshine) varianta, oranžová se v něm zobrazí jako světlá.
+// lp_theme drží volbu uživatele beze změny, takže po návratu do Domácího zůstane i oranžová.
+const MODERN_TC = { 'dark-gold':'#0a0b0d', 'sunshine':'#f5f6f8' };
+const isModern = () => document.documentElement.classList.contains('style-modern');
+const effTheme = id => (isModern() && id === 'tangerine') ? 'sunshine' : id;
+// Čárová ikona ze spritu v index.html (jen styl Moderní)
+const icSvg = n => '<svg class="ic" aria-hidden="true" focusable="false"><use href="#i-' + n + '"/></svg>';
 
-window.setTheme = (id, silent) => {
-  if (!Object.prototype.hasOwnProperty.call(THEMES, id)) id = 'sunshine';
-  try { localStorage.setItem('lp_theme', id); } catch (e) {} // soukromý režim / zablokované úložiště
-  document.documentElement.setAttribute('data-theme', id);
+// noSave: výchozí téma se neukládá (5.20), ať po přepnutí stylu platí výchozí téma nového stylu
+window.setTheme = (id, silent, noSave) => {
+  if (!Object.prototype.hasOwnProperty.call(THEMES, id)) id = isModern() ? 'dark-gold' : 'sunshine';
+  if (!noSave) try { localStorage.setItem('lp_theme', id); } catch (e) {} // soukromý režim / zablokované úložiště
+  const eff = effTheme(id), mod = isModern();
+  document.documentElement.setAttribute('data-theme', eff);
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.content = THEMES[id].tc;
+  if (tc) tc.content = mod ? MODERN_TC[eff] : THEMES[id].tc;
   const btn = document.getElementById('theme-toggle-btn');
-  if (btn) btn.textContent = THEMES[id].emoji;
+  if (btn) { if (mod) btn.innerHTML = icSvg(eff === 'dark-gold' ? 'moon' : 'sun'); else btn.textContent = THEMES[id].emoji; }
   // Zvýrazni aktivní kartu
   document.querySelectorAll('.theme-card').forEach(c => {
-    c.style.outline = c.dataset.t === id ? '3px solid ' + THEMES[id].accent : 'none';
-    c.style.transform = c.dataset.t === id ? 'scale(1.03)' : 'scale(1)';
+    c.style.outline = c.dataset.t === eff ? '3px solid ' + (mod ? 'var(--accent)' : THEMES[id].accent) : 'none';
+    c.style.transform = c.dataset.t === eff ? 'scale(1.03)' : 'scale(1)';
   });
-  if (!silent) toast(THEMES[id].emoji + ' ' + THEMES[id].label);
+  if (!silent) toast(mod ? THEMES[eff].label : THEMES[id].emoji + ' ' + THEMES[id].label);
 };
 
 window.toggleTheme = () => {
   // Aktuální téma z dokumentu (funguje i bez localStorage)
   let cur = document.documentElement.getAttribute('data-theme') || 'sunshine';
+  if (isModern()) { window.setTheme(cur === 'dark-gold' ? 'sunshine' : 'dark-gold'); return; } // Moderní: tmavý ↔ světlý
   const order = ['sunshine','tangerine','dark-gold'];
   const next = order[(order.indexOf(cur)+1) % order.length];
   window.setTheme(next);
 };
 
 function loadTheme() {
-  let saved = 'sunshine';
-  try { saved = localStorage.getItem('lp_theme') || 'sunshine'; } catch (e) {}
-  window.setTheme(saved, true); // silent — bez toastu při startu
+  let saved = null;
+  try { saved = localStorage.getItem('lp_theme'); } catch (e) {}
+  // silent — bez toastu při startu; bez uložené volby výchozí podle stylu (Moderní začíná tmavý)
+  window.setTheme(saved || (isModern() ? 'dark-gold' : 'sunshine'), true, !saved);
+}
+
+// ── STYL VZHLEDU (5.20): Domácí (bez třídy) / Moderní (html.style-modern) ──
+// Zařízení: lp_style (nastaví ho už inline skript v <head> před vykreslením); účet: profile.style (zapisuje jen volba v Nastavení
+// a nový účet). Profil bez style = účet z doby před 5.20 → Domácí, ať se stávajícím uživatelům vzhled nezmění.
+const MODERN_FONT_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap';
+const curStyle = () => isModern() ? 'modern' : 'home';
+function ensureModernFont() {
+  if (document.getElementById('lp-font-modern')) return;
+  const l = document.createElement('link');
+  l.id = 'lp-font-modern'; l.rel = 'stylesheet'; l.href = MODERN_FONT_URL;
+  document.head.appendChild(l);
+}
+function renderStyleCards() {
+  const cur = curStyle();
+  document.querySelectorAll('.style-card').forEach(b => b.setAttribute('aria-checked', String(b.dataset.a0 === cur)));
+}
+// opts.silent = bez toastu, opts.local = jen zařízení (hodnota přišla z profilu)
+function applyStyle(id, opts = {}) {
+  if (id !== 'home' && id !== 'modern') return;
+  try { localStorage.setItem('lp_style', id); } catch (e) {}
+  const changed = id !== curStyle();
+  document.documentElement.classList.toggle('style-modern', id === 'modern');
+  if (id === 'modern') ensureModernFont();
+  if (changed) {
+    loadTheme(); // barvy hlavičky, ikona přepínače, theme-color podle stylu
+    const pe = document.getElementById('pass-eye-btn'); if (pe) passEyeSet(pe);
+    const ml = document.getElementById('auth-mode-lbl'); if (ml && _authMode) ml.textContent = authModeLbl(_authMode === 'register');
+  }
+  renderStyleCards();
+  if (!opts.local && CU && prof && !_accDeleting && !_accDeleted && prof.style !== id) {
+    prof.style = id;
+    setDoc(doc(db,'users',CU.uid,'profile','main'), {style:id}, {merge:true}).catch(e => console.warn('[LP] styl profilu:', e?.code||e?.name));
+  }
+  if (!opts.silent && changed) toast(t(id === 'modern' ? 'set.style.toastModern' : 'set.style.toastHome'));
+}
+window.setStyle = id => applyStyle(id);
+// Po načtení profilu: uložený styl účtu, nebo Domácí u účtu z doby před 5.20
+function syncProfileStyle() {
+  const st = prof?.style;
+  applyStyle(st === 'home' || st === 'modern' ? st : 'home', {silent:true, local:true});
 }
 // Aplikuj téma hned při startu, ať i login obrazovka respektuje uložený vzhled
 // (modul běží až po parsování DOM, meta theme-color i #toast už existují)
 loadTheme();
+renderStyleCards();
 
 
 // ════════════════════════════════════════════════════════════
@@ -12525,6 +12600,7 @@ function initLoginScreen(){
   // iPhone v Safari (5.16): pozvánka platí jen tady, ne v appce z plochy
   const ios=document.getElementById('auth-inv-ios'); if(ios) ios.hidden=!(inv&&isIOSDevice()&&!isStandaloneApp()&&!IN_APP_BROWSER);
   initVerifiedNote();
+  if(isModern()){ const pe=document.getElementById('pass-eye-btn'); if(pe) passEyeSet(pe); } // ikona místo emoji (5.20)
   document.documentElement.classList.remove('lp-boot'); // tlačítka přihlášení už fungují
   initInAppBrowser();
 }
@@ -23737,7 +23813,7 @@ const bnmOffTile=m=>`<button type="button" class="bn-more-item bnm-off" data-a0=
 // Sekce Nastavení pro hledání: [id prvku, klíč názvu, další klíče k prohledání]
 const SET_FIND=[['set-sec-profile','set.profile.title',['set.profile.name','set.profile.changeAv']],['set-sec-mods','set.mods.title',['set.nav.title','set.mods.dash']],
   ['set-sec-notif','set.notif.title',['set.notif.which','set.notif.yday','set.notif.weekly','set.notif.grpT']],['setgrp-gn','set.notif.grpT',['gn.quiet']],
-  ['set-sec-groups','set.groups.title',['set.groups.joinCode']],['set-sec-look','set.look.title',['set.theme.dark','set.theme.light','set.theme.orange']],
+  ['set-sec-groups','set.groups.title',['set.groups.joinCode']],['set-sec-look','set.look.title',['set.style.title','set.style.home','set.style.modern','set.theme.dark','set.theme.light','set.theme.orange']],
   ['set-lang-t','set.lang.title',[]],['set-sec-simple','set.simple.title',[]],['set-game','set.adv.t',['set.adv.d']],['set-sec-tour','set.tour.title',[]],
   ['set-sec-share','set.share.title',[]],['set-sec-contact','set.contact.title',[]],['set-account','set.account.title',['set.account.export','set.account.delete']],
   ['set-sec-logout','set.logout.title',['set.logout.btn']]];
