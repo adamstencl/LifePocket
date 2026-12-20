@@ -261,3 +261,11 @@
 - Dlouhý název + poznámka: cutName může uříznout „)“ → duplicita/kategorie s poznámkou.
 - 🎤 při otevřeném listu: aria-disabled.
 - Zásoby: poznámka od AI se zahazuje (jako dřív).
+
+## Z 5.20 (styl Moderní, krok 1)
+- Moderní + stará index.html bez spritu: ikony prázdné → fallback na emoji, když chybí #i-logo.
+- Přepnutí na Moderní začne světlou variantou (lp_theme='sunshine' ze starších verzí); oddělit lp_theme_m.
+- Font Moderního vkládaný skriptem: sjednotit s media=print+onload.
+- Volba stylu: radiogroup bez šipek.
+- --green ve světlém Moderním 3,77:1 – nepoužívat pro malý text.
+- Komentář v index.html: landing.mNt → m1t–m3t.

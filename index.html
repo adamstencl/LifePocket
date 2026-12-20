@@ -55,6 +55,8 @@ l=(q==='en'||q==='cs')?q:(s==='en'||s==='cs')?s:(function(){var n=(navigator.lan
 window.__lpLang=l; // rychlý start landingu (skript za #s-login)
 ['/i18n.js','/i18n/cs.js','/i18n/ai-cs.js'].concat(l==='en'?['/i18n/en.js','/i18n/ai-en.js']:[]).forEach(function(h){var k=document.createElement('link');k.rel='modulepreload';k.href=h;document.head.appendChild(k);});})();</script>
 <link rel="stylesheet" href="style.css">
+<!-- 5.20: pojistka pro starou style.css z HTTP cache – prvky Moderního bez stylů se v Domácím neukážou -->
+<style>html:not(.style-modern) .lpm{display:none}svg.ic{width:1.25em;height:1.25em}</style>
 <!-- app.js a Firebase stahovat hned a souběžně (4.74); dřív je prohlížeč našel až po stažení app.js.
      Verze SDK musí sedět s importy v app.js. Messaging a Functions si app.js načte samo později. -->
 <link rel="modulepreload" href="/app.js">
