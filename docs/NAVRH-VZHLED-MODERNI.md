@@ -1,6 +1,6 @@
 # Návrh: vzhled „Moderní“ (vedle stávajícího „Domácí“)
 
-Stav: návrh UX (2026-12-20, verze appky 5.19.1). Prototyp CSS: `docs/design/modern-preview.css` (do appky se nenačítá).
+Stav: návrh UX (2026-12-20, verze appky 5.19.1). Prototyp CSS: `docs/design/modern-preview.css` (do appky se nenačítá). **2. kolo: směr „Tech“ na konci dokumentu (nahrazuje tento první návrh).**
 
 ## Proč
 
@@ -190,3 +190,163 @@ Nad dnešní tři barevné karty přidat řádek **Styl** se dvěma kartami s n�
 2. Písmo: **Inter (130 kB)** / systémové písmo (0 kB, na každém telefonu trochu jiné).
 3. Akcent Moderního světlého: **zachovat jantarovou/oranžovou podle motivu** / jedna neutrální značková barva pro všechny.
 4. Ikony v ovládání: **fáze 1 jen spodní lišta, fáze 2 zbytek** / všechno najednou / nechat emoji.
+
+---
+
+# Směr „Tech“ (2. kolo, 2026-12-20)
+
+## Proč druhé kolo
+
+Zpětná vazba k „Modernímu“ výše: *„přijde mi to dost podobné“*. Změnilo se hlavně písmo, rozložení a dojem zůstaly. Skutečný problém podle uživatele: appka působí **kresleně** (ozdobné písmo, emoji všude, teplé béžové tóny, bublinové karty, postavička). Cíl: **čistý, technický, futuristický** vzhled. Dnešní vzhled zůstává beze změny jako volba **Domácí**.
+
+Podklady (do appky se nenačítají):
+- `docs/design/tech-preview.css` – tokeny a komponenty (prefix `t-`),
+- `docs/design/tech-icons.js` – 40 čárových ikon (styl Lucide, ISC) + přepínání `?light`, `?acc=lime`, `?embed`,
+- `docs/design/tech-mock-landing.html`, `tech-mock-home.html`, `tech-mock-shopping.html`, `tech-mock-habits.html` – statické mockupy s realistickými daty. Rozložení se liší natolik, že jen CSS na dnešní DOM nestačí, proto samostatné stránky. Otevřít přímo v prohlížeči (`file://`), světlá varianta `…html?light`.
+
+Srovnávací snímky (390 px, dnes vs. Tech tmavý vs. Tech světlý; jen ve scratchpadu sezení, do repa se necommitují): `TECH-1` landing, `TECH-2` Domů, `TECH-3` Nákupy, `TECH-4` Návyky, `TECH-akcent` cyan vs. limetka.
+
+**Název pro uživatele: „Moderní“.** Běžný člověk mu rozumí bez vysvětlování („Tech“ ani „Studio“ nic neříkají). Interně `style-tech`. Tento směr **nahrazuje** první návrh Moderního (ten byl jen mezikrok); v Nastavení budou jen dvě volby: Domácí / Moderní.
+
+## T1. Vizuální jazyk v kostce
+
+| | Domácí (dnes) | Tech |
+|---|---|---|
+| Pozadí | béžové / teple tmavé, rozmazané koule | téměř černá `#0a0b0d` / chladně bílá `#f5f6f8`, jemná 24px mřížka jen v hlavičkách |
+| Písmo | Playfair kurzíva + Crimson Pro | Inter (text) + JetBrains Mono (čísla, časy, %, malé štítky) |
+| Ikony | barevné emoji | jednotné čárové SVG, tah 1,75, obarvené `currentColor` |
+| Karty | 12–20 px rádius, stíny, barevné rámy | 10 px panely, 1px linka, bez stínu |
+| Důraz | gradienty, zlatá | jeden akcent (cyan) + jemný glow jen u aktivního |
+| Parťák | postavička s domečkem, XP lišta | abstraktní ikona „jiskra“ v akcentovém čtverečku, jedna věta |
+| Data | text „0/5“ | kruh návyků, segmentové pruhy, týdenní heatmapa, tabulární číslice |
+
+Emoji zůstávají **jen v obsahu uživatele** (návyky, které si pojmenoval s emoji, vlastní kategorie). Emoji, které vkládá appka sama (nadpisy modulů, karty Domů, tlačítka, lišta, kategorie nákupu „🥬“), ve stylu Tech nahrazují ikony nebo mizí.
+
+## T2. Tokeny
+
+### Barvy (kontrasty spočítané proti panelu / pozadí)
+| token | tmavý | světlý |
+|---|---|---|
+| `--bg` | `#0a0b0d` | `#f5f6f8` |
+| `--bg2` (lišty) | `#0e1013` | `#ffffff` |
+| `--panel` | `#111318` | `#ffffff` |
+| `--panel2` (pole, vnořené) | `#171a21` | `#f1f3f6` |
+| `--line` / `--line2` | `#1f232b` / `#2c313c` | `#e3e6eb` / `#cfd4dc` |
+| `--text` | `#eef0f3` (17,6:1) | `#0b0d12` (18,9:1) |
+| `--text2` | `#a3aab6` (8,3:1) | `#454d5a` (8,6:1) |
+| `--text3` | `#7d8593` (5,0:1) | `#636b78` (5,1:1) |
+| `--acc` | `#22d3ee` cyan | `#0e7490` (bílý text 5,4:1) |
+| `--acc-hi` (kruh, pruhy) | = `--acc` | `#0891b2` |
+| `--acc-ink` (text na akcentu) | `#03181c` (11,6:1) | `#ffffff` |
+| `--ok` / `--warn` / `--err` | `#34d399` / `#fbbf24` / `#f87171` | `#059669` / `#b45309` / `#dc2626` |
+
+`theme-color`: tmavý `#0a0b0d`, světlý `#ffffff` (meta se mění za běhu, `manifest.json` zůstává → bez reinstalace PWA).
+
+### Akcent – dvě varianty
+- **A · Cyan `#22d3ee` (doporučuji).** Působí „elektricky“ a technicky, ve světlém režimu má důstojný tmavší protějšek `#0e7490`, neplete se se zelenou „hotovo“ (`--ok`).
+- **B · Limetka `#c3f53c`.** Výraznější a trendy (v tmavém skvělá), ale ve světlém režimu se musí ztmavit do olivové `#4d7c0f`, která ztrácí „futuristický“ dojem, a je blízko zelené pro hotovo. Hodí se spíš jako druhá volitelná barva.
+
+Barevné motivy Domácího (sunshine / tangerine / dark-gold) ve stylu Tech nehrají roli: Tech má jen **světlý / tmavý / podle systému** a akcent. Méně kombinací ke kontrole (2 místo 6).
+
+### Typografie
+- Text **Inter** 400–700, škála 11 / 12 / 13 / 15 / 17 / 20 / 26 / 34 px, nadpisy 650 s `letter-spacing:-.025em`, pole formulářů 16 px (iOS zoom).
+- **JetBrains Mono 500/600** jen pro čísla, časy, procenta a malé štítky VERZÁLKAMI („NE 20. 12. · 08:14“, „ZELENINA A OVOCE“). Vždy `font-variant-numeric: tabular-nums`, aby čísla neposkakovala.
+- Jednotky u čísel (d, %, položek) v Inter a menší (`.u`), jinak mono mezera působí řídce.
+- Množství v nákupu („2 l“) v Inter s tabulárními číslicemi: v mono se „l“ plete s „1“.
+
+### Tvary a pohyb
+- Rádiusy: 6 (čipy, zaškrtávátka), 8 (tlačítka, pole), 10 (panely). Nic většího kromě rámu telefonu na landingu.
+- Stíny: žádné. Hloubka = 1px linky. Aktivní prvky (zaškrtnuto, fokus pole, hover primárního tlačítka) mají `--glow`: 1px akcentová linka + jemná záře.
+- Mřížka 24 px `rgba(255,255,255,.035)` jen v hlavičce obrazovky a v hero, maskou vybledne.
+- Přechody 150 ms `cubic-bezier(.2,.7,.3,1)`, jen barvy a stín (žádné poskakování). `prefers-reduced-motion` vypne i pulz stavové tečky.
+- Focus ring: 2px akcent, odsazení 2 px, jen `:focus-visible`.
+- Stavové tečky 6 px: zelená „synchronizováno / online“ s halo, akcentová „teď / další akce“.
+
+## T3. Ikony
+
+Vlastní inline SVG sprite (cca 40 ikon, `viewBox 0 0 24 24`, tah 1,75, kulaté konce), kresba podle Lucide (licence ISC, uvést v `README`/o aplikaci). Žádné CDN. Velikost spritu cca 6 kB (gzip 2 kB), vložit do `index.html` jako `<svg hidden><symbol id="i-home">…</symbol></svg>` a používat `<svg class="ic"><use href="#i-home"/></svg>` (helper `ic('home')` v `app.js`).
+
+| místo | dnes | Tech |
+|---|---|---|
+| Spodní lišta | 🏠 🏡 🔥 🗓️ ⋯ | home, spark (parťák), flame, calendar, grid; aktivní = akcent + 2px linka nahoře se září |
+| Hlavičky modulů | 🧺 Nákupy | malý štítek s ikonou + „MODUL“ nad nadpisem (nebo bez ikony) |
+| Karty Domů | 🎯 NÁVYKY DNES | ikona vpravo nahoře v dlaždici, název normální velikostí |
+| Řádek nákupu | ✏️ ☆ ✕ | jedno tlačítko „⋯“ (menu: Upravit, Oblíbené, Smazat) – méně šumu, 44×44 |
+| Přidat / mikrofon / sdílet | + Přidat, 🎤, 📤 | plus v poli, šipka v akcentovém čtverci, mic, share |
+| Parťák | postavička | ikona „jiskra“ v akcentovém čtverečku 36 px |
+
+## T4. Rozložení obrazovek
+
+**Domů (dashboard)** – `TECH-2`
+1. Štítek mono „NE 20. 12. · 08:14 · −2 °C“ se zelenou tečkou, pod ním „Dobré ráno, Jana“ 26 px.
+2. Panel **Stav dne**: kruh návyků 2/5 vlevo, vpravo 4 řádky s ikonou a číslem (Úkoly 1/4, Další akce 15:30, Nakoupit 6, Nejdelší série 12 d). Pod linkou jedna věta parťáka.
+3. **Přehled**: mřížka 2×2 dlaždic modulů (Nákupy, Kalendář, Jídelníček, Cíle) – velké mono číslo, jeden řádek kontextu. Pořadí a výběr podle zapnutých modulů, „Upravit“.
+4. Návyky dnes (řádky se zaškrtávátkem a sérií) a **Nadcházející** jako časová osa (čas mono vlevo za linkou).
+Novinky („Pitný režim“) jako jeden řádek v seznamu, ne jako velká karta.
+
+**Nákupy** – `TECH-3`: nadpis + „Sdílet“, panel skupiny (iniciály členů, „Synchronizováno · 08:02“ se zelenou tečkou), přepínač Seznam 6 / Zásoby 14, segmentový pruh „1/7 v košíku“ (jeden segment = položka, max. 20, pak plynulý pruh), pole s plus a šipkou + mikrofon, kategorie jako mono štítky s počtem, položky v **jednom panelu s linkami** (ne každá zvlášť), „kdo a kdy koupil“ pod odškrtnutou položkou. Nápověda modulu jen při prvním otevření.
+
+**Návyky** – `TECH-4`: „Týden 51“ + tlačítko „Nový“, pás 7 dní (mono datum, pod ním pruh splnění dne), panel 3 statistik (Dnes 2/5, Nejdelší série, Za 7 dní %), skupiny Ráno / Přes den / Večer s čárovými ikonami (slunce, hodiny, měsíc), u každého návyku 7 čtverečků posledního týdne + série a zaškrtávátko **vpravo** (palec).
+
+**Landing** – `TECH-1`: lepkavá lišta (logo + „Přihlásit“), štítek „● Verze 5.19 · nově pitný režim“, H1 34 px „Celá domácnost v *jedné appce*.“ (akcent na konci), dvě CTA vedle sebe (Začít zdarma 1,4 : Mám účet 1), řádek ✓ Zdarma ✓ Bez reklam ✓ Česky, **mockup telefonu** s obrazovkou Domů a dvěma plovoucími „živými“ štítky (Petr koupil mléko 08:02, Zubař 15:30). Níž „01 · Proč LifePocket“ jako panel se 3 řádky s ikonami, „02 · Moduly“ jako mřížka 3×3 ikon. Na webu bude telefon statický obrázek (`img/shot-home-tech.webp`), ne iframe.
+
+**Parťák**: žádná postavička ani XP lišta na Domů. Jméno („Nora“) a osobnost zůstávají v textu. Úrovně a XP jen na obrazovce parťáka.
+
+## T5. Rozsah implementace (realisticky, po fázích)
+
+Odhad je pro kodéra v sezeních, každá fáze samostatné vydání (verze + CHANGELOG + CACHE). Domácí se nemění v žádné fázi.
+
+| fáze | obsah | odhad |
+|---|---|---|
+| **0 – základ** | `lp_style` + inline skript v head (`html.style-tech`), `setStyle`, volba v Nastavení → Vzhled, proměnné písma místo ~285 natvrdo zapsaných `font-family`, `font-family:inherit` pro tlačítka, načítání písem jen pro aktivní styl, `theme-color` | 1–1,5 dne |
+| **1 – tokeny a komponenty (jen CSS)** | sekce `html.style-tech …` v `style.css` (~15 kB): panely, tlačítka, pole, zaškrtávátka, přepínače, pruhy, okna jako spodní list, mřížka v hlavičkách; skrytí dekorací (koule, gradient textu, XP) | 2 dny |
+| **2 – ikony** | SVG sprite + `ic()`, spodní lišta, hlavičky modulů, karty Domů, ovládací prvky v řádcích (✏️ ☆ ✕ → ⋯ menu), emoji vkládaná appkou podmíněně skrýt | 2–3 dny |
+| **3 – přepracované obrazovky** | změny renderu v `app.js`: Domů (stav dne s kruhem, dlaždice, časová osa), Návyky (týdenní pás, statistiky, heatmapa), Nákupy (panel skupiny, segmentový pruh, jeden panel na kategorii). Ve stylu Domácí zůstává dnešní markup → dvě větve renderu, víc testů | 3–4 dny |
+| **4 – landing a snímky** | nový hero, telefon se snímkem, sekce 01/02, nové `img/shot-*-tech-cs/en.webp`, og-image | 1–2 dny |
+
+**Celkem cca 9–12 pracovních dní.** Po fázi 1+2 (cca 5 dní) už je rozdíl velký („nekreslené“), fáze 3 přidá „dashboard“ dojem. Doporučené pořadí: 0 → 4 (landing je první dojem z FB) → 1 → 2 → 3.
+
+## T6. Výkon písem
+
+| | soubory | velikost (woff2) |
+|---|---|---|
+| Domácí: Crimson Pro + Playfair Display | 8 | cca 290 kB |
+| Tech: Inter variabilní (latin + latin-ext) | 2 | cca 130 kB |
+| Tech: JetBrains Mono 500 (latin + latin-ext) | 2 | cca 60–80 kB |
+| Tech varianta „úsporná“: mono jen číslice přes `&text=0123456789:.,%/+−×°` | 1 | cca 5 kB |
+
+- Načítat jen písma aktivního stylu (inline skript ve fázi 0), `display=swap`, `preconnect` na fonts.gstatic.com už je.
+- Doporučení: Inter + **mono jen 500 v plné sadě** (štítky VERZÁLKAMI obsahují i české znaky). Celkem cca 200 kB, stále méně než dnes.
+- Bez sítě při první návštěvě: systémové písmo + `ui-monospace`, vzhled zůstane čitelný.
+
+## T7. Rizika
+
+- **Ztráta „duše“ pro rodinu**: proto Domácí zůstává a stávající uživatelé ho mají dál jako výchozí; Tech jen pro nové návštěvníky (stejná logika `lp_style` jako výše).
+- **Dvě větve renderu (fáze 3)** v obřím `app.js`: riziko regresí. Zmírnění: větvit jen obalový markup, data a handlery sdílet; tester kontroluje oba styly.
+- **Emoji v datech**: kategorie nákupu a moduly mají emoji přímo v textu (např. výchozí kategorie). V Tech je skrýt jen tam, kde je vkládá appka; uživatelská emoji nechat.
+- **Výkon na slabších Androidech**: `backdrop-filter` v liště a hlavičce → záložně plná barva (`@supports not (backdrop-filter…)`); záře jen přes `box-shadow`, žádné filtry na velkých plochách.
+- **Kontrast**: `--text3` je na hraně AA (5,0:1) – nepoužívat pod 12 px. Akcent ve světlém režimu nepoužívat na pozadí panelu jako text menší než 13 px bez kontroly.
+- **Monospace a čeština**: delší štítky VERZÁLKAMI v mono jsou široké → max. cca 28 znaků, jinak Inter.
+- **ci-check / i18n**: nové klíče v `cs.js` i `en.js`, bump `CACHE`; snímky v landingu ve dvou jazycích.
+- **PWA**: `manifest.json` a ikony beze změny → bez reinstalace. Nová ikona appky v tech stylu by reinstalaci vyžadovala (zatím neměnit).
+
+## T8. Texty (cs / en, změny proti sekci 8)
+
+| klíč | cs | en |
+|---|---|---|
+| `set.style.modern` | Moderní | Modern |
+| `set.style.modernSub` | Čistý, tmavý, s ikonami | Clean, dark, with icons |
+| `set.style.desc` | Domácí je útulný a hravý, Moderní je čistý a technický. | Cozy is warm and playful, Modern is clean and technical. |
+| `set.style.accent` | Barva zvýraznění | Accent colour |
+| `shop.sync` | Synchronizováno · {čas} | Synced · {time} |
+| `shop.inCart` | {n}/{m} v košíku | {n}/{m} in cart |
+| `hab.week` | Týden {n} | Week {n} |
+| `hab.last7` | Za 7 dní | Last 7 days |
+| `dash.next` | Další akce | Next event |
+| CHANGELOG | Nový vzhled Moderní: tmavý, čistý, s jednotnými ikonami. Přepneš v Nastavení → Vzhled, Domácí zůstává. | New Modern style: dark, clean, consistent icons. Switch in Settings → Appearance, Cozy stays. |
+
+## Otevřené otázky – směr Tech (doporučení tučně)
+
+1. Akcent: **cyan** / limetka / volba pro uživatele (cyan výchozí).
+2. Název volby: **Moderní** (nahradí 1. návrh) / Tech / Studio.
+3. Pořadí: **landing první (fáze 0 + 4), pak CSS a ikony, přepracované obrazovky nakonec** / všechno v jednom velkém vydání.

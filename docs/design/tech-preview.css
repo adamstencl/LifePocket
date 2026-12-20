@@ -1,0 +1,225 @@
+/* =====================================================================
+   LifePocket – směr „Tech“ (pracovní název, pro uživatele „Studio“)
+   Prototyp pro statické mockupy docs/design/tech-mock-*.html.
+   Do appky se NENAČÍTÁ. Při implementaci se tokeny přesunou pod
+   html[data-style="tech"] a komponenty se namapují na stávající třídy
+   (.card → .t-panel, .btn-p → .t-btn.p, .bnav → .t-tabbar …).
+   ===================================================================== */
+
+/* ---------- 1. Tokeny ---------- */
+:root{
+  /* písmo: Inter pro text, JetBrains Mono jen pro čísla, časy, procenta */
+  --f:'Inter','InterVariable',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --mono:'JetBrains Mono','IBM Plex Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --fs-2xs:11px; --fs-xs:12px; --fs-sm:13px; --fs-md:15px; --fs-lg:17px; --fs-xl:20px; --fs-2xl:26px; --fs-3xl:34px;
+  --r-sm:6px; --r:8px; --r-lg:10px; --r-pill:999px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px;
+  --t:150ms cubic-bezier(.2,.7,.3,1);
+  --gutter:16px;
+}
+
+/* tmavý (výchozí) – akcent cyan */
+:root,[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0a0b0d;          /* pozadí aplikace */
+  --bg2:#0e1013;         /* lišty */
+  --panel:#111318;       /* karty/panely */
+  --panel2:#171a21;      /* vnořené prvky, pole */
+  --line:#1f232b;        /* 1px linky */
+  --line2:#2c313c;       /* okraje ovládacích prvků */
+  --text:#eef0f3;        /* 17,6:1 na --bg */
+  --text2:#a3aab6;       /* 8,3:1 na --panel */
+  --text3:#7d8593;       /* 5,0:1 na --panel */
+  --grid:rgba(255,255,255,.035);
+  --acc:#22d3ee;         /* elektrická cyan, 10,9:1 na --panel */
+  --acc-ink:#03181c;     /* text na akcentu, 11,6:1 */
+  --acc-text:#22d3ee;    /* akcent jako text */
+  --acc-soft:rgba(34,211,238,.10);
+  --acc-line:rgba(34,211,238,.38);
+  --glow:0 0 0 1px var(--acc-line),0 0 18px rgba(34,211,238,.16);
+  --ok:#34d399; --warn:#fbbf24; --err:#f87171;
+  --ok-soft:rgba(52,211,153,.12);
+}
+/* tmavý – varianta limetka */
+[data-theme="dark"][data-acc="lime"]{
+  --acc:#c3f53c; --acc-ink:#141a03; --acc-text:#c3f53c;
+  --acc-soft:rgba(195,245,60,.10); --acc-line:rgba(195,245,60,.38);
+  --glow:0 0 0 1px var(--acc-line),0 0 18px rgba(195,245,60,.14);
+}
+/* světlý */
+[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f5f6f8; --bg2:#ffffff; --panel:#ffffff; --panel2:#f1f3f6;
+  --line:#e3e6eb; --line2:#cfd4dc;
+  --text:#0b0d12;        /* 18,9:1 */
+  --text2:#454d5a;       /* 8,6:1 */
+  --text3:#636b78;       /* 5,1:1 na --bg */
+  --grid:rgba(15,23,42,.05);
+  --acc:#0e7490;         /* tlačítka: bílý text 5,4:1 */
+  --acc-ink:#ffffff;
+  --acc-text:#0e7490;
+  --acc-hi:#0891b2;      /* grafika (kruh, pruhy) – sytější než text */
+  --acc-soft:rgba(14,116,144,.08); --acc-line:rgba(14,116,144,.35);
+  --glow:0 0 0 1px var(--acc-line),0 0 0 4px rgba(14,116,144,.08);
+  --ok:#059669; --warn:#b45309; --err:#dc2626; --ok-soft:rgba(5,150,105,.10);
+}
+[data-theme="light"][data-acc="lime"]{
+  --acc-hi:#65a30d;
+  --acc:#4d7c0f; --acc-ink:#fff; --acc-text:#3f6212;
+  --acc-soft:rgba(77,124,15,.08); --acc-line:rgba(77,124,15,.35);
+  --glow:0 0 0 1px var(--acc-line),0 0 0 4px rgba(77,124,15,.08);
+}
+
+/* ---------- 2. Základ ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--text);font:400 var(--fs-md)/1.5 var(--f);
+  font-feature-settings:'cv11','ss03';-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:var(--r-sm)}
+.t-ic{width:20px;height:20px;flex:none;display:block}
+.num,.t-num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em;font-feature-settings:'zero' 0}
+.muted{color:var(--text2)} .dim{color:var(--text3)} .acc{color:var(--acc-text)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* mřížka na pozadí (hlavičky, hero) – vybledne do ztracena */
+.t-grid{position:relative;isolation:isolate}
+.t-grid::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;background-position:-1px -1px;
+  -webkit-mask-image:linear-gradient(to bottom,#000 30%,transparent 100%);mask-image:linear-gradient(to bottom,#000 30%,transparent 100%)}
+
+/* ---------- 3. Rám aplikace ---------- */
+.t-app{max-width:480px;margin:0 auto;min-height:100vh;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.t-top{position:sticky;top:0;z-index:20;height:56px;display:flex;align-items:center;gap:var(--s2);
+  padding:0 var(--s3) 0 var(--gutter);background:color-mix(in srgb,var(--bg) 88%,transparent);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.t-logo{display:flex;align-items:center;gap:10px;font-weight:650;font-size:var(--fs-md);letter-spacing:-.02em;margin-right:auto}
+.t-logo .t-ic{width:22px;height:22px;color:var(--acc)}
+.t-logo small{font:500 var(--fs-2xs) var(--mono);color:var(--text3);border:1px solid var(--line2);border-radius:4px;padding:1px 5px;margin-left:2px}
+.t-ibtn{width:44px;height:44px;display:grid;place-items:center;border-radius:var(--r);color:var(--text2);transition:background var(--t),color var(--t)}
+.t-ibtn:hover{background:var(--panel2);color:var(--text)}
+.t-ibtn.b{border:1px solid var(--line2)}
+.t-ibtn .badge{position:absolute}
+.t-avatar{width:32px;height:32px;border-radius:var(--r);display:grid;place-items:center;font:600 var(--fs-sm) var(--f);
+  background:var(--panel2);border:1px solid var(--line2);color:var(--text)}
+.t-main{padding:var(--s4) var(--gutter) var(--s6)}
+.t-embed .t-top,.t-embed .t-tabbar{display:none}
+
+/* ---------- 4. Typografie ---------- */
+.t-eyebrow{font:500 var(--fs-2xs)/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text3);display:flex;align-items:center;gap:8px}
+.t-h1{font-size:var(--fs-2xl);line-height:1.15;font-weight:650;letter-spacing:-.025em;margin:6px 0 0}
+.t-h2{font-size:var(--fs-sm);font-weight:600;color:var(--text2);margin:0;display:flex;align-items:center;gap:8px;letter-spacing:0}
+.t-sechead{display:flex;align-items:center;justify-content:space-between;margin:var(--s6) 0 var(--s2);min-height:24px}
+.t-sechead a{font-size:var(--fs-sm);color:var(--acc-text);text-decoration:none;display:flex;align-items:center;gap:2px}
+.t-sechead a .t-ic{width:16px;height:16px}
+
+/* ---------- 5. Panely a řádky ---------- */
+.t-panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg)}
+.t-panel.pad{padding:var(--s4)}
+.t-rows>*+*{border-top:1px solid var(--line)}
+.t-row{display:flex;align-items:center;gap:var(--s3);min-height:52px;padding:0 var(--s2) 0 var(--s4);transition:background var(--t)}
+.t-row .grow{flex:1;min-width:0}
+.t-row .ttl{font-size:var(--fs-md);font-weight:500;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-row .sub{font-size:var(--fs-xs);color:var(--text3);line-height:1.3}
+.t-row.done .ttl{color:var(--text3);text-decoration:line-through;text-decoration-color:var(--line2)}
+.t-row .emo{width:24px;text-align:center;font-size:18px;line-height:1;flex:none}
+
+/* zaškrtávátko: čtverec 22 px v ploše 44×44 */
+.t-chk{width:44px;height:44px;display:grid;place-items:center;flex:none;margin-left:-11px}
+.t-chk>span{width:22px;height:22px;border-radius:var(--r-sm);border:1.5px solid var(--line2);display:grid;place-items:center;transition:all var(--t)}
+.t-chk>span .t-ic{width:14px;height:14px;stroke-width:2.5;opacity:0}
+.t-chk.on>span{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);box-shadow:var(--glow)}
+.t-chk.on>span .t-ic{opacity:1}
+.t-chk.r{margin:0 -4px 0 0}
+
+/* čipy a štítky */
+.t-chip{display:inline-flex;align-items:center;gap:3px;font:500 var(--fs-xs)/1 var(--f);font-variant-numeric:tabular-nums;color:var(--text2);border:1px solid var(--line2);border-radius:var(--r-sm);padding:6px 8px;white-space:nowrap}
+.t-chip .t-ic.sm{width:13px;height:13px;color:var(--text3)}
+.u{font-family:var(--f);font-size:.85em;margin-left:2px;color:var(--text3);letter-spacing:0}
+.t-tag{display:inline-flex;align-items:center;gap:6px;font:500 var(--fs-2xs)/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;
+  color:var(--text2);border:1px solid var(--line2);border-radius:var(--r-pill);padding:6px 10px;background:var(--panel)}
+
+/* stavové tečky */
+.t-dot{width:6px;height:6px;border-radius:50%;background:var(--text3);flex:none;display:inline-block}
+.t-dot.ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.t-dot.acc{background:var(--acc);box-shadow:0 0 8px var(--acc-line)}
+.t-dot.warn{background:var(--warn)}
+.t-dot.live{animation:t-pulse 2.4s ease-in-out infinite}
+@keyframes t-pulse{50%{box-shadow:0 0 0 5px transparent}}
+
+/* ---------- 6. Tlačítka a pole ---------- */
+.t-btn{height:44px;padding:0 var(--s4);border-radius:var(--r);display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font-size:var(--fs-md);font-weight:600;letter-spacing:-.01em;white-space:nowrap;transition:background var(--t),box-shadow var(--t),border-color var(--t)}
+.t-btn .t-ic{width:18px;height:18px}
+.t-btn.p{background:var(--acc);color:var(--acc-ink)}
+.t-btn.p:hover{box-shadow:var(--glow)}
+.t-btn.s{border:1px solid var(--line2);color:var(--text);background:var(--panel)}
+.t-btn.s:hover{border-color:var(--text3)}
+.t-btn.g{color:var(--acc-text);padding:0 var(--s2)}
+.t-btn.lg{height:52px;font-size:var(--fs-lg);padding:0 var(--s5)}
+.t-btn.block{width:100%}
+.t-field{height:48px;display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);transition:border-color var(--t),box-shadow var(--t)}
+.t-field:focus-within{border-color:var(--acc);box-shadow:var(--glow)}
+.t-field input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:16px}
+.t-field input::placeholder{color:var(--text3)}
+.t-field .t-ic{color:var(--text3)}
+.t-kbd{font:500 var(--fs-2xs) var(--mono);color:var(--text3);border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;padding:1px 5px}
+
+/* přepínač (Seznam / Zásoby) */
+.t-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;gap:3px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.t-seg button{height:38px;border-radius:var(--r-sm);font-size:var(--fs-sm);font-weight:550;color:var(--text2);display:flex;align-items:center;justify-content:center;gap:7px;transition:all var(--t)}
+.t-seg button .t-ic{width:16px;height:16px}
+.t-seg button[aria-pressed="true"]{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.t-seg button[aria-pressed="true"] .t-ic{color:var(--acc)}
+
+/* ---------- 7. Data: pruhy, kruh, statistiky ---------- */
+.t-bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.t-bar>i{display:block;height:100%;background:var(--acc-hi,var(--acc));border-radius:2px;box-shadow:0 0 10px var(--acc-line)}
+.t-seg-bar{display:grid;grid-auto-flow:column;gap:3px}
+.t-seg-bar>i{height:4px;border-radius:1px;background:var(--line2)}
+.t-seg-bar>i.on{background:var(--acc);box-shadow:0 0 8px var(--acc-line)}
+.t-ring{position:relative;width:92px;height:92px;flex:none}
+.t-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.t-ring circle{fill:none;stroke-width:6}
+.t-ring .bg{stroke:var(--line)}
+.t-ring .fg{stroke:var(--acc-hi,var(--acc));stroke-linecap:round;filter:drop-shadow(0 0 4px var(--acc-line))}
+.t-ring .lbl{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.t-ring .lbl b{font:600 22px/1 var(--mono);letter-spacing:-.04em}
+.t-ring .lbl span{font:500 10px/1.4 var(--mono);color:var(--text3);text-transform:uppercase;letter-spacing:.06em}
+.t-stats{display:grid;grid-template-columns:repeat(3,1fr)}
+.t-stats>div{padding:var(--s3) var(--s3) var(--s3) var(--s4)}
+.t-stats>div+div{border-left:1px solid var(--line)}
+.t-stat-v{font:600 var(--fs-xl)/1.1 var(--mono);letter-spacing:-.03em}
+.t-stat-v small{font-family:var(--f);margin-left:2px;font-size:var(--fs-sm);color:var(--text3);font-weight:500}
+.t-stat-l{font-size:var(--fs-xs);color:var(--text3);margin-top:4px}
+
+/* týdenní heatmapa (7 čtverečků) */
+.t-week{display:grid;grid-template-columns:repeat(7,8px);gap:3px}
+.t-week>i{width:8px;height:8px;border-radius:2px;background:var(--line)}
+.t-week>i.on{background:var(--acc);opacity:.85}
+.t-week>i.today{outline:1px solid var(--text3);outline-offset:1px}
+
+/* ---------- 8. Spodní lišta ---------- */
+.t-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);
+  height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+  background:color-mix(in srgb,var(--bg2) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.t-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--text3);font-size:var(--fs-2xs);font-weight:550;transition:color var(--t)}
+.t-tab .t-ic{width:22px;height:22px}
+.t-tab[aria-current="page"]{color:var(--acc-text)}
+.t-tab[aria-current="page"]::before{content:"";position:absolute;top:-1px;left:30%;right:30%;height:2px;border-radius:0 0 2px 2px;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+
+/* ---------- 9. Parťák (Nora) – decentní, bez postavičky ---------- */
+.t-mate{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) var(--s3) var(--s3) var(--s4)}
+.t-mate-ic{width:36px;height:36px;border-radius:var(--r);flex:none;display:grid;place-items:center;color:var(--acc);
+  background:var(--acc-soft);border:1px solid var(--acc-line)}
+.t-mate-ic .t-ic{width:18px;height:18px}
+.t-mate .who{font-size:var(--fs-xs);color:var(--text3);display:flex;align-items:center;gap:6px}
+.t-mate .who b{color:var(--text);font-weight:600}
+.t-mate p{margin:2px 0 0;font-size:var(--fs-md);line-height:1.4}
+
+/* ---------- 10. Pohyb ---------- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
