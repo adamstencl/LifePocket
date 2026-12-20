@@ -32,3 +32,7 @@ jobs:
         run: node .github/scripts/ci-check.js
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+      # Simulace serveru Píchaček nad falešnou Firestore v paměti (bez npm install, testy nemají závislosti)
+      - name: Testy serveru Píchaček
+        run: node --test functions/test/

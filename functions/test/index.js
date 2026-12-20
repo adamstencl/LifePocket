@@ -1,0 +1,4 @@
+// Vstup pro `node --test functions/test/`: Node 22+ bere adresář jako modul, takže načte tenhle soubor.
+// Nový soubor s testy přidej sem (každý *.test.js).
+'use strict';
+require('./pichacky.test.js');

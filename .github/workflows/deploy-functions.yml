@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'functions/**'
+      - '!functions/test/**'
       - 'firebase.json'
   workflow_dispatch:
 
