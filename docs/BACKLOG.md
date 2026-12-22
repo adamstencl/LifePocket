@@ -281,3 +281,14 @@
 - (revize 5.20.1) iosPushState: iOS < 16.4 standalone bez Notification → návod „přidej na plochu“ omylem.
 - (revize 5.20.1) LP_VIS odpovídat true jen když je navázané onMessage.
 - (revize 5.20.1) ověřit na iPhonu čekání 1,5 s na ping (případně ~800 ms).
+
+## Nápady a úkoly z FB zpětné vazby (2026-12)
+- Uživatel: ověřit umístění Firestore (konzole Firebase → Firestore → Database location) a doplnit do zásad, pokud EU.
+- Uživatel: ověřit aktuální znění Anthropic Commercial Terms / privacy (trénink na API datech, doba uchování) a případně upravit odstavec v zásadách.
+- Před širší propagací: kontrola zásad a podmínek právníkem (GDPR), bezpečnostní kontrola kódu člověkem (pentest / audit firestore.rules a functions).
+- Zvážit end-to-end šifrování citlivých modulů (deník, zdraví) – velký zásah, jen pokud bude poptávka.
+- Přihlášení přes Apple (vyžaduje Apple Developer účet ~99 USD/rok).
+- Propagace: neprezentovat v AI/programátorských skupinách; cílit na rodiny, rodičovské skupiny, známé. Nejdřív dokončit nový vzhled.
+- Vzhled: plátno „LifePocket – nový vzhled“ (claude.ai artifact) čeká na komentáře uživatele; případně designér-člověk nebo UI kit / Material 3 podle návrhu.
+- Ukázat zvenku kvalitu procesu (testy, revize, changelog) – např. stránka „Jak appku vyvíjím“, pokud se bude hodit.
+- ci-check: snížit allowlist „interpolace v inline handleru“ ze 13 na 9.
