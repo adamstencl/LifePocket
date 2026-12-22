@@ -68,16 +68,25 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.20';
+const APP_VERSION = '5.20.1';
 const CHANGELOG = [
-  { v:'5.20', items:[
+  // 5.20 se samostatně nevydávala, vyšla v 5.20.1
+  { v:'5.20.1', items:[
     '✨ Nový vzhled Moderní: tmavý, čistý, s jednotnými ikonami a technickým písmem. Přepneš ho v Nastavení → Vzhled, vzhled Domácí zůstává',
     '🌓 Moderní má tmavou i světlou variantu, přepínáš je tlačítkem vpravo nahoře',
-    '👋 Nová úvodní stránka pro nové návštěvníky; stávající uživatelé mají dál svůj vzhled Domácí'
+    '👋 Nová úvodní stránka pro nové návštěvníky; stávající uživatelé mají dál svůj vzhled Domácí',
+    '🔍 Appka se už nepřibližuje dvojitým klepnutím ani při psaní do polí na iPhonu; přiblížení dvěma prsty funguje dál',
+    '🕒 Na iPhonu se čas vybírá systémovými kolečky iOS (pitný režim, upozornění, úkoly, události…)',
+    '🔔 Na iPhonu chodí připomínky včas, i když appka zůstala otevřená na pozadí (dřív se mohly ukázat až po otevření)',
+    '📲 Když iPhone upozornění dostat nemůže (appka není přidaná na plochu), appka to řekne rovnou u zapínání připomínek a ukáže, jak na to'
   ], en:[
     '✨ New Modern style: dark, clean, with consistent icons and a technical font. Switch it in Settings → Appearance, the Cozy style stays',
     '🌓 Modern has a dark and a light variant, switch them with the button in the top right',
-    '👋 New landing page for new visitors; existing users keep their Cozy style'
+    '👋 New landing page for new visitors; existing users keep their Cozy style',
+    '🔍 The app no longer zooms in on double tap or when typing into fields on iPhone; pinch to zoom still works',
+    '🕒 On iPhone you pick times with the iOS system wheels (water, notifications, tasks, events…)',
+    '🔔 On iPhone, reminders arrive on time even when the app was left open in the background (before they could show up only after opening it)',
+    '📲 When an iPhone can’t get notifications (the app isn’t added to the home screen), the app says so right where you turn reminders on and shows how to fix it'
   ]},
   { v:'5.19.1', items:[
     '🎤 Po nadiktování nejdřív zkontroluješ, co se přidá: v seznamu rozpoznaných položek můžeš něco odškrtnout nebo opravit název a množství, pak klepneš na Přidat',
@@ -6126,6 +6135,60 @@ document.addEventListener('keydown', e => {
   }
 });
 
+// ── iPhone a iPad (5.20.1): nativní výběr času (kolečka iOS) místo vlastního ──
+// Android a počítač mají dál vlastní výběr: nativní na Samsungu přetékal obrazovku a na počítači by překreslení
+// po každé změně bralo fokus při psaní. Pole s data-time-picker se po vložení do stránky přepne na type="time"
+// (data-tpn), hodnota zůstává HH:MM. iOS posílá change při každém otočení kolečka → input/change se předá
+// handlerům až po opuštění pole nebo 1,2 s klidu; pole s data-time-clear="0" nejde vymazat (vrátí se poslední čas).
+const TP_NATIVE = isIOSDevice();
+const TPN_IDLE_MS = 1200;
+function tpNativeize(root) {
+  const list = root.matches?.('input[data-time-picker]') ? [root] : [...(root.querySelectorAll?.('input[data-time-picker]') || [])];
+  list.forEach(inp => {
+    const v = inp.value;
+    ['readonly', 'inputmode', 'role', 'aria-haspopup', 'data-time-picker', 'placeholder'].forEach(a => inp.removeAttribute(a));
+    inp.type = 'time';
+    inp.setAttribute('data-tpn', '');
+    inp.value = TP_RE.test(v) ? v : '';
+    inp.dataset.tpv = inp.value; inp.dataset.tpd = inp.value; // tpv = poslední platný čas, tpd = poslední předaný handlerům
+  });
+}
+if (TP_NATIVE && document.body) {
+  tpNativeize(document.body);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) tpNativeize(n); })
+    .observe(document.body, {childList: true, subtree: true});
+  const pend = new Map(); // pole → časovač předání
+  let own = false; // právě předáváme vlastní událost
+  const flush = inp => {
+    clearTimeout(pend.get(inp)); pend.delete(inp);
+    if (!document.contains(inp)) return;
+    if (!inp.value && inp.dataset.timeClear === '0') inp.value = inp.dataset.tpv || '';
+    if (inp.value === inp.dataset.tpd) return; // beze změny
+    inp.dataset.tpd = inp.value;
+    if (inp.value) inp.dataset.tpv = inp.value;
+    own = true;
+    try { inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true})); }
+    finally { own = false; }
+  };
+  const hold = e => {
+    const inp = e.target;
+    if (own || !inp?.matches?.('input[data-tpn]')) return;
+    e.stopPropagation(); // capture na document: k inline onchange pole se nedostane
+    clearTimeout(pend.get(inp));
+    if (document.activeElement !== inp) { flush(inp); return; }
+    pend.set(inp, setTimeout(() => flush(inp), TPN_IDLE_MS));
+  };
+  document.addEventListener('input', hold, true);
+  document.addEventListener('change', hold, true);
+  document.addEventListener('focusin', e => {
+    const inp = e.target;
+    if (!inp?.matches?.('input[data-tpn]') || pend.has(inp)) return;
+    if (TP_RE.test(inp.value)) inp.dataset.tpv = inp.value; // hodnotu mohl mezitím nastavit kód (loadNotifSettings)
+    inp.dataset.tpd = inp.value;
+  }, true);
+  document.addEventListener('focusout', e => { if (pend.has(e.target)) flush(e.target); }, true);
+}
+
 // ── Android back button (popstate) ──────────────────────────────────────
 // Pojistka: nad kořenovým záznamem vždy leží záznam 'guard', jinak by Zpět na telefonu (PWA/TWA) appku zavřelo
 function backGuard(){ if(!history.state || history.state.type==='root' || history.state.type==='pre') history.pushState({type:'guard'}, ''); }
@@ -7293,6 +7356,21 @@ function getPlatform() {
   if (isIOSDevice()) return 'ios';
   return /Android/i.test(navigator.userAgent || '') ? 'android' : 'desktop';
 }
+// iPhone bez push (5.20.1): 'home' = Safari místo appky z plochy (nebo iOS bez upozornění), 'token' = povoleno, ale
+// registrace push selhala; '' = v pořádku nebo jiné zařízení. Zakázané oprávnění hlásí stávající varování (wt.noPerm, Nastavení).
+function iosPushState() {
+  if (!isIOSDevice() || IS_TWA) return '';
+  if (!isStandaloneApp() || typeof Notification === 'undefined') return 'home';
+  return notifGranted() && fcmState === 'error' ? 'token' : '';
+}
+// Upozornění u zapínání připomínek (pitný režim, úkol, cíl, krmení, Nastavení → Upozornění)
+function iosPushHintHTML() {
+  const s = iosPushState();
+  if (!s) return '';
+  if (s === 'token') return `<div class="ios-push-hint" role="note"><div class="ios-push-hint-t">${tH('iph.tokenT')}</div><div>${tH('iph.token')}</div></div>`;
+  return `<div class="ios-push-hint" role="note"><div class="ios-push-hint-t"><span aria-hidden="true">📲</span> ${tH('iph.t')}</div>
+    <ol class="ios-push-steps"><li>${tH('iph.s1')}</li><li>${tH('iph.s2')}</li><li>${tH('iph.s3')}</li><li>${tH('iph.s4')}</li></ol></div>`;
+}
 // Stabilní ID zařízení — klíč v mapě fcmTokens (token se může měnit, zařízení ne)
 let memDeviceId = null;
 function getDeviceId() {
@@ -7571,6 +7649,13 @@ async function checkNotifStatusInner() {
     [enableBtn, testBtn, testServerBtn, refreshTokenBtn].forEach(b => { if (b) b.style.display = 'none'; });
     box.style.borderColor = 'rgba(255,107,107,0.3)';
     box.innerHTML = '<div>' + tH('inapp.notif', {app: inAppName()}) + '</div><div class="inapp-row">' + inAppOpenHTML('inapp-open') + '</div>';
+    return;
+  }
+  // iPhone v Safari (5.20.1): upozornění jen z appky na ploše → návod v krocích (i když Safari Notification zná)
+  if (iosPushState() === 'home' && isIOSDevice() && !isStandaloneApp()) {
+    [enableBtn, testBtn, testServerBtn, refreshTokenBtn].forEach(b => { if (b) b.style.display = 'none'; });
+    box.style.borderColor = 'rgba(255,107,107,0.3)';
+    box.innerHTML = iosPushHintHTML();
     return;
   }
   if (typeof Notification === 'undefined') {
@@ -9255,6 +9340,7 @@ function wtOnbHTML(){
     <div class="wt-chips" role="group" aria-labelledby="wt-onb-q">${chips}</div>
     <p class="wt-onb-t">${tH('wt.onb.cups',{list:WT_DEF.cups.map(c=>c.emoji+' '+fmtMl(c.ml)).join(' · ')})}</p>
     <label class="wt-check"><input type="checkbox" ${_wtOnbRem?'checked':''} onchange="wtOnbRem(this.checked)"><span>${tH('wt.onb.rem')}</span></label>
+    ${iosPushHintHTML()}
     <button type="button" class="btn-p" onclick="wtOnbStart()">${tH('wt.onb.start')}</button>
   </section>`;
 }
@@ -9360,6 +9446,7 @@ function renderWaterSettings(){
     ${wtHabitSecHTML(w)}
     <div class="wt-sec" id="wt-sec-rem">
       <div class="togrow"><div class="toginf"><div class="tognm wt-sec-h">${tH('wt.rem')}</div></div><label class="togswitch"><input type="checkbox" data-wf="rem" ${w.remind?'checked':''} aria-label="${tH('wt.remOn')}" onchange="wtRemOn(this.checked)"><span class="togsl"></span></label></div>
+      ${iosPushHintHTML()}
       ${w.remind?`<div class="wt-rem-det">
         <div class="wt-row"><span>${tH('wt.remWhen')}</span>${tp('wt-from',w.from,'wt.remFrom')}<span aria-hidden="true">–</span>${tp('wt-to',w.to,'wt.remTo')}</div>
         <div class="wt-warn" id="wt-hours-warn" role="status"${wtHoursBad(w)?'':' hidden'}>${wtHoursBad(w)?tH('wt.badHours',{v:wtHoursMin(w)}):''}</div>
@@ -17724,6 +17811,11 @@ async function consumePendingOpen() {
   } catch(e) { console.warn('[LP] otevření z notifikace:', e?.name); }
   finally { _openBusy = false; }
 }
+// Ping ze sw.js (5.20.1): je stránka opravdu vidět? iOS hlásí appku na pozadí jako viditelnou, zamrzlá stránka neodpoví
+// a SW pak ukáže notifikaci sám (jinak by se objevila až po otevření appky)
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
+  if(ev.data && ev.data.type === 'LP_VIS' && ev.ports && ev.ports[0]) ev.ports[0].postMessage(document.visibilityState === 'visible');
+});
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
   const d = ev.data;
   if(d && d.type === 'HABIT_SNOOZE') { handleHabitSnooze(d); return; } // „⏰ Za 15 min“ z lokální připomínky (5.01)
@@ -20325,6 +20417,7 @@ function tkEdRender(focusSel) {
     <div class="tk-ed-row"><label for="tk-time">⏰ ${tH('tk.time')}</label><input class="finp time-picker-inp tk-ed-inp" type="text" readonly inputmode="none" data-time-picker role="button" aria-haspopup="dialog" placeholder="--:--" autocomplete="off" id="tk-time" value="${esc(e.dueT || '')}" onchange="tkEdTime(this.value)"${e.due ? '' : ' disabled'}></div>
     <label class="tk-ed-row tk-ed-tg"><span>🔔 ${tH('tk.remind')}</span><input type="checkbox" id="tk-rem"${e.rem && e.due ? ' checked' : ''}${e.due ? '' : ' disabled'} onchange="tkEdSet('rem',this.checked)"></label>
     <div class="tk-sub">${e.due ? (e.dueT ? tH('tk.remAt', {time: e.dueT}) : tH('tk.remAm', {time: morning})) : tH('tk.remNoDate')}</div>
+    ${e.rem && e.due ? iosPushHintHTML() : ''}
     ${!e.gid || e.star0 ? `<label class="tk-ed-row tk-ed-tg"><span>🎯 ${tH('tk.star')}</span><input type="checkbox" id="tk-star"${e.star && e.due ? ' checked' : ''}${e.due ? '' : ' disabled'} onchange="tkEdSet('star',this.checked)"></label>
     <div class="tk-sub">${tH(e.gid ? 'tk.starGrp' : 'tk.starHint')}</div>` : ''}
     <div class="tk-sub">📋 ${tH('tk.list', {name: (e.gid ? grpEmoji(e.gid) + ' ' : '') + cutName(e.ln, 40)})}</div>
@@ -20956,6 +21049,7 @@ function glMenuRender(focusSel) {
       <button type="button" class="tk-x" onclick="document.getElementById('m-goal')?.remove()" aria-label="${tH('common.close')}">✕</button></div>
     <div class="tk-ed-row"><label for="gl-m-from">${tH('gl.menu.from')}</label>${tp('gl-m-from', glT(), 't')}</div>
     <label class="tk-ed-row tk-ed-tg"><span>${tH('gl.menu.push')}</span><input type="checkbox" id="gl-m-push"${push ? ' checked' : ''} onchange="glMenuSet('push',this.checked)"></label>
+    ${push ? iosPushHintHTML() : ''}
     ${push ? `<div class="tk-sub">${tH('gl.menu.pushHint', {time: glPt()})}</div>
       <div class="tk-ed-row"><label for="gl-m-pt">${tH('gl.menu.pushTime')}</label>${tp('gl-m-pt', glPt(), 'pt')}</div>
       ${(Number(c.quiet) || 0) >= 3 ? `<div class="tk-sub">${tH('gl.menu.quiet')}</div>` : ''}` : ''}
@@ -22139,7 +22233,7 @@ function petFeedBody() {
   box.innerHTML = s.times.map((tm, i) => '<div class="pet-feed-trow"><label class="flbl" for="pft-' + i + '" id="pft-l' + i + '"><span aria-hidden="true">' + PET_FEED_SLOT_EM[feedSlotKey(tm)] + '</span> ' + esc(feedSlotName(tm)) + '</label>'
       + '<input class="finp time-picker-inp" type="text" readonly inputmode="none" data-time-picker role="button" aria-haspopup="dialog" data-time-clear="0" autocomplete="off" id="pft-' + i + '" data-a0="' + i + '" value="' + esc(tm) + '" onchange="petFeedTimeIn(this.dataset.a0)"></div>').join('')
     + (s.times.length ? '<label class="pet-check"><input type="checkbox" id="pft-rem"' + (on ? ' checked' : '') + '> ' + tH('pet.feed.remind') + '</label>'
-      + (p._gid ? '<p class="pet-hint">' + tH('pet.feed.remindHint') + '</p>' : '') : '<p class="pet-hint">' + tH('pet.feed.freeHint') + '</p>');
+      + (p._gid ? '<p class="pet-hint">' + tH('pet.feed.remindHint') + '</p>' : '') + iosPushHintHTML() : '<p class="pet-hint">' + tH('pet.feed.freeHint') + '</p>');
 }
 window.petFeedN = v => {
   const s = _petFeedSet, n = Number(v);

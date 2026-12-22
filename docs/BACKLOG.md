@@ -269,3 +269,11 @@
 - Volba stylu: radiogroup bez šipek.
 - --green ve světlém Moderním 3,77:1 – nepoužívat pro malý text.
 - Komentář v index.html: landing.mNt → m1t–m3t.
+
+## Z 5.20.1 (iPhone: zoom, nativní čas, notifikace)
+- Nativní výběr času je jen na iOS. Android: ověřit nativní picker na Samsungu (dřív přetékal), pak případně sjednotit; počítač: překreslování po change by bralo fokus při psaní.
+- Vlastní výběr času (tp-*) zůstává pro Android/PC; časy po 5 min, nativní iOS po minutách (handlery berou libovolné HH:MM).
+- Push ping (sw.js LP_VIS): ověřit na iPhonu (appka na pozadí → notifikace hned) a na Androidu, že se neztrácí upozornění v popředí.
+- showForegroundPush: připomínku pití z jiného dne nezobrazovat (jako u návyků).
+- Návod „přidat na plochu“ i u připomínky návyku a jídelníčku (teď pitný režim, úkol, cíl, krmení, Nastavení).
+- Starší pole s inline font-size 15 px (g-desc, sg-desc) přepsat do třídy.

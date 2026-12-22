@@ -47,6 +47,8 @@ try{st=localStorage.getItem('lp_style');if(st!=='home'&&st!=='modern'){st=(local
 if(st==='modern'){d.classList.add('style-modern');if(!h.call(c,s))t='dark-gold';if(t==='tangerine')t='sunshine';c={'dark-gold':'#0a0b0d','sunshine':'#f5f6f8'};
 var f=document.createElement('link');f.id='lp-font-modern';f.rel='stylesheet';f.href='https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap';document.head.appendChild(f);}
 d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c[t];
+/* iPhone a iPad (5.20.1): html.lp-ios = pole aspoň 16 px (Safari jinak při fokusu přiblíží), nativní výběr času */
+try{if(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))d.classList.add('lp-ios');}catch(e){}
 /* Instalační banner: skrytý, dokud ho appka nepovolí (app.js, installGate) */
 document.documentElement.classList.add('lp-noinstall');})();</script>
 <!-- Jazyk: přednačtení slovníku (stejná logika jako resolveLang v i18n.js); před style.css, jinak by inline skript čekal na CSS (5.17.1) -->
@@ -1202,11 +1204,11 @@ else{try{inv(null);}catch(e){}show();}
           <div style="font-size:13px;color:var(--text2);font-weight:600;margin-bottom:10px" data-i18n="set.notif.times">⏰ Časy připomínek</div>
           <div class="setrow" style="flex-wrap:wrap;gap:12px;align-items:flex-start">
             <div class="fg">
-              <label class="flbl" data-i18n="set.notif.morning">🌅 Ranní přehled dne</label>
+              <label class="flbl" for="notif-morning" data-i18n="set.notif.morning">🌅 Ranní přehled dne</label>
               <input class="time-picker-inp" type="text" readonly inputmode="none" data-time-picker role="button" aria-haspopup="dialog" placeholder="--:--" autocomplete="off" data-time-clear="0" id="notif-morning" value="08:00" style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:7px 12px;color:var(--text);font-family:&#39;Crimson Pro&#39;,serif;font-size:15px;outline:none;width:7.5em" onchange="saveNotifSettings()">
             </div>
             <div class="fg">
-              <label class="flbl" data-i18n="set.notif.evening">🌙 Večerní shrnutí</label>
+              <label class="flbl" for="notif-evening" data-i18n="set.notif.evening">🌙 Večerní shrnutí</label>
               <input class="time-picker-inp" type="text" readonly inputmode="none" data-time-picker role="button" aria-haspopup="dialog" placeholder="--:--" autocomplete="off" data-time-clear="0" id="notif-evening" value="21:00" style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:7px 12px;color:var(--text);font-family:&#39;Crimson Pro&#39;,serif;font-size:15px;outline:none;width:7.5em" onchange="saveNotifSettings()">
             </div>
             <div class="fg" id="notif-goal-wrap" hidden>

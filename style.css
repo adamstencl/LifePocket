@@ -1,4 +1,6 @@
 *{box-sizing:border-box;margin:0;padding:0}
+/* 5.20.1: dvojklepnutí nepřibližuje (iOS i Android); přiblížení dvěma prsty zůstává kvůli přístupnosti */
+*{touch-action:manipulation}
 :root{
   /* výška spodní lišty: border 1 + padding 6 + tlačítko 44 + spodní padding se safe-area (viz .bottom-nav) */
   --bn-h:calc(51px + max(8px, env(safe-area-inset-bottom)));
@@ -2726,6 +2728,21 @@ html.lp-boot #auth-mode-lbl{visibility:hidden}
 
 /* 4.85: iOS nezoomuje při fokusu, když má pole aspoň 16 px */
 @media(max-width:640px){.finp,.setinp,.cta,.j-search,.cf-input,.cf-textarea,select,textarea{font-size:16px}.finp.gv-inp{font-size:24px}}
+/* 5.20.1: na iPhonu a iPadu (html.lp-ios z index.html) stejně i na šířku a na tabletu; :where = stejná specifičnost jako výše */
+:where(html.lp-ios) .finp,:where(html.lp-ios) .setinp,:where(html.lp-ios) .cta,:where(html.lp-ios) .j-search,:where(html.lp-ios) .cf-input,:where(html.lp-ios) .cf-textarea,:where(html.lp-ios) select,:where(html.lp-ios) textarea{font-size:16px}:where(html.lp-ios) .finp.gv-inp{font-size:24px}
+/* pole času a menší pole s vlastní velikostí (i inline 15 px) – nikdy nejsou větší než 16 px */
+html.lp-ios .time-picker-inp,html.lp-ios input[data-tpn],html.lp-ios #g-desc,html.lp-ios #sg-desc{font-size:16px!important}
+/* nativní pole času na iOS: prázdné pole nesmí splasknout, text vlevo jako ostatní pole, tmavé kolečko v tmavém tématu */
+input[data-tpn]{min-height:44px;min-width:6.5em;-webkit-appearance:none;appearance:none;color-scheme:dark;cursor:pointer}
+[data-theme="sunshine"] input[data-tpn],[data-theme="tangerine"] input[data-tpn]{color-scheme:light}
+input[data-tpn]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
+input[data-tpn]:disabled{opacity:.5}
+/* iPhone bez upozornění (5.20.1): návod přidat appku na plochu */
+.ios-push-hint{margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--accent);background:var(--card2);color:var(--text2);font-size:14px;line-height:1.45;text-align:left}
+.ios-push-hint-t{color:var(--text);font-weight:700;margin-bottom:4px}
+.ios-push-steps{margin:4px 0 0;padding-left:1.3em}
+.ios-push-steps li{margin:2px 0}
+#notif-status-box .ios-push-hint{margin:0;padding:0;border:0;background:none}
 
 /* 4.85: větší dotyková plocha malých ovládacích prvků (vzhled beze změny, cíl aspoň 44 px) */
 .habit-check,.shop-check,.cnt-btn,.pantry-qty-btn{position:relative}
