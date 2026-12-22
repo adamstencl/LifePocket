@@ -126,6 +126,8 @@ input.txt{font-weight:600;letter-spacing:0}
 #karta .acts{margin-top:var(--s4)}#karta .znovu{margin:var(--s2) 0}
 #oprav{display:inline-flex;align-items:center;gap:var(--s2);margin-top:var(--s3);padding:6px 12px;border-radius:999px;background:var(--end-tint);color:var(--warn);font-size:15px;font-weight:800}
 #oprav.nic{background:var(--surface-2);color:var(--soft);font-weight:600}
+#bezKonce{display:flex;width:100%;justify-content:space-between;margin-top:var(--s3);text-align:left;border:1px solid var(--warn);background:var(--end-tint);color:var(--warn);font-size:17px;font-weight:800}
+#bezKonce::after{content:"";flex:none;width:20px;height:20px;background:currentColor;transform:rotate(90deg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat}
 #cekam,#dPopis,#dCteni{margin-top:var(--s4)}
 #none,#dNone{background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--r-l);padding:var(--s5);color:var(--soft);text-align:center;margin-top:var(--s3)}
 #lidi,#dny{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--sh-1);overflow:hidden}
@@ -251,6 +253,7 @@ dialog .acts{margin-top:var(--s5)}dialog .acts .full{flex:1}#del,#cOdeber{color:
   <div class="mh"><button id="prev" aria-label="Předchozí měsíc">‹</button><h2 id="mon"></h2><button id="next" aria-label="Další měsíc">›</button></div>
 
   <div id="tabule" data-s="prehled">
+    <button type="button" id="bezKonce" hidden></button>
     <p id="oprav" tabindex="-1"></p>
     <div class="osa" id="osa"><span id="popis"></span><div id="axis" aria-hidden="true"></div><span id="zaMes"></span></div>
     <p id="cekam" hidden></p><button class="znovu" id="znovu" hidden>Zkusit znovu</button>
@@ -543,6 +546,9 @@ function prehled(){
   const n=ted(),t=sod(n),je=data.mes===mes,dnes=je&&mes===mesic(n),L=je?lide():[],nic=!L.some(x=>vMesici(x.m).length);
   const oprav=L.reduce((x,y)=>x+y.o.length,0),jm=loc(prvni(mes),{month:'long'});
   videt('oprav',je);$('oprav').textContent=oprav?zaznamu(oprav)+' k opravě':'Nic k opravě.';$('oprav').classList.toggle('nic',!oprav);
+  /* zapomenutý konec (přes 14 h) u aktivních lidí: výrazný řádek, ťuknutí sjede na prvního z nich */
+  const bez=L.filter(x=>!x.byv&&x.m.radky.some(lost));
+  videt('bezKonce',bez.length>0);$('bezKonce').textContent=mnoz(bez.length,'člověk má','lidé mají','lidí má')+' měření bez konce';$('bezKonce').dataset.c=bez[0]?.m.cislo||'';
   videt('osa',je);videt('axis',dnes);videt('vykaz',!nic);
   $('popis').textContent=chyba?'Stav '+kdy(data.kdy)+', nová data se nenačetla':(dnes?'Dnes '+den(n)+', stav ':'Stav ')+kdy(data.kdy);
   $('popis').classList.toggle('bad',chyba);$('zaMes').textContent='Za '+jm;
@@ -563,6 +569,7 @@ function prehled(){
         return`<button data-id="${esc(r.id)}" data-k="${c}" aria-label="${esc(m.jmeno+', '+x+', '+y)}"><span>${esc(x)}</span><span>${y}</span></button>`}).join('')}${
         k.length>2?`<a class="odkaz" href="#c-${c}" data-d="${c}">Další k opravě: ${k.length-2}</a>`:''}</div>`:''}</li>`}).join(''));
 }
+$('bezKonce').onclick=()=>{const a=[...$('lidi').querySelectorAll('a.kdo')].find(x=>x.dataset.c===$('bezKonce').dataset.c);if(a){a.scrollIntoView({block:'center',behavior:'smooth'});a.focus({preventScroll:true})}};
 $('lidi').onclick=e=>{const b=e.target.closest('button'),m=b&&osoba(b.dataset.k),r=m&&m.radky.find(r=>r.id===b.dataset.id);if(r)form(m,r)};
 
 /* detail člověka: dny jako v Píchačkách; zapomenuté měření z jiného měsíce je vidět taky, do součtu nepatří */

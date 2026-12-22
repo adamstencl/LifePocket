@@ -1,5 +1,5 @@
 // Píchačky: nejdřív z telefonu (rychlý start i bez signálu), na pozadí se stáhne novější verze
-const PRE='pichacky-', CACHE=PRE+'v6';
+const PRE='pichacky-', CACHE=PRE+'v7';
 const FILES=["./", "icon-192.png", "icon-512.png", "manifest.webmanifest", "qrcode.js", "sofia-latin-400.woff2", "sofia-latin-600.woff2", "sofia-latin-800.woff2", "sofia-latin-ext-400.woff2", "sofia-latin-ext-600.woff2", "sofia-latin-ext-800.woff2", "sofia-xc-latin-800.woff2"];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(u=>new Request(u,{cache:'no-cache'})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith(PRE)&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
@@ -12,12 +12,23 @@ self.addEventListener('fetch',e=>{
   e.waitUntil(net.catch(()=>{}));
   e.respondWith(caches.open(CACHE).then(c=>c.match(key)).then(hit=>hit||net));
 });
-// ťuknutí na oznámení otevře appku bez #pichnout, nic tedy nepíchne
+// připomínka ze serveru (Web Push): {title, body, tag, url}; adresa jen v rámci Píchaček a nikdy #pichnout (nesmí nic píchnout)
+self.addEventListener('push',e=>{
+  let d={};try{d=e.data?e.data.json()||{}:{}}catch{}
+  let u=null;try{u=typeof d.url==='string'?new URL(d.url,self.location.origin):null}catch{}
+  u=u&&u.origin===self.location.origin&&/^\/pichacky(-sprava)?\//.test(u.pathname)&&u.hash!=='#pichnout'?u.href:new URL('/pichacky/',self.location.origin).href;
+  e.waitUntil(self.registration.showNotification(typeof d.title==='string'&&d.title||'Píchačky',{body:typeof d.body==='string'?d.body:'',tag:typeof d.tag==='string'&&d.tag||'pichacky-push',
+    data:{url:u},icon:'icon-192.png',badge:'icon-192.png',lang:'cs'}));
+});
+// ťuknutí na oznámení otevře appku (nebo data.url z připomínky) bez #pichnout, nic tedy nepíchne;
+// otevřené okno se jen zaměří a o #konec se dozví zprávou
 self.addEventListener('notificationclick',e=>{
-  const doma=self.registration.scope, otevri=()=>self.clients.openWindow(doma);
+  const doma=self.registration.scope,cil=e.notification.data&&e.notification.data.url||doma,koren=cil.split('#')[0],otevri=()=>self.clients.openWindow(cil);
   e.notification.close();
   e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(a=>{
-    const okno=a.find(c=>c.url.startsWith(doma));
-    return okno?okno.focus().catch(otevri):otevri();
+    const okno=a.find(c=>c.url.startsWith(koren));
+    if(!okno)return otevri();
+    if(cil!==koren)okno.postMessage({url:cil});
+    return okno.focus().catch(otevri);
   }));
 });

@@ -124,7 +124,7 @@ body:is(.reg,.ucet,.tym) :is(.panel,#go,#jak,#msg,#who,#under,#nalepka){display:
 :is(#reg,#ucet,#tym) p{margin-top:var(--s3)}
 :is(#reg,#ucet,#tym) .full{width:100%;min-height:56px;font-size:19px;font-weight:800;margin:var(--s5) 0 var(--s2)}
 :is(#reg,#ucet,#tym) .full:disabled{opacity:.6}
-#regP,#uP,#smP,#tP,#kodP,#odP{font-size:15px;color:var(--soft)}
+#regP,#uP,#smP,#tP,#kodP,#odP,#oznIos{font-size:15px;color:var(--soft)}
 #regP:empty,#kodP:empty,#odP:empty,#uP:empty,#tP:empty,#smP:empty{display:none}
 :is(#reg,#ucet,#tym) .acts button{flex:1 1 auto}
 #offline,#regZpet{border-color:var(--line)}
@@ -224,6 +224,13 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
 #frm .acts #save{grid-column:1/-1;min-height:56px;font-size:18px;font-weight:800}
 #frm .acts #del{color:var(--danger);border-color:var(--line)}#frm .acts #cancel{border-color:var(--line)}
 
+/* ===== zapomenutý konec (dialog „Kdy jsi skončil?“) ===== */
+#konDlg h2{font-size:22px}#konT:focus-visible{outline:0}
+#konP{margin-top:var(--s2);color:var(--soft);font-size:16px}
+#konDlg .volby{display:grid;gap:var(--s2);margin-top:var(--s5)}
+#konDlg .volby button{min-height:56px;font-size:18px;font-weight:800}
+#konNe{border-color:var(--line)}
+
 /* ===== jak pípnout (dialog) ===== */
 #jakDlg h2{font-size:22px}
 #jakDlg .obr{display:flex;justify-content:center;gap:var(--s6);margin:var(--s5) 0 var(--s2)}
@@ -254,6 +261,7 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
 #hotovo{width:100%;max-width:420px;min-height:60px;margin-top:var(--s4);font-size:20px;font-weight:800;border:0;background:#fff;color:#1b35d1}
 #potvrz.konec #hotovo{background:#14162b;color:#fff}
 #potvrz.uz #hotovo{background:var(--ink);color:var(--bg)}
+#pE{width:100%;max-width:420px;min-height:52px;margin-top:var(--s2);font-size:18px;font-weight:800;border:2px solid currentColor;background:none;color:inherit}
 #pO{border:0;background:none;margin-top:var(--s2);text-decoration:underline;text-underline-offset:4px;color:inherit}
 #potvrz :focus-visible{outline:3px solid currentColor;outline-offset:3px}
 #potvrz::after{content:"";position:fixed;left:0;right:0;bottom:0;height:4px;background:currentColor;opacity:.35;transform-origin:left;animation:odpocet 5s linear forwards}
@@ -295,7 +303,7 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
       <label>Nový PIN znovu<input id="novy2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
       <button id="zmenPin" class="full">Změnit PIN</button></form>
     <p id="uP" role="status"></p><button type="button" id="nastavPin" class="full">Nastavit PIN</button>
-    <div id="uOzn" class="karta" hidden><h3>Oznámení</h3><p id="oznP" role="status"></p><button type="button" id="ozn"></button></div>
+    <div id="uOzn" class="karta" hidden><h3>Oznámení</h3><p id="oznP" role="status"></p><p id="oznIos" hidden>Na iPhonu přidej Píchačky na plochu, jinak připomínky nedorazí.</p><button type="button" id="ozn"></button></div>
     <div class="acts" style="margin-top:20px"><button type="button" id="odhlas">Odhlásit z tohoto telefonu</button></div>
     <div class="karta radky"><button type="button" class="radek" id="jakU">Jak pípnout čipem</button><a id="sprava" class="radek" href="/pichacky-sprava/">Vést docházku týmu</a></div>
     <button type="button" id="smazat">Smazat profil a všechny záznamy</button>
@@ -339,10 +347,15 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
   <div class="acts"><button type="button" id="del">Smazat</button><button type="button" id="cancel">Zrušit</button><button id="save" class="full">Uložit</button></div>
 </form></dialog>
 
+<dialog id="konDlg" aria-labelledby="konT" aria-describedby="konP">
+  <h2 id="konT" tabindex="-1">Kdy jsi skončil?</h2><p id="konP"></p>
+  <div class="volby"><button type="button" id="konObv" class="full"></button><button type="button" id="konTed"></button><button type="button" id="konJiny">Jiný čas…</button><button type="button" id="konNe">Teď ne</button></div>
+</dialog>
+
 <dialog id="potvrz" role="alertdialog" aria-labelledby="pT" aria-describedby="pD">
   <div><svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor"><g class="zs" stroke-width="15"><path d="M10 54l27 27L90 24"/></g><g class="zk" stroke-width="9"><circle cx="50" cy="50" r="44"/><rect x="33" y="33" width="34" height="34" rx="3" fill="currentColor" stroke="none"/></g><g class="zu" stroke-width="9"><circle cx="50" cy="50" r="44"/><path d="M29 41h42M29 60h42"/></g></svg>
     <h2 id="pT"></h2><div id="pD"><p id="pC" class="big"></p><p id="pK"></p><p id="pX"></p></div></div>
-  <button type="button" id="hotovo">Hotovo</button><button type="button" id="pO" hidden>Zapnout oznámení v telefonu</button>
+  <button type="button" id="hotovo">Hotovo</button><button type="button" id="pE" hidden>Opravit konec</button><button type="button" id="pO" hidden>Zapnout oznámení v telefonu</button>
 </dialog>
 
 <dialog id="jakDlg" aria-labelledby="jakT">
@@ -457,7 +470,7 @@ function tick(){
   const n=Date.now(),t=sod(n),o=running(),ms=sum(since(t,Infinity))+(o&&o.start<t?len(o):0);
   $('now').firstElementChild.textContent=du(ms);
   $('now').lastElementChild.textContent=':'+p2(Math.floor(ms/1000)%60);
-  if(fm(n)!==lastMin){lastMin=fm(n);hero();if(!$('days').contains(document.activeElement))card()}
+  if(fm(n)!==lastMin){lastMin=fm(n);hero();if(!$('days').contains(document.activeElement))card();hlidej()}
 }
 function hero(){
   const n=Date.now(),o=running();
@@ -497,7 +510,7 @@ const draw=()=>{hero();card();lastMin=0;tick()};
 
 async function write(fn,done){
   if(busy)return;busy=true;hero();let ok=false;
-  try{await fn();busy=false;ok=true;oznam('');done&&done()}
+  try{await fn();busy=false;ok=true;oznam('');done&&done();konOznZavri()}
   catch(e){busy=false;if($('potvrz').open)zavri();say(e?.code==='quota_exceeded'?'Úložiště je plné. Smaž staré záznamy.':'Neuložilo se to.','Zkusit znovu',()=>write(fn,done))}
   draw();cloud(true);flush();return ok;
 }
@@ -514,7 +527,8 @@ function dvakrat(at){
 /* potvrzení přes celou obrazovku, jen po načtení kódu a až po zápisu, který nesmí shodit
    ukazuje, co je v telefonu opravdu uložené: řádek se začátkem nebo koncem `at`, jinak poslední zápis */
 let zhas=0, ukazano=0, ukazanyCas=0, mizi=false; /* mizi = potvrzení právě doznívá */
-function potvrd(at,pozn=''){
+let opravit=null, poZavreni=null; /* id záznamu uzavřeného odhadem (tlačítko Opravit konec); co udělat po zavření potvrzení */
+function potvrd(at,pozn='',oprav=null){
   try{
     const r=rows.find(r=>r.end===at||r.start===at&&r.end==null),druh=!r?'uz':r.end==null?'start':'konec',t=r?at:posledni();
     if(!t)return;
@@ -526,6 +540,7 @@ function potvrd(at,pozn=''){
     $('pC').textContent=hm(t);$('pK').textContent=sod(t)===dnes?'':loc(t,{weekday:'long',day:'numeric',month:'numeric'});
     $('pX').textContent=druh==='start'?pozn:druh==='uz'?running()?'Měření běží.':'Docházka je ukončená.'
       :pres?'Odpracováno '+cas+', začátek '+kdy(r.start):(den===dnes?'Dnes':'Ten den')+' odpracováno '+cas;
+    opravit=druh==='start'&&oprav;$('pE').hidden=!opravit;
     $('pO').hidden=true;d.showModal();$('hotovo').focus();ukazano=Date.now();ukazanyCas=t;mizi=false;zhas=setTimeout(zavri,5000);
     if(druh==='uz')return;
     navigator.vibrate?.(druh==='start'?200:[200,150,200]);
@@ -543,7 +558,9 @@ let klavesa=false;
 $('potvrz').onclose=()=>{
   if($('potvrz').open)return;
   clearTimeout(zhas);$('go').classList.toggle('tise',!klavesa);klavesa=false;$('go').focus({preventScroll:true});
+  const f=poZavreni;poZavreni=null;f&&f();
 };
+$('pE').onclick=e=>{e.stopPropagation();const id=opravit;poZavreni=()=>konecPanel(rows.find(r=>r.id===id));zavri()};
 $('go').onblur=()=>$('go').classList.toggle('tise',false);
 
 /* oznámení v telefonu po načtení kódu: OZN '1' = zapnuté, '0' = nabídnuté nebo vypnuté; prázdný text jen stáhne staré, které už neplatí */
@@ -559,11 +576,49 @@ function oznam(text){
   }).catch(()=>{});
 }
 const OZN_NE='Oznámení blokuje prohlížeč, povol je v nastavení telefonu.';
+/* připomínky ze serveru (Web Push, „Pořád měříš?“ po 10 h): odběr na SW /pichacky/ pro přihlášený telefon;
+   PUSH+číslo = otisk (sha256, 16 znaků) endpoint|klíč naposledy odeslaného na server, nikdy klíč sám; PUSHD+číslo = kdy;
+   PUSHK = veřejný klíč serveru. Po týdnu se klíč stáhne znovu a odběr pošle znovu (server mohl neplatný vyhodit) */
+const PUSH='pichacky-push-', PUSHD='pichacky-push-kdy-', PUSHK='pichacky-push-klic', OBNOVIT=7*24*HR, umiPush=umiOzn&&typeof PushManager!=='undefined';
+const otiskPush=async v=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
+const iosProhl=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+const naPlose=navigator.standalone===true||!!window.matchMedia?.('(display-mode: standalone)').matches;
+const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+let pushJede=null;
+function pushZap(){
+  if(!umiPush||!oznZap()||!klic())return Promise.resolve();
+  return pushJede||=(async()=>{
+    const n=me,k=klic(),reg=await navigator.serviceWorker.ready,obnov=!(Date.now()-(+localStorage.getItem(PUSHD+n)||0)<OBNOVIT);
+    let v=localStorage.getItem(PUSHK),zmena=false;
+    if(!v||obnov){
+      const r=await api({a:'push-klic'}).catch(()=>({}));
+      if(r.st===200&&typeof r.verejny==='string'){zmena=!!v&&v!==r.verejny;v=r.verejny;localStorage.setItem(PUSHK,v)}else if(!v)return;
+    }
+    const key=b64(v);let s=await reg.pushManager.getSubscription();
+    const jiny=s?.options?.applicationServerKey&&new Uint8Array(s.options.applicationServerKey).join()!==key.join();
+    if(s&&(jiny||zmena)){await s.unsubscribe();s=null}
+    s||=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    const j=s.toJSON();if(!j.keys)return;
+    const id=await otiskPush(j.endpoint+'|'+k);
+    if(!obnov&&localStorage.getItem(PUSH+n)===id)return;
+    const r=await api({a:'push',cislo:n,klic:k,sub:{endpoint:j.endpoint,keys:{p256dh:j.keys.p256dh,auth:j.keys.auth}}});
+    if(r.st===200&&klic(n)===k){localStorage.setItem(PUSH+n,id);localStorage.setItem(PUSHD+n,String(Date.now()))}
+  })().catch(()=>{}).finally(()=>{pushJede=null});
+}
+/* vypnutí oznámení: smazat odběr na serveru (jen s platným klíčem) a v prohlížeči; s server=false jen v prohlížeči (odhlášení to na serveru smaže samo) */
+async function pushVyp(n=me,server=true){
+  try{
+    localStorage.removeItem(PUSH+n);localStorage.removeItem(PUSHD+n);if(!umiPush)return;
+    const s=await(await navigator.serviceWorker.ready).pushManager.getSubscription(),k=klic(n);if(!s)return;
+    if(server&&k)await api({a:'push',cislo:n,klic:k,sub:null,endpoint:s.endpoint}).catch(()=>{});
+    await s.unsubscribe();
+  }catch{}
+}
 /* žádost o povolení jen přímo z ťuknutí */
 async function zapniOzn(){
   try{
     if(Notification.permission==='default')await Notification.requestPermission();
-    if(Notification.permission==='granted')localStorage.setItem(OZN,'1');
+    if(Notification.permission==='granted'){localStorage.setItem(OZN,'1');pushZap()}
   }catch{}
   return oznZap()?'Oznámení jsou zapnutá.':Notification.permission==='denied'?OZN_NE:'';
 }
@@ -573,12 +628,13 @@ $('pO').onclick=async e=>{
   if(t)$('msg').hidden?say(t):m.textContent+=' '+t; /* Vrátit zůstane */
 };
 function oznStav(){
-  $('uOzn').hidden=!umiOzn;if(!umiOzn)return;
+  const ios=iosProhl&&!naPlose; /* iPhone: push jen z appky přidané na plochu */
+  $('uOzn').hidden=!umiOzn&&!ios;$('oznIos').hidden=!ios;$('ozn').hidden=$('oznP').hidden=!umiOzn;if(!umiOzn)return;
   const on=oznZap(),ne=Notification.permission==='denied';
-  $('oznP').textContent=ne?OZN_NE:on?'Oznámení jsou zapnutá.':'Po načtení kódu ti může přijít i oznámení do telefonu.';
+  $('oznP').textContent=ne?OZN_NE:on?'Oznámení jsou zapnutá.':umiPush?'Po načtení kódu ti přijde oznámení. Když měříš přes 10 hodin, připomeneme ti konec směny.':'Po načtení kódu ti může přijít i oznámení do telefonu.';
   $('ozn').hidden=ne;$('ozn').textContent=on?'Vypnout oznámení':'Zapnout oznámení';
 }
-$('ozn').onclick=async()=>{if(oznZap()){oznam('');localStorage.setItem(OZN,'0')}else await zapniOzn();oznStav()};
+$('ozn').onclick=async()=>{if(oznZap()){oznam('');localStorage.setItem(OZN,'0');pushVyp()}else await zapniOzn();oznStav()};
 
 /* odložené skeny a kliky: {at,scan,zamer}, výjimečně víc v poli; uložené, aby přežily zahození stránky
    zamer = nápis na tlačítku při ťuknutí ('začít' / 'skončit'), sken ho nemá a vždy přepíná */
@@ -637,7 +693,9 @@ function zapis({at,scan},ok){
   const id=at.toString(36),old=rows.filter(r=>r.end==null);
   return write(async()=>{for(const r of old)await col.doc(r.id,at).update({end:r.start+GUESS,est:true});await col.doc(id,at).set({start:at,end:null,n:ok?'':scan?'s':'t'})},
     ()=>{odeber(at);say('Spuštěno '+kdy(at)+'.'+(old.length?' Minule chyběl konec, započítal jsem 8 hodin.':''),'Vrátit',
-      ()=>write(async()=>{await col.doc(id).delete();for(const r of old)await col.doc(r.id).update({end:null,est:false})},()=>say('Vráceno, neměří se.')));if(scan)potvrd(at,old.length?'Minule chyběl konec, započítal jsem 8 hodin.':'')});
+      ()=>write(async()=>{await col.doc(id).delete();for(const r of old)await col.doc(r.id).update({end:null,est:false})},()=>say('Vráceno, neměří se.')));
+      const o=old.sort((a,b)=>b.start-a.start)[0];
+      if(scan)potvrd(at,o?(sod(o.start)===addD(sod(at),-1)?'Včerejší':'Předchozí')+' měření bylo bez konce, uzavřeli jsme ho odhadem.':'',o&&o.id)});
 }
 const naPrehled=()=>{try{location.replace('#prehled')}catch{location.hash='prehled'}};
 function flush(){
@@ -650,11 +708,11 @@ function flush(){
 }
 
 /* oprava: otevře se jen po ťuknutí na čas v seznamu */
-function form(r){
+function form(r,konec){ /* konec = předvyplněný konec (z panelu Kdy jsi skončil?), ukáže pole Konec i u běžícího */
   edit=r.id;
   const dn=loc(r.start,{weekday:'long',day:'numeric',month:'numeric'});$('dT').textContent=dn[0].toUpperCase()+dn.slice(1);
-  $('lB').hidden=r.end==null&&!lost(r);
-  $('fA').value=hm2(r.start);$('fB').value=r.end==null?'':hm2(r.end);
+  $('lB').hidden=r.end==null&&!lost(r)&&konec==null;
+  $('fA').value=hm2(r.start);$('fB').value=konec!=null?hm2(konec):r.end==null?'':hm2(r.end);
   check();if(!$('dlg').open)$('dlg').showModal();$('dT').focus();
 }
 function check(){
@@ -669,7 +727,7 @@ function check(){
     if(!$('fB').value)return{err:'Vyplň konec.'};
     e=set($('fB').value);
     if(old.end!=null&&hm2(old.end)===$('fB').value)e=old.end;
-    if(e<s)e=addD(e,1);
+    if(e<s){e=addD(e,1);if(e-s>LONG)return{err:'Konec je dřív než začátek.'}} /* přes půlnoc jen noční směna do 14 h */
     if(e>n)return{err:'Konec je dřív než začátek nebo v budoucnosti.'};
     $('len').textContent='Celkem '+du(e-s);
   }
@@ -688,6 +746,59 @@ $('del').onclick=()=>{
   const ref=col.doc(o.id);
   write(()=>ref.delete(),()=>say('Smazáno.','Vrátit',()=>write(()=>ref.set({start:o.start,end:o.end,est:o.est}),()=>say('Vráceno.'))));
 };
+
+/* zapomenutý konec: měření déle než UPOZORNIT nabídne panel „Kdy jsi skončil?“ (při otevření a každou minutu,
+   po Skončit, z připomínky #konec); odbyto = start měření, u kterého už se panel ukázal (sám ho znovu ukáže nejdřív za 3 h).
+   V obvyklém čase a Jiný čas zapíší konec stejně jako oprava záznamu; o víc než hodinu později = server to označí jako ruční doplnění */
+const UPOZORNIT=10*HR, KONEC='#konec';
+let kon=null, odbyto=0, odbytoKdy=0, chciKonec=location.hash===KONEC;
+const otevrene=()=>rows.filter(r=>r.end==null).sort((a,b)=>b.start-a.start)[0];
+const odKdy=t=>(sod(t)===sod(Date.now())?'':sod(t)===addD(sod(Date.now()),-1)?'včera ':loc(t,{day:'numeric',month:'numeric'})+' ')+hm(t);
+const hMin=ms=>{const m=Math.floor(ms/MIN);return Math.floor(m/60)+' h '+m%60+' min'};
+/* obvyklý konec: medián času posledního konce dne (den = den začátku) za nejvýš 10 posledních jiných dnů (aspoň 3),
+   z ukončených neodhadnutých záznamů; na den začátku r, a když vyjde před začátek (noční směna), na další den do 14 h délky */
+function obvykle(r){
+  const dny=new Map();
+  for(const x of rows)if(x.end!=null&&!x.est&&x.id!==r.id&&sod(x.start)!==sod(r.start)){const d=sod(x.start);if(!(dny.get(d)>=x.end))dny.set(d,x.end)}
+  const a=[...dny].sort((x,y)=>y[0]-x[0]).slice(0,10).map(([,e])=>{const d=new Date(e);return d.getHours()*60+d.getMinutes()}).sort((x,y)=>x-y),n=a.length;
+  if(n<3)return null;
+  const m=n%2?a[n>>1]:Math.round((a[n/2-1]+a[n/2])/2);
+  let t=new Date(sod(r.start)).setHours(0,m,0,0);
+  if(t<=r.start)t=new Date(addD(sod(r.start),1)).setHours(0,m,0,0);
+  return t>r.start&&t-r.start<=LONG&&t<=Date.now()?t:null;
+}
+function konecPanel(r){
+  if(!r||!fresh||scr)return; /* jen v hlavním pohledu, ne nad účtem nebo týmem */
+  const n=Date.now(),o=obvykle(r),d=$('konDlg');kon=r.id;odbyto=r.start;odbytoKdy=n;
+  $('konP').textContent=r.end==null?'Měříš od '+odKdy(r.start)+' ('+hMin(n-r.start)+').':'Měření od '+odKdy(r.start)+' bylo bez konce, započítali jsme 8 hodin.';
+  $('konObv').hidden=!o;$('konObv').textContent=o?'V obvyklém čase '+hm(o):'';
+  $('konTed').hidden=r.end!=null||lost(r);$('konTed').textContent='Teď ('+hm(n)+')';
+  $('konTed').className=o?'':'full';
+  if(!d.open)d.showModal();$('konT').focus();
+}
+const konRow=()=>rows.find(r=>r.id===kon);
+$('konObv').onclick=()=>{
+  const r=konRow(),end=r&&obvykle(r);$('konDlg').close();if(!end||busy)return;
+  const ref=col.doc(r.id),p={end:r.end,est:r.est};
+  write(()=>ref.update({end,est:false}),()=>say('Konec zapsaný '+kdy(end)+'.','Vrátit',()=>write(()=>ref.update(p),()=>say('Vráceno.'))));
+};
+$('konTed').onclick=()=>{$('konDlg').close();tuk=performance.now();punch({at:Date.now(),scan:false,zamer:'skončit'});hero()};
+$('konJiny').onclick=()=>{const r=konRow();$('konDlg').close();if(r)form(r,obvykle(r)??r.end??(lost(r)?r.start+GUESS:Date.now()))};
+$('konNe').onclick=()=>$('konDlg').close();
+$('konDlg').onclose=()=>{kon=null};
+/* po ukončení měření (nebo když běží jen čerstvé) pryč připomínka „Pořád měříš?“ ze serveru */
+function konOznZavri(){
+  const o=otevrene();if(!umiOzn||o&&Date.now()-o.start>UPOZORNIT)return;
+  navigator.serviceWorker.ready.then(r=>r.getNotifications({tag:'pichacky-konec'})).then(a=>{for(const n of a)n.close()}).catch(()=>{});
+}
+function hlidej(){
+  if(!fresh||pend||busy||scr||skeny().length||document.querySelector('dialog[open]'))return;
+  const r=otevrene();
+  if(chciKonec&&!r&&(run||klic()&&!naposled))return; /* z připomínky na telefonu bez dat: počkat na stažení historie */
+  if(chciKonec){chciKonec=false;return r?konecPanel(r):say('Teď se nic neměří.')}
+  if(!document.hidden&&r&&Date.now()-r.start>UPOZORNIT&&(odbyto!==r.start||Date.now()-odbytoKdy>3*HR))konecPanel(r);
+}
+navigator.serviceWorker?.addEventListener('message',e=>{const u=e.data&&e.data.url;if(typeof u==='string'&&u.endsWith(KONEC)){chciKonec=true;hlidej()}});
 
 /* záloha do databáze přes Cloud Function; vrací odpověď se stavem v st, bez připojení vyhodí chybu */
 const klic=(n=me)=>localStorage.getItem(KLIC+n);
@@ -755,7 +866,7 @@ function cloud(zmena){
   if(run){znovu||=!!zmena;return run}
   if(!me||!klic())return Promise.resolve(false);
   znovu=false;naposled=Date.now();
-  return run=once(me).catch(()=>false).then(ok=>{run=null;hero();if(znovu&&ceka)cloud();return ok});
+  return run=once(me).catch(()=>false).then(ok=>{run=null;hero();if(znovu&&ceka)cloud();hlidej();return ok});
 }
 
 /* při otevření a návratu: když něco čeká, hned, jinak nejvýš jednou za 30 s */
@@ -763,6 +874,7 @@ const dohnat=()=>{if(ceka||Date.now()-naposled>30000)cloud()};
 
 /* obrazovky: '' = měření, 'reg' = číslo a PIN, 'ucet' = účet, 'tym' = souhlas s připojením k týmu */
 function show(s){
+  if(s&&$('konDlg').open)$('konDlg').close(); /* panel Kdy jsi skončil? jen nad hlavním pohledem */
   scr=s;for(const i of['reg','ucet','tym']){document.body.classList.toggle(i,i===s);$(i).hidden=i!==s}
   for(const i of['pin','pin2','novy','novy2','kod','smPin'])$(i).value='';
   hero();scrollTo(0,0);
@@ -778,7 +890,7 @@ function reg(){
 function enter(n){
   me=n;localStorage.setItem(ME,n);if(localStorage.getItem(KEY+n)==null)localStorage.setItem(KEY+n,'{}');
   $('who').hidden=false;$('who').textContent='Číslo '+n;
-  sync();fresh=true;view=mon0(Date.now());say('');show('');$('more').open=!rows.length&&!pend;draw();pend?flush():odlozene();dohnat();
+  sync();fresh=true;view=mon0(Date.now());say('');show('');$('more').open=!rows.length&&!pend;draw();pend?flush():odlozene();dohnat();pushZap();
 }
 /* po přihlášení: záznamy z telefonu pod nové číslo, pak stáhnout historii a teprve potom vyhodnotit čekající sken */
 async function vstup(n,k,novy){
@@ -864,7 +976,7 @@ $('odhlas').onclick=async()=>{
   if(!zbyva)await api({a:'odhlas',cislo:n,klic:k}).catch(()=>{});
   busy=false;$('odhlas').disabled=false;
   if(zbyva){ucet(klic()?'Odhlásit zatím nejde. Část záznamů ještě není v databázi a ztratila by se. Zkus to s připojením.':'');return flush()}
-  const q=skeny();smaz(n);odloz(q,n);localStorage.removeItem(ME);me='';fresh=false;rows=[];ceka=0;$('who').hidden=true;say('');reg();
+  pushVyp(n,false);const q=skeny();smaz(n);odloz(q,n);localStorage.removeItem(ME);me='';fresh=false;rows=[];ceka=0;$('who').hidden=true;say('');reg();
 };
 
 /* smazání profilu: s platným klíčem na serveru (PIN), jinak jen data v telefonu; obojí až po druhém potvrzení */
@@ -879,7 +991,7 @@ $('smazat').onclick=()=>{
 $('smNe').onclick=()=>{$('smazF').hidden=true;$('smazat').hidden=false;$('smazat').focus()};
 /* po smazání: pryč i data čísla v telefonu včetně čekajících skenů, zpět na úvod */
 function smazano(n,text){
-  smaz(n);if(localStorage.getItem(ME)===n)localStorage.removeItem(ME);
+  pushVyp(n,false);smaz(n);if(localStorage.getItem(ME)===n)localStorage.removeItem(ME);
   if(me!==n)return;
   me='';fresh=false;rows=[];ceka=0;pend=null;$('who').hidden=true;say('');reg();$('regP').textContent=text;
 }
@@ -1008,6 +1120,7 @@ $('kodF').onsubmit=async e=>{
 
 $('go').onclick=()=>{
   if(klid())return;
+  const o=running();if(o&&fresh&&!busy&&!pend&&$('go').textContent==='Skončit'&&Date.now()-o.start>UPOZORNIT)return konecPanel(o);
   tuk=performance.now();punch({at:Date.now(),scan:false,zamer:$('go').textContent.toLowerCase()});hero();setTimeout(hero,PAUZA+50);
 };
 $('msgBtn').onclick=()=>{const f=act;say('');f&&f()};
@@ -1020,6 +1133,7 @@ $('qr').innerHTML='<path fill="#000" d="'+QR.map((r,y)=>[...r].map((c,x)=>c==='1
 
 addEventListener('hashchange',()=>{
   if(location.hash===SCAN){pend={at:Date.now(),scan:true};hero();return flush()}
+  if(location.hash===KONEC){naPrehled();chciKonec=true;return hlidej()}
   const z=zAdresy();if(!z||dead)return;
   if(!fresh){if(!pend&&!jede)$('regP').textContent=z==='ok'?POZV_REG:POZV_VADNA;return}
   z==='ok'?pozvi():zavriNa(POZV_VADNA);
@@ -1053,6 +1167,7 @@ addEventListener('appinstalled',()=>$('inst').hidden=true);
 
 /* uložená pozvánka se ukáže až při otevření bez čekajícího skenu */
 try{
+  if(chciKonec)naPrehled();
   const z=zAdresy(),n=localStorage.getItem(ME),sken=pend||n&&skeny(n).length;pozv||=localStorage.getItem(POZV)||'';
   n?enter(n):reg();
   if(z==='vadna')n?say(POZV_VADNA):$('regP').textContent=POZV_VADNA;

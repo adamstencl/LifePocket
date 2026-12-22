@@ -12,6 +12,11 @@
 //   pichacky/_kody/seznam/{kod}    {tid}
 //   pichacky/_zakladani            {hodina, n, celkem, tymu, tymHodina, tymuHodina} (brzda zakládání profilů a týmů)
 //   pichacky/_provoz               {cisla: [cislo]} provozovatelé služby (akce provoz), zakládá se ručně v konzoli
+//   pichacky/_push                 {verejny, soukromy, zalozeno} klíče VAPID pro oznámení push; vygeneruje je server sám
+//                                  při první akci push-klic, nikdo je nekopíruje, soukromý se nikdy neloguje ani nevrací
+// Profil navíc: push {sha256(endpoint): {sub: {endpoint, keys: {p256dh, auth}}, u, k: sha256(klíč telefonu)}} (nejvýš 5),
+//   bezi = start nejnovějšího otevřeného měření nebo null (přepočítá sync a oprava správce), pripomenuto = bezi,
+//   ke kterému už odešla připomínka „Pořád měříš?“ (createPripominky, plánovaná funkce každých 15 min)
 // Správce = je v `spravci`, je aktivní člen a má PIN aspoň na 6 číslic. Vidí a opravuje jen řádky, které začínají v od..do člena.
 // Akce smaz (klíč telefonu + PIN) smaže profil, jeho záznamy, historii oprav a členství v týmu.
 // Odpověď: 200 | 400 vstup {duvod} | 401 klíč | 403 {zbyva}, není správce | 404 {novy}, kód, člen nebo řádek | 405 metoda
@@ -48,6 +53,14 @@ const DAVKA_LIDI = 20;             // členů najednou v přehledu týmu
 const RADKU_MESIC = 500, OTEVRENYCH = 20; // strop čtení na člena
 const MAZAT_DAVKA = 400, MAZAT_KOL = 100; // smazání profilu: dokumentů v jedné transakci (strop 500 zápisů), nejvýš kol
 const PROVOZ_LIDI = 500;           // přehled provozovatele: nejvýš členů, u kterých se čte stav
+const UPOZORNIT = 10 * HODINA;     // otevřené měření déle než tohle: připomínka „Pořád měříš?“ (telefon ukáže panel)
+const PRIPOMINAT = DEN;            // starší měření už se nepřipomíná (dotaz bere jen okno UPOZORNIT..DEN, nejnovější první)
+const PRIPOMINEK = 200;            // profilů v jednom běhu plánované funkce
+const SHRNUTI_LIDI = 1000;         // profilů s měřením bez konce v ranním shrnutí správcům
+const PUSH_MAX = 5;                // odběrů oznámení na profil, nejstarší vypadne
+const PUSH_TTL = 4 * 3600;         // s, jak dlouho push služba drží nedoručenou připomínku
+const PUSH_HOSTY = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'];
+const PUSH_DOMENY = ['.notify.windows.com', '.push.apple.com'];
 
 const jeObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const celeC = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -128,6 +141,51 @@ function strop(p, t, kolik) {
   return n > ZAPISU_DEN ? null : {d, n};
 }
 
+// Odběr oznámení od prohlížeče (PushSubscription.toJSON) → {endpoint, keys: {p256dh, auth}}, nebo null.
+// Jen https, bez portu a přihlašovacích údajů, jen známé push služby (jinak by server posílal požadavky kamkoli).
+const B64U = /^[A-Za-z0-9_-]+={0,2}$/;
+function endpoint(v) {
+  if (typeof v !== 'string' || v.length < 20 || v.length > 1000 || /\s/.test(v)) return null;
+  let u;
+  try { u = new URL(v); } catch { return null; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || u.port || u.username || u.password) return null;
+  return PUSH_HOSTY.includes(h) || PUSH_DOMENY.some(d => h.endsWith(d) && h.length > d.length) ? v : null;
+}
+function odber(s) {
+  if (!jeObj(s) || Object.keys(s).some(k => !['endpoint', 'keys', 'expirationTime'].includes(k))) return null;
+  if (s.expirationTime !== undefined && s.expirationTime !== null && !celeC(s.expirationTime)) return null;
+  const e = endpoint(s.endpoint), k = s.keys;
+  if (!e || !jeObj(k) || Object.keys(k).length !== 2 || typeof k.p256dh !== 'string' || typeof k.auth !== 'string') return null;
+  if (!B64U.test(k.p256dh) || k.p256dh.length < 80 || k.p256dh.length > 100) return null;
+  if (!B64U.test(k.auth) || k.auth.length < 16 || k.auth.length > 32) return null;
+  return {endpoint: e, keys: {p256dh: k.p256dh, auth: k.auth}};
+}
+// Uložené odběry profilu (jen platný tvar); s klice jen ty, jejichž telefon je pořád přihlášený
+const odbery = (p, klice) => Object.fromEntries(Object.entries(jeObj(p.push) ? p.push : {})
+  .filter(([, x]) => jeObj(x) && jeObj(x.sub) && typeof x.sub.endpoint === 'string' && celeC(x.u) && (!klice || ma(klice, x.k))));
+// Start nejnovějšího otevřeného měření z dotazu na otevřené řádky a právě zapisovaných změn [[id, řádek]], nebo null
+function nejnovejsi(docs, zmenene) {
+  const m = new Map();
+  for (const d of docs) { const x = d.data(); if (!x.del && (x.end ?? null) === null && celeC(x.start)) m.set(d.id, x.start); }
+  for (const [id, z] of zmenene) if (!z.del && z.end === null) m.set(id, z.start); else m.delete(id);
+  return m.size ? Math.max(...m.values()) : null;
+}
+const otevreneQ = (db, cislo) => db.collection(`pichacky/${cislo}/zaznamy`).where('end', '==', null).where('del', '==', false).limit(OTEVRENYCH);
+// Klíče VAPID z pichacky/_push v transakci (souběžné první volání je vygeneruje jen jednou); bez generátoru null, když chybí
+async function nactiVapid(db, now, novy) {
+  const ref = db.doc('pichacky/_push');
+  return db.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data();
+    if (d && typeof d.verejny === 'string' && typeof d.soukromy === 'string') return {verejny: d.verejny, soukromy: d.soukromy};
+    if (!novy) return null;
+    const k = novy();
+    if (!k || typeof k.publicKey !== 'string' || typeof k.privateKey !== 'string') throw Object.assign(new Error('vapid'), {code: 'vapid'});
+    tx.set(ref, {verejny: k.publicKey, soukromy: k.privateKey, zalozeno: now()});
+    return {verejny: k.publicKey, soukromy: k.privateKey};
+  });
+}
+
 // Tým: člen včetně bývalých, aktivní člen, platní správci
 const clovek = (tym, c) => ma(tym.clenove, c) ? tym.clenove[c] : null;
 const aktivni = (tym, c) => !!clovek(tym, c) && (tym.clenove[c].do ?? null) === null;
@@ -151,7 +209,8 @@ function minuty(r, t) {
 }
 
 // docId = FieldPath.documentId(); '__name__' je totéž textem (ať jde modul testovat bez Firebase)
-function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
+// novyVapid = () => {publicKey, privateKey} (web-push generateVAPIDKeys), volá se jen při úplně prvním push-klic
+function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null} = {}) {
   const profil = (cislo) => db.doc(`pichacky/${cislo}`);
   const zaznamRef = (cislo, id) => db.doc(`pichacky/${cislo}/zaznamy/${id}`);
   const tymRef = (tid) => db.doc(`pichacky/_tymy/seznam/${tid}`);
@@ -177,6 +236,7 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
     || (jeObj(od) && celeC(od.s) && typeof od.id === 'string' && (od.id === '' || ID_RE.test(od.id)));
 
   const NE = {ok: false};
+  let vapid = null; // klíče VAPID, po prvním načtení v paměti instance
 
   // Chybný PIN se počítá do zámku: každá pátá chyba zamkne, další zámek je dvojnásobný
   function chybnyPin(tx, ref, p, t) {
@@ -304,9 +364,10 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
     odhlas: (b) => klicOk(b.klic) && db.runTransaction(async (tx) => {
       const ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref)), t = now();
       if (maKlic(p, k, t)) {
-        const d = druh(p, k, t), zbyle = {...p[d]};
+        const d = druh(p, k, t), zbyle = {...p[d]}, push = odbery(p);
         delete zbyle[k];
-        tx.set(ref, {...p, [d]: zbyle});
+        for (const [id, x] of Object.entries(push)) if (x.k === k) delete push[id]; // oznámení odhlášeného telefonu
+        tx.set(ref, {...p, [d]: zbyle, ...(jeObj(p.push) ? {push} : {})});
       }
       return [200, {ok: true}];
     }),
@@ -391,6 +452,27 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
       if (tym) odchod(tx, p.tym, tym, b.cislo, p, t);
       return [200, {ok: true}];
     }),
+
+    // Veřejný klíč VAPID pro pushManager.subscribe (bez přihlášení); soukromý nikdy neodchází
+    'push-klic': async () => {
+      vapid ||= await nactiVapid(db, now, novyVapid);
+      return [200, {verejny: vapid.verejny}];
+    },
+
+    // Odběr oznámení telefonu: sub = PushSubscription.toJSON(), nebo null + endpoint = zrušit. Jen klíč telefonu.
+    push: (b) => {
+      if (!klicOk(b.klic) || !ma(b, 'sub')) return false;
+      const sub = b.sub === null ? null : odber(b.sub), konec = b.sub === null ? endpoint(b.endpoint) : sub && sub.endpoint;
+      return !!konec && db.runTransaction(async (tx) => {
+        const t = now(), ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref));
+        if (!p || p.mazani || druh(p, k, t) !== 'klice') return [401, NE];
+        const id = sha(konec), ted = odbery(p);
+        delete ted[id];
+        if (sub) ted[id] = {sub, u: t, k};
+        tx.set(ref, {...p, push: Object.fromEntries(Object.entries(ted).sort((x, y) => y[1].u - x[1].u).slice(0, PUSH_MAX))});
+        return [200, {ok: true}];
+      });
+    },
 
     'tym-prehled': (b) => tvar(b.mesic, MESIC_RE) && prehled(b),
     provoz: (b) => provoz(b),
@@ -530,11 +612,15 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
           return [422, {s: s ? {start: s.start, end: s.end ?? null} : null}];
         }
       }
+      // Měření bez konce u kolegy (profil.bezi) podle opravy; čtení před zápisy
+      const jaSam = b.koho === b.cislo, pk = jaSam ? p : data(await tx.get(profil(b.koho)));
+      const bezi = pk && !pk.mazani ? nejnovejsi((await tx.get(otevreneQ(db, b.koho))).docs, [[id, z]]) : null;
       const limit = strop(p, t, 1);
       if (!limit) return [429, NE];
       tx.set(ref, radek(z, t));
       zapisZmenu(tx, b.koho, id, b.cislo, t, ted, z);
-      tx.set(profil(b.cislo), {...p, limit});
+      tx.set(profil(b.cislo), {...p, limit, ...(jaSam ? {bezi} : {})});
+      if (!jaSam && pk && !pk.mazani && (!ma(pk, 'bezi') || pk.bezi !== bezi)) tx.set(profil(b.koho), {...pk, bezi});
       return [200, {radek: ven(id, z)}];
     });
   }
@@ -572,6 +658,9 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
       }
       const limit = strop(p, t, psat.size);
       if (psat.size && !limit) return {kod: 429};
+      // Měření bez konce (profil.bezi) pro připomínku: dotaz jen při zápisu, nebo jednou u profilu, který pole ještě nemá
+      const bezi = psat.size || !ma(p, 'bezi')
+        ? nejnovejsi((await tx.get(otevreneQ(db, cislo))).docs, [...psat].map(id => [id, stav.get(id)])) : p.bezi;
       for (const id of psat) {
         const a = bylo.get(id), z = stav.get(id), oprava = !!a && jeOprava(a, z, t);
         stav.set(id, {...z, up: oprava ? 'r' : a ? a.up ?? null : null, zalozeno: a ? a.zalozeno : t});
@@ -579,8 +668,8 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
         if (oprava && p.tym) zapisZmenu(tx, cislo, id, cislo, t, a, z); // nejvýš 2 zápisy na řádek, 401 na dávku
       }
       const d = druh(p, k, t), pouziti = t - p[d][k] >= HODINA; // čas použití klíče nejvýš jednou za hodinu
-      if (psat.size || pouziti) {
-        tx.set(ref, {...p, ...(psat.size ? {limit} : {}), ...(pouziti ? {[d]: {...p[d], [k]: t}} : {})});
+      if (psat.size || pouziti || !ma(p, 'bezi') || p.bezi !== bezi) {
+        tx.set(ref, {...p, ...(psat.size ? {limit} : {}), ...(pouziti ? {[d]: {...p[d], [k]: t}} : {}), bezi});
       }
       return {odmitnuto, novejsi: [...novejsi].map(id => ven(id, stav.get(id))),
         vice: Object.entries(klice(p)).some(([x, kdy]) => x !== k && t - kdy < VICE_DNI)};
@@ -603,7 +692,7 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
     if (req.method !== 'POST') { res.status(405).json({ok: false}); return; }
     const b = req.body, typ = req.headers && req.headers['content-type'];
     if (!jeObj(b) || (typ && !/^application\/json\b/i.test(typ)) || typeof b.a !== 'string'
-      || !Object.prototype.hasOwnProperty.call(akce, b.a) || typeof b.cislo !== 'string' || !CISLO_RE.test(b.cislo)
+      || !Object.prototype.hasOwnProperty.call(akce, b.a) || (b.a !== 'push-klic' && !tvar(b.cislo, CISLO_RE))
       || (b.pin !== undefined && typeof b.pin !== 'string')) {
       res.status(400).json({ok: false}); return;
     }
@@ -617,4 +706,99 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
   };
 }
 
-module.exports = {createHandler};
+// Plánovaná funkce (každých 15 min): připomínka zapomenutého konce směny a ranní shrnutí správcům.
+// posli(sub, zprava, {ttl, vapid}) → Promise; chyba se statusCode 404/410 = odběr už neplatí (smaže se).
+// Loguje jen počty; nic o lidech. Zápisy do profilů a týmů v transakcích, čtení před zápisy.
+function createPripominky(db, {now = Date.now, posli} = {}) {
+  let vapid = null;
+  const profil = (cislo) => db.doc(`pichacky/${cislo}`);
+  const mrtvy = (e) => !!e && (e.statusCode === 404 || e.statusCode === 410);
+  // Pošle zprávu na všechny odběry profilu (jen přihlášené telefony): {mrtve: id neplatných, odeslano: kolik prošlo, zbyva: platných po úklidu}
+  async function rozesli(p, zprava, ven) {
+    const mrtve = [], vse = Object.entries(odbery(p, jeObj(p.klice) ? p.klice : {}));
+    let odeslano = 0;
+    await Promise.all(vse.map(async ([id, x]) => {
+      try { await posli(x.sub, zprava, {ttl: PUSH_TTL, vapid}); odeslano++; ven.odeslano++; } catch (e) { if (mrtvy(e)) mrtve.push(id); else ven.chyb++; }
+    }));
+    return {mrtve, odeslano, zbyva: vse.length - mrtve.length};
+  }
+  // Po odeslání: pryč neplatné odběry a odběry odhlášených telefonů, volitelně pripomenuto
+  const uklid = (cislo, mrtve, pripomenuto, ven) => db.runTransaction(async (tx) => {
+    const p = (await tx.get(profil(cislo))).data();
+    if (!p || p.mazani) return;
+    const push = odbery(p, jeObj(p.klice) ? p.klice : {});
+    for (const id of mrtve) delete push[id];
+    const smazano = Object.keys(odbery(p)).length - Object.keys(push).length;
+    if (!smazano && (pripomenuto === undefined || p.pripomenuto === pripomenuto)) return;
+    tx.set(profil(cislo), {...p, push, ...(pripomenuto !== undefined ? {pripomenuto} : {})});
+    ven.smazano += smazano;
+  });
+  const lide = (n) => n === 1 ? '1 člověk má' : n < 5 ? `${n} lidé mají` : `${n} lidí má`;
+  const odKdy = (bezi, t) => {
+    const a = praha(bezi), [r, m, d] = a.den.split('-').map(Number);
+    return a.den === praha(t).den ? a.cas : a.den === praha(t - DEN).den ? `včera ${a.cas}` : `${d}. ${m}. ${a.cas}`;
+  };
+
+  return async function pripominky() {
+    const t = now(), ven = {pripominek: 0, odeslano: 0, chyb: 0, smazano: 0, tymu: 0};
+    const ok = (d) => CISLO_RE.test(d.id);
+    // Okno UPOZORNIT..PRIPOMINAT od nejnovějších: jen jednopolní index na `bezi` (automatický), žádný složený
+    const {docs} = await db.collection('pichacky').where('bezi', '>', t - PRIPOMINAT).where('bezi', '<=', t - UPOZORNIT)
+      .orderBy('bezi', 'desc').limit(PRIPOMINEK).get();
+    const komu = docs.filter(ok).map(d => ({cislo: d.id, p: d.data() || {}}))
+      .filter(({p}) => celeC(p.bezi) && p.bezi > 0 && p.pripomenuto !== p.bezi && Object.keys(odbery(p, jeObj(p.klice) ? p.klice : {})).length);
+    if (komu.length) vapid ||= await nactiVapid(db, now, null);
+    if (vapid) {
+      for (let i = 0; i < komu.length; i += DAVKA_LIDI) {
+        await Promise.all(komu.slice(i, i + DAVKA_LIDI).map(async ({cislo, p}) => {
+          const {mrtve, odeslano, zbyva} = await rozesli(p, {title: 'Pořád měříš?', body: `Od ${odKdy(p.bezi, t)}, už ${Math.floor((t - p.bezi) / HODINA)} h. Ťukni a ukonči směnu.`,
+            tag: 'pichacky-konec', url: '/pichacky/#konec'}, ven);
+          ven.pripominek++;
+          // pripomenuto jen když aspoň jedna odešla, nebo už nezbyl žádný platný odběr; jinak (jen přechodné chyby, 5xx a spol.)
+          // to další běh zkusí znovu, nejdéle do PRIPOMINAT od začátku měření
+          await uklid(cislo, mrtve, odeslano || !zbyva ? p.bezi : undefined, ven);
+        }));
+      }
+    }
+    // Ranní shrnutí správcům jednou denně v 7:00–7:14 Praha (cron běží v :00, :15, …)
+    const ted = praha(t), [h, min] = ted.cas.split(':').map(Number);
+    if (h === 7 && min < 15) await shrnuti(t, ted.den, ven);
+    return ven;
+  };
+
+  async function shrnuti(t, den, ven) {
+    const {docs} = await db.collection('pichacky').where('bezi', '<=', t - BEZI_MAX).limit(SHRNUTI_LIDI).get();
+    const poTymech = new Map();
+    for (const d of docs) {
+      const p = d.data() || {};
+      if (!CISLO_RE.test(d.id) || typeof p.tym !== 'string' || !celeC(p.bezi) || !p.bezi) continue;
+      if (!poTymech.has(p.tym)) poTymech.set(p.tym, []);
+      poTymech.get(p.tym).push({cislo: d.id, bezi: p.bezi});
+    }
+    for (const [tid, kdo] of [...poTymech].slice(0, TYMU_CELKEM)) {
+      // Zápis `shrnuto` dřív než odeslání: radši vynechat než poslat dvakrát
+      const r = await db.runTransaction(async (tx) => {
+        const ref = db.doc(`pichacky/_tymy/seznam/${tid}`), tym = (await tx.get(ref)).data();
+        if (!tym || tym.shrnuto === den) return null;
+        const n = kdo.filter(x => aktivni(tym, x.cislo) && vObdobi(tym.clenove[x.cislo], x.bezi)).length;
+        if (!n) return null;
+        tx.set(ref, {...tym, shrnuto: den});
+        return {n, spravci: spravci(tym)};
+      });
+      if (!r || !r.spravci.length) continue;
+      vapid ||= await nactiVapid(db, now, null);
+      if (!vapid) return;
+      ven.tymu++;
+      const zprava = {title: `${lide(r.n)} měření bez konce`, body: `Otevři správu a oprav ${r.n === 1 ? 'ho' : 'je'}.`,
+        tag: 'pichacky-sprava', url: '/pichacky-sprava/'};
+      for (const c of r.spravci) {
+        const p = (await profil(c).get()).data();
+        if (!p || p.mazani || p.silny !== true) continue; // jen správce se silným PINem, stejně jako ve správě
+        const {mrtve} = await rozesli(p, zprava, ven);
+        if (mrtve.length) await uklid(c, mrtve, undefined, ven);
+      }
+    }
+  }
+}
+
+module.exports = {createHandler, createPripominky};

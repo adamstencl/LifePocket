@@ -3437,5 +3437,15 @@ exports.adminFeedback = onCall({cors: true, region: 'europe-west1', maxInstances
 // ── Píchačky: odpracované hodiny (lifepocket.app/pichacky/) ──
 // Samostatná PWA s vlastní kolekcí `pichacky`, s účty a daty LifePocketu nesouvisí. Oprávnění dává číslo + PIN,
 // pak klíč zařízení. Logika, tvar dat a stavové kódy jsou v functions/pichacky.js (jde testovat bez Firebase).
+// Klíče VAPID vygeneruje server sám při prvním push-klic (pichacky/_push); knihovna web-push se načte až při použití
 exports.pichacky = onRequest({region: 'europe-west1', cors: WQ_ORIGINS, invoker: 'public', maxInstances: 5, timeoutSeconds: 30},
-  require('./pichacky').createHandler(db, {docId: FieldPath.documentId()}));
+  require('./pichacky').createHandler(db, {docId: FieldPath.documentId(), novyVapid: () => require('web-push').generateVAPIDKeys()}));
+
+// Píchačky: připomínka „Pořád měříš?“ (měření přes 10 h) a ranní shrnutí správcům (7:00 Praha); loguje jen počty
+const pichackyPripominky = require('./pichacky').createPripominky(db, {
+  posli: (sub, zprava, {ttl, vapid}) => require('web-push').sendNotification(sub, JSON.stringify(zprava), {TTL: ttl, timeout: 10000,
+    vapidDetails: {subject: 'https://lifepocket.app/pichacky/', publicKey: vapid.verejny, privateKey: vapid.soukromy}}),
+});
+exports.pichackyPripominky = onSchedule(
+  {schedule: '*/15 * * * *', timeZone: 'Europe/Prague', region: 'europe-west1', maxInstances: 1, timeoutSeconds: 300},
+  async () => { console.log('[LP] pichackyPripominky', JSON.stringify(await pichackyPripominky())); });

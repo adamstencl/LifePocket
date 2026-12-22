@@ -2,3 +2,4 @@
 // Nový soubor s testy přidej sem (každý *.test.js).
 'use strict';
 require('./pichacky.test.js');
+require('./pichacky-push.test.js');
