@@ -11,6 +11,7 @@
 //   pichacky/_tymy/seznam/{tid}    {nazev, kod, zalozeno, spravci: [cislo], clenove: {[cislo]: {jmeno, od, do}}}
 //   pichacky/_kody/seznam/{kod}    {tid}
 //   pichacky/_zakladani            {hodina, n, celkem, tymu, tymHodina, tymuHodina} (brzda zakládání profilů a týmů)
+//   pichacky/_provoz               {cisla: [cislo]} provozovatelé služby (akce provoz), zakládá se ručně v konzoli
 // Správce = je v `spravci`, je aktivní člen a má PIN aspoň na 6 číslic. Vidí a opravuje jen řádky, které začínají v od..do člena.
 // Akce smaz (klíč telefonu + PIN) smaže profil, jeho záznamy, historii oprav a členství v týmu.
 // Odpověď: 200 | 400 vstup {duvod} | 401 klíč | 403 {zbyva}, není správce | 404 {novy}, kód, člen nebo řádek | 405 metoda
@@ -46,6 +47,7 @@ const JMENO_MAX = 40, NAZEV_MAX = 60;
 const DAVKA_LIDI = 20;             // členů najednou v přehledu týmu
 const RADKU_MESIC = 500, OTEVRENYCH = 20; // strop čtení na člena
 const MAZAT_DAVKA = 400, MAZAT_KOL = 100; // smazání profilu: dokumentů v jedné transakci (strop 500 zápisů), nejvýš kol
+const PROVOZ_LIDI = 500;           // přehled provozovatele: nejvýš členů, u kterých se čte stav
 
 const jeObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const celeC = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -391,6 +393,7 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
     }),
 
     'tym-prehled': (b) => tvar(b.mesic, MESIC_RE) && prehled(b),
+    provoz: (b) => provoz(b),
     'tym-uprav': (b) => uprav(b),
 
     'tym-historie': (b) => tvar(b.koho, CISLO_RE) && tvar(b.id, ID_RE) && spravce(b, async (tx, p, tym) => {
@@ -453,6 +456,51 @@ function createHandler(db, {now = Date.now, docId = '__name__'} = {}) {
     const lide = Object.entries(tym.clenove), clenove = [];
     for (let i = 0; i < lide.length; i += DAVKA_LIDI) clenove.push(...await Promise.all(lide.slice(i, i + DAVKA_LIDI).map(jeden)));
     return [200, {nazev: tym.nazev, kod: tym.kod, ja: b.cislo, ted: t, clenove}];
+  }
+
+  // Provozovatel služby: kdo je právě v práci ve všech týmech. Oprávnění = číslo v pichacky/_provoz.cisla a silný PIN.
+  // Jen čtení mimo transakci; stejné dotazy na jednopolní indexy jako přehled týmu (žádný collectionGroup).
+  async function provoz(b) {
+    const r = await clen(b, async (tx, p) => {
+      const z = data(await tx.get(db.doc('pichacky/_provoz')));
+      if (!z || !Array.isArray(z.cisla) || !z.cisla.includes(b.cislo)) return [403, NE];
+      return p.silny !== true ? [412, {pin: true}] : {ok: true};
+    });
+    if (!r || !r.ok) return r;
+    const t = now();
+    const [seznam, brzda] = await Promise.all([db.collection('pichacky/_tymy/seznam').limit(TYMU_CELKEM).get(),
+      db.doc('pichacky/_zakladani').get()]);
+    const tymy = seznam.docs.map(d => ({tid: d.id, tym: d.data() || {}})).sort((a, b) => (a.tid < b.tid ? -1 : 1));
+    let zbyva = PROVOZ_LIDI, zkraceno = false;
+    const lidi = new Set(), ukoly = [];
+    for (const {tid, tym} of tymy) {
+      for (const c of Object.keys(jeObj(tym.clenove) ? tym.clenove : {}).filter(c => aktivni(tym, c))) {
+        lidi.add(c);
+        if (zbyva > 0) { zbyva--; ukoly.push({tid, cislo: c, m: tym.clenove[c]}); } else zkraceno = true;
+      }
+    }
+    // Otevřené měření jako v přehledu týmu; poslední změna = nejvyšší `s` (jednopolní řazení, bez složeného indexu)
+    const jeden = async ({tid, cislo, m}) => {
+      const col = db.collection(`pichacky/${cislo}/zaznamy`);
+      const [otevrene, posl] = await Promise.all([col.where('end', '==', null).where('del', '==', false).limit(OTEVRENYCH).get(),
+        col.orderBy('s', 'desc').limit(1).get()]);
+      const bezi = otevrene.docs.map(d => d.data()).filter(x => !x.del && celeC(x.start) && vObdobi(m, x.start))
+        .sort((x, y) => y.start - x.start)[0];
+      const s = posl.docs.length ? posl.docs[0].data().s : null;
+      return {tid, cislo, jmeno: m.jmeno, bezi: bezi ? bezi.start : null, s: celeC(s) ? s : null};
+    };
+    const stav = [];
+    for (let i = 0; i < ukoly.length; i += DAVKA_LIDI) stav.push(...await Promise.all(ukoly.slice(i, i + DAVKA_LIDI).map(jeden)));
+    const ven = tymy.map(({tid, tym}) => {
+      const moji = stav.filter(x => x.tid === tid), sCasy = moji.map(x => x.s).filter(x => x !== null);
+      return {tid, nazev: tym.nazev, clenu: Object.keys(jeObj(tym.clenove) ? tym.clenove : {}).length, aktivnich: aktivnich(tym),
+        vPraci: moji.filter(x => x.bezi !== null).sort((x, y) => x.bezi - y.bezi)
+          .map(x => ({cislo: x.cislo, jmeno: x.jmeno, od: x.bezi, dlouho: t - x.bezi > BEZI_MAX})),
+        naposledy: sCasy.length ? Math.max(...sCasy) : null, spravci: jmenaSpravcu(tym)};
+    }).sort((a, b) => b.vPraci.length - a.vPraci.length || String(a.nazev).localeCompare(String(b.nazev), 'cs'));
+    const zal = data(brzda);
+    return [200, {cas: t, tymy: ven, souhrn: {tymu: ven.length, lidi: lidi.size, vPraci: ven.reduce((n, x) => n + x.vPraci.length, 0),
+      profilu: zal && celeC(zal.celkem) ? zal.celkem : null}, ...(zkraceno ? {zkraceno: true} : {})}];
   }
 
   // Správce založí (id null), opraví nebo smaže řádek kolegy; telefon kolegy ho dostane přes sync

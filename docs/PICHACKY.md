@@ -38,6 +38,7 @@ Neutrální šedé pozadí a bílé karty, barva nese význam: modrá = běží 
 - `pichacky/_tymy/seznam/{tid}`: `{nazev, kod, spravci[], clenove {cislo: {jmeno, od, do}}}`. `od` = 1. den měsíce připojení (Praha), `do` = odchod (bývalý člen: správce jeho záznamy od..do jen čte). Návrat bývalého člena (`tym-pripoj`) staré od..do přepíše novým `od` = 1. den aktuálního měsíce, jako u nového člena; `tym-nahled` ukazuje totéž `od`. Správce tak nevidí dobu mimo tým ani záznamy předchozího majitele čísla, které po smazání profilu v týmu zůstal jako bývalý člen. Staré období po návratu správce už nevidí (záměr). Návrat ve stejném měsíci jako odchod odkryje i dny mezi odchodem a návratem.
 - `pichacky/_kody/seznam/{kod}`: `{tid}`.
 - `pichacky/_zakladani`: stropy zakládání profilů a týmů.
+- `pichacky/_provoz`: `{cisla: [string]}` = čísla profilů provozovatele služby (akce `provoz`). Zakládá Adam ručně v konzoli Firebase: Firestore → kolekce `pichacky` → Přidat dokument, ID `_provoz`, pole `cisla` typu array a v něm string se svým číslem (např. `"777123456"`). Profil musí mít PIN aspoň 6 číslic. Bez dokumentu akce vrací 403. Klient do kolekce nesmí, pravidla se kvůli tomu neměnila.
 - Profil `{mazani: čas}` = rozpracované smazání (viz akce `smaz`). Číslo se tváří jako volné, žádný klíč ani PIN neplatí.
 
 Smazání profilu jde z appky (akce `smaz`). Ručně v konzoli: smazat dokument i podkolekce `zaznamy` a `zmeny` a člena z týmu, jinak by historii viděl ten, kdo číslo založí znovu.
@@ -46,7 +47,8 @@ Smazání profilu jde z appky (akce `smaz`). Ručně v konzoli: smazat dokument 
 - Profil: `prihlas` (`sprava:true` pro stránku správce), `zaloz`, `sync`, `pin` (s klíčem správy vyžaduje `stary`), `odhlas`, `smaz`.
 - `smaz` `{cislo, klic, pin}`: jen klíč telefonu (klíč správy 401) a správný PIN (chyby do zámku, 403 `{zbyva}`, 423). Poslední správce týmu s dalšími členy 409 `{posledni}`. Postup: (1) transakce odebere člena z týmu úplně i se jménem (byl-li poslední aktivní, smaže tým i jeho kód) a profil přepíše na značku `{mazani}`; (2) `docisti()` maže `zaznamy` a `zmeny` po 400 v samostatných transakcích (každá znovu ověří značku) a nakonec dokument profilu. Když (2) spadne, vrací se přesto 200 (profil už nejde použít) a zbytek dočistí `zaloz` téhož čísla dřív, než ho dostane nový majitel. `prihlas` na značku odpoví 404 `{novy}`.
 - Tým: `tym`, `tym-zaloz`, `tym-nahled`, `tym-pripoj`, `tym-odejdi`, `tym-prehled`, `tym-uprav`, `tym-historie`, `tym-clen`, `tym-kod`.
-- Každá akce běží v transakci, čtení před zápisy. Cizí nebo neexistující číslo vrací stejnou odpověď (nic neprozradí). Hodnoty z klienta se přísně validují, PIN ani obsah se nelogují.
+- `provoz` `{cislo, klic}` (klíč telefonu i správy): přehled provozovatele přes všechny týmy, kdo je právě v práci. Číslo mimo `_provoz.cisla` (nebo bez dokumentu) 403, slabý PIN 412 `{pin}`, cizí klíč 401. Odpověď `{cas, tymy: [{tid, nazev, clenu, aktivnich, vPraci: [{cislo, jmeno, od, dlouho}], naposledy, spravci: [jmeno]}], souhrn: {tymu, lidi, vPraci, profilu}, zkraceno?}`; týmy podle počtu v práci sestupně, pak názvu. `vPraci` = otevřené měření ve stejném dotazu jako `tym-prehled` (jen v období člena, `dlouho` = běží přes 14 h), `naposledy` = nejvyšší `s` záznamů aktivních členů (jednopolní řazení, bez nového indexu), bývalí členové se nepočítají. Ověření v transakci (jako `clen`, i zápis času klíče správy), samotné čtení mimo ni. Čtení: 3–4 dokumenty + seznam týmů (nejvýš 50) + 2 dotazy na aktivního člena (prázdný dotaz se účtuje jako 1 čtení), strop 500 členů, nad ním `zkraceno: true`. Při 100 lidech asi 210 čtení na obnovu.
+- Každá akce běží v transakci, čtení před zápisy (`provoz` jen ověření). Cizí nebo neexistující číslo vrací stejnou odpověď (nic neprozradí). Hodnoty z klienta se přísně validují, PIN ani obsah se nelogují.
 - Stropy (konstanty na začátku `functions/pichacky.js`): zámek po 5 chybných PINech 15 min a dál dvojnásobek až 24 h, 10 klíčů, 200 změn v požadavku, 2000 zápisů na profil a den, 10 nových profilů za hodinu a 200 celkem, týmy 3 na profil, 5 za hodinu, 50 celkem, 100 členů, 20 pokusů o kód za hodinu.
 
 ## Klíčová rozhodnutí (nerozbít)
@@ -94,6 +96,12 @@ Píchačky nebudou pro Empolas. Adam je chce nabízet malým firmám (do 10 lid�
    - skript na nastavení čipů přes USB čtečku (ACR1252U nebo ACR122U), kterou Adam kupuje.
 3. **Jeden telefon na člověka** (zavře mezeru „přihlásím se na telefonu kolegy“): ve firemním týmu jde účet používat na jednom zařízení, nové přihlášení vyžaduje schválení správce a správce dostane upozornění. Stránka správce (`kliceSpravy`) se nepočítá.
 4. **Výkaz pro klienta** podle místa (PDF nebo CSV pro přílohu faktury).
-5. Zásady ochrany soukromí, obchodní podmínky, smlouva o zpracování osobních údajů (Adam je zpracovatel pro firmy). Platby až po prvních platících firmách.
+5. Zásady ochrany soukromí, obchodní podmínky, smlouva o zpracování osobních údajů (Adam je zpracovatel pro firmy). Platby až po prvních platících firmách. Do zásad a smlouvy uvést, že provozovatel (akce `provoz`) vidí napříč firmami jména lidí, kteří jsou právě v práci, od kdy, a čas poslední změny záznamů týmu (kvůli podpoře a provozu služby); hodiny ani historii záznamů nevidí.
 
 Pořadí: nejdřív ověřit zájem u 5–10 úklidových firem a pilot se 2–3 z nich, nové funkce podle pilotu.
+
+### Backlog z revize akce `provoz` (22. 12. 2026)
+- `vPraci` vrací i `cislo` lidí z cizích firem: až bude UI, zvážit vypuštění (stačí jméno a `od`), nebo uvést v zásadách.
+- Povolit `provoz` jen s klíčem správy (propadá po 30 dnech) nebo přidat strop frekvence; klient obnovovat nejvýš jednou za minutu.
+- `naposledy` = poslední synchronizace člena (i řádky mimo období v týmu).
+- UI přehledu: `jmeno`, `nazev`, `spravci` do HTML jen přes `esc()`/`textContent`.
