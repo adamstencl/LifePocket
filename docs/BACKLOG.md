@@ -277,3 +277,7 @@
 - showForegroundPush: připomínku pití z jiného dne nezobrazovat (jako u návyků).
 - Návod „přidat na plochu“ i u připomínky návyku a jídelníčku (teď pitný režim, úkol, cíl, krmení, Nastavení).
 - Starší pole s inline font-size 15 px (g-desc, sg-desc) přepsat do třídy.
+- (revize 5.20.1) sw.js: zastaralé komentáře u onBackgroundMessage/closeStaleHabit, větev payload.notification jako pojistka.
+- (revize 5.20.1) iosPushState: iOS < 16.4 standalone bez Notification → návod „přidej na plochu“ omylem.
+- (revize 5.20.1) LP_VIS odpovídat true jen když je navázané onMessage.
+- (revize 5.20.1) ověřit na iPhonu čekání 1,5 s na ping (případně ~800 ms).
