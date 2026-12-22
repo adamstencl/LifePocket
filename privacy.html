@@ -22,6 +22,12 @@
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 16px 0; }
     .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text3); text-decoration: none; font-size: 14px; margin-bottom: 24px; }
     .back:hover { color: var(--accent); }
+    .summary ul { margin-left: 18px; }
+    .tbl { overflow-x: auto; margin: 12px 0 16px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--text2); }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text); font-weight: 700; }
+    .note { font-size: 14px; color: var(--text3); }
   </style>
 </head>
 <body>
@@ -33,9 +39,46 @@
     </div>
 
     <h1>Ochrana osobních údajů</h1>
-    <p class="date">Platnost od: 19. prosince 2026 &nbsp;·&nbsp; Správce: Adam Štencl</p>
+    <p class="date">Platnost od: 22. prosince 2026 &nbsp;·&nbsp; Správce: Adam Štencl</p>
 
-    <p>Tato stránka vysvětluje, jaké osobní údaje LifePocket zpracovává, proč, kdo k nim má přístup a jak dlouho je uchováváme. Aplikace je zdarma, bez reklam a bez sledovacích nástrojů. Tvá data neprodáváme.</p>
+    <p>Tady najdeš, jaké údaje LifePocket ukládá, kde jsou, kdo je vidí, komu se posílají a jak je smažeš. Nahoře je krátké shrnutí, pod ním podrobný popis všeho, co aplikace dělá.</p>
+
+    <h2 id="ve-zkratce">Ve zkratce</h2>
+    <div class="card summary">
+      <ul>
+        <li><strong>Co se ukládá:</strong> to, co do aplikace sám zadáš (návyky, cíle, deník a nálady, úkoly, kalendář, nákupy, recepty, finance, záznamy o zdraví a pitném režimu, mazlíčci, chat s AI), e-mail a jméno z přihlášení a technické údaje (tokeny pro notifikace, záznamy chyb, datum posledního otevření).</li>
+        <li><strong>Kde:</strong> v databázi Google Firebase (Firestore) na serverech Google Cloud. Serverové funkce (AI, notifikace, smazání účtu) běží v regionu Google Cloud v EU (europe-west1, Belgie). Kopie tvých dat je i v tvém zařízení, aby aplikace fungovala offline.</li>
+        <li><strong>Šifrování:</strong> spojení mezi aplikací a servery je šifrované (HTTPS) a Google data na svých serverech ukládá šifrovaně. Data ale <strong>nejsou šifrovaná end-to-end</strong>: technicky k nim má přístup Google jako provozovatel infrastruktury a správce aplikace, který spravuje projekt Firebase.</li>
+        <li><strong>Kdo data vidí:</strong> ty. Členové tvých skupin jen to, co do skupiny sdílíš. Správce aplikace si v aplikaci zobrazuje jen záznamy chyb, zprávy „Napiš nám“ a anonymní souhrnná čísla (bod 8).</li>
+        <li><strong>AI (Anthropic, USA):</strong> data dostane jen tehdy, když použiješ AI funkci (chat, analýza zápisků, recepty a další, bod 4). U chatu jde o přehled z tvých modulů včetně zkrácených zápisků a nálad, finance jen s tvým souhlasem. E-mail, heslo ani fotky se AI neposílají. Podle obchodních podmínek Anthropicu pro API se data poslaná přes API standardně nepoužívají k trénování jeho modelů.</li>
+        <li><strong>Další služby:</strong> Google (přihlášení, databáze, notifikace, načítání knihoven a písem; vidí IP adresu), GitHub Pages (hosting webu; vidí IP adresu a údaje o prohlížeči), Formspree (jen zprávy z formuláře „Napiš nám“), rozpoznávání řeči v prohlížeči při diktování (Chrome posílá zvuk Googlu), CoinGecko a Bitcoli jen v sekci podpory projektu (vidí IP adresu, žádné tvé údaje).</li>
+        <li><strong>Americké firmy:</strong> Google, Anthropic, GitHub a Formspree jsou společnosti z USA, data se tedy mohou dostat mimo EU. Předání kryjí standardní smluvní doložky nebo EU-US Data Privacy Framework (bod 9).</li>
+        <li><strong>Bez reklam a analytiky:</strong> aplikace nemá reklamy, nepoužívá reklamní ani analytické nástroje třetích stran (např. Google Analytics) a data neprodává. Anonymní souhrnná čísla o používání (např. kolik lidí appku použilo za týden) počítá vlastní server (bod 8).</li>
+        <li><strong>Export a smazání:</strong> Nastavení → Účet → Stáhnout moje data (soubor JSON), nebo Smazat účet. Smazání je okamžité a nevratné. Obsah, který jsi přidal do skupin, tam zčásti zůstává ostatním členům (bod 11).</li>
+        <li><strong>Kdo za aplikací stojí:</strong> Adam Štencl, fyzická osoba. Kontakt: <a href="mailto:stencladam@seznam.cz">stencladam@seznam.cz</a>.</li>
+      </ul>
+    </div>
+
+    <p><strong>Přehled: data, účel a kdo je vidí</strong></p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Data</th><th>K čemu</th><th>Kdo k nim má přístup</th></tr></thead>
+        <tbody>
+          <tr><td>E-mail, jméno, heslo (heslo jen u Firebase, v zabezpečené podobě)</td><td>přihlášení</td><td>ty, Google (Firebase Authentication); jméno nebo přezdívku i členové tvých skupin</td></tr>
+          <tr><td>Tvé záznamy: návyky, cíle, deník a nálady, úkoly, kalendář, nákupy, recepty, finance, zdraví, pitný režim, mazlíčci</td><td>fungování aplikace a synchronizace mezi zařízeními</td><td>ty; členové skupiny jen to, co sdílíš; Anthropic jen při použití AI funkcí (finance jen se souhlasem)</td></tr>
+          <tr><td>Chat s AI a souhrn starších rozhovorů</td><td>odpovědi AI společníka</td><td>ty; Anthropic při každé zprávě</td></tr>
+          <tr><td>Tokeny zařízení a nastavení připomínek</td><td>doručení notifikací</td><td>server aplikace, Google (Firebase Cloud Messaging) a push služba tvého prohlížeče nebo telefonu</td></tr>
+          <tr><td>Záznamy chyb, zprávy „Napiš nám“, odpovědi z dotazníku</td><td>oprava chyb a podpora</td><td>správce aplikace; zprávy i Formspree</td></tr>
+          <tr><td>Datum posledního otevření, počet AI dotazů za den</td><td>denní limit AI, anonymní statistiky</td><td>server; správce vidí jen souhrnná čísla</td></tr>
+          <tr><td>Přezdívka a počet dní ve Výzvě měsíce a týdne</td><td>žebříček výzvy</td><td>všichni přihlášení uživatelé LifePocket</td></tr>
+          <tr><td>IP adresa a údaje o prohlížeči</td><td>načtení webu, knihoven a písem</td><td>GitHub, Google; v sekci podpory i CoinGecko a Bitcoli</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="note">Změna 22. 12. 2026: zásady jsou přepsané srozumitelněji. Přibylo shrnutí a tabulka a upřesnili jsme, kde jsou data uložená, jak jsou šifrovaná, kdo k nim má přístup a jak s nimi zachází Anthropic. Rozsah zpracování údajů se nezměnil.</p>
+
+    <h2>Podrobně</h2>
 
     <h2>1. Správce údajů</h2>
     <div class="card">
@@ -86,7 +129,8 @@
       <li><strong>Diktování nákupu a zásob</strong> (jen když klepneš na 🎤 u Nákupů nebo Zásob): AI dostane jen nadiktovaný nebo napsaný text (nejvýš 600 znaků), aby ho rozdělila na položky, nic dalšího z tvých dat. Zvuk přepisuje rozpoznávání řeči v prohlížeči (Chrome ho kvůli tomu posílá Googlu); na náš server ani Anthropicu se zvuk neposílá.</li>
     </ul>
     <p><strong>Údaje o zdraví a AI</strong>: AI společník při odpovídání může dostat i údaje, které mohou vypovídat o tvém zdraví (zápisky z deníku ve zkrácené podobě, nálady, návyky včetně jejich názvů a plnění, záznamy o zdraví a pitný režim, viz výše). Používá je jen k odpovědi na tvůj dotaz, viz <a href="#zdravi">Údaje o zdraví</a>.</p>
-    <p>AI dostává i tvoje jméno nebo přezdívku a jméno, které jsi dal/a společníkovi (<code>avatarName</code>). Neposíláme jí e-mail, heslo, tokeny zařízení, pohlaví ani fotografie. Dobu uchování dat u Anthropicu určují zásady tohoto poskytovatele.</p>
+    <p>AI dostává i tvoje jméno nebo přezdívku a jméno, které jsi dal/a společníkovi (<code>avatarName</code>). Neposíláme jí e-mail, heslo, tokeny zařízení, pohlaví ani fotografie.</p>
+    <p><strong>Co s daty dělá Anthropic</strong>: aplikace používá Anthropic API, ne spotřebitelskou aplikaci Claude. Podle obchodních podmínek Anthropicu pro API (Commercial Terms) Anthropic obsah poslaný přes API standardně nepoužívá k trénování svých modelů. Jak dlouho dotazy a odpovědi u sebe uchovává (například kvůli odhalování zneužití), určují jeho zásady na <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">anthropic.com/legal</a>. Anthropic je americká společnost (bod 9).</p>
     <p><strong>Nahlášení odpovědi AI</strong>: u každé odpovědi AI společníka můžeš klepnout na „⚑ Nahlásit“. Do tvého účtu (podkolekce <code>aiReports</code>) se pak uloží zvolený důvod (nevhodná, nepravdivá, urážlivá, jiné), tvoje volitelná poznámka (nejvýš 500 znaků), text nahlášené odpovědi (nejvýš 2000 znaků), čas a verze aplikace. Nahlášení slouží jen ke kontrole a zlepšování odpovědí AI a k ochraně před nevhodným obsahem. Nikam dál, ani Anthropicu, se neposílá. Smaže se spolu s účtem.</p>
     <p><strong>Zprávy „Napiš nám“ a obrázky k nim</strong>: když jsi přihlášený, každá zpráva se kromě odeslání přes Formspree uloží i do tvého účtu (podkolekce <code>feedback</code>): text zprávy, čas a verze aplikace, e-mail z formuláře ne. Ke zprávě můžeš přiložit 1 až 3 obrázky (např. snímek obrazovky); aplikace je přímo v zařízení zmenší a uloží do stejného záznamu. Formspree obrázky nedostane, jen počet příloh a odkaz na tento záznam, který obsahuje identifikátor tvého účtu (UID). Zprávy a obrázky slouží jen k vyřešení tvé zprávy, vidí je jen správce aplikace (bod 8) a smažou se spolu s účtem. Na snímku obrazovky mohou být i tvoje data z aplikace, proto přikládej jen to, co nám chceš ukázat. Stejně se uloží i odpovědi z krátkého dotazníku po prvním týdnu (co ti pomáhá, co chybí, hodnocení 1–5) spolu s časem, verzí a jazykem aplikace a krátkým textovým shrnutím odpovědí (záznam <code>feedback/survey7</code>); slouží ke zlepšování aplikace, vidí je jen správce aplikace a smažou se spolu s účtem. Server z nich jednou denně spočítá jen anonymní souhrn (viz bod 8).</p>
 
@@ -149,6 +193,7 @@
       <li><strong>GitHub</strong>: hosting webu (bod 8).</li>
       <li><strong>Formspree</strong> (Formspree, Inc., USA): když pošleš zprávu přes formulář „Napište nám“, Formspree dostane tvůj e-mail a text zprávy (u zprávy s obrázky i počet příloh a odkaz na záznam ve tvém účtu včetně identifikátoru účtu (UID), obrázky ne) a doručí nám je. Zprávy u Formspree zůstávají i po smazání účtu v aplikaci; smažeme je, když nás o to požádáš e-mailem (bod 17).</li>
       <li><strong>Hlasové zadávání</strong>: diktování používá rozpoznávání řeči vestavěné v prohlížeči. Některé prohlížeče (např. Chrome) posílají zvuk ke zpracování na servery svého výrobce.</li>
+      <li><strong>Mapy</strong>: adresa veterinární ordinace u mazlíčka je odkaz na Google Mapy. Google dostane adresu až ve chvíli, kdy na odkaz klepneš.</li>
       <li><strong>Sdílení odkazu</strong>: tlačítka „Sdílet LifePocket“ a „Poslat pozvánku“ otevřou sdílení přímo v tvém zařízení (nebo text zkopírují do schránky). Komu a čím odkaz pošleš, vybíráš ty, nám ani nikomu dalšímu se nic neposílá.</li>
       <li><strong>Podpora projektu</strong>: aplikace nezpracovává žádné platby. Česká QR platba pro dobrovolný příspěvek jen předá tvé bankovní aplikaci číslo účtu, částku a zprávu; platbu potvrzuješ a provádí ji tvoje banka, aplikace o ní nic neví. QR kód se vytváří přímo v zařízení a nic se kvůli němu nikam neposílá. QR kód i tlačítko „Otevřít v peněžence“ u BTC Lightning jen otevřou tvou Lightning peněženku s naší veřejnou Lightning adresou (tu si můžeš i zkopírovat) a platbu zpracuje peněženka podle svých podmínek. Když u BTC Lightning vybereš částku (nebo klepneš na „Otevřít v peněžence“ či „Obnovit“), aplikace si od poskytovatele naší Lightning adresy <strong>Bitcoli</strong> (bitcoli.com) vyžádá platební fakturu na tuto částku, aby se peněženka otevřela rovnou s ní. Posílá se jen vybraná částka, bez jakýchkoli tvých údajů, bez cookies a bez informace, odkud požadavek přichází (kromě adresy aplikace lifepocket.app); Bitcoli přitom vidí tvou IP adresu. Faktura se drží jen v paměti zařízení nejvýš 5 minut. Pro přepočet částky na satoshi (sats) si aplikace při otevření sekce podpory v Nastavení načte aktuální kurz BTC/CZK z veřejného rozhraní <strong>CoinGecko</strong> (coingecko.com). Posílá se jen běžný požadavek na kurz bez jakýchkoli tvých údajů, bez cookies; CoinGecko přitom vidí tvou IP adresu. Kurz se uloží jen v zařízení na 10 minut. V aplikaci stažené z Google Play se podpora projektu nezobrazuje.</li>
     </ul>
@@ -215,19 +260,21 @@
 
     <h2>14. Bezpečnost</h2>
     <ul>
+      <li><strong>Šifrování</strong>: komunikace mezi aplikací a servery probíhá šifrovaně (HTTPS). Google ukládá data ve Firestore na svých serverech šifrovaně. Data nejsou šifrovaná end-to-end, takže je technicky může číst Google jako provozovatel infrastruktury a správce aplikace, který spravuje projekt Firebase (přes konzoli Firebase). V aplikaci samotné si správce zobrazuje jen záznamy chyb, zprávy „Napiš nám“ a souhrnná čísla (bod 8).</li>
+      <li><strong>Kopie v zařízení</strong>: offline kopie tvých dat je v prohlížeči tvého zařízení (bod 13) a chrání ji jen zabezpečení zařízení (zámek obrazovky). Při odhlášení se smaže.</li>
       <li>K datům se dostaneš jen po přihlášení přes Firebase Authentication.</li>
       <li>Data pod tvým účtem může číst a měnit jen tvůj účet.</li>
       <li>Data skupiny mohou číst a měnit jen její členové. Konkrétní skupinu lze načíst jen podle jejího kódu, seznam všech skupin vypsat nelze. Nečlen může skupinu změnit jen tak, že do ní přidá sám sebe.</li>
       <li>Konfigurace serveru (včetně klíče k AI) není z aplikace dostupná vůbec a klíč nikdy neopustí server.</li>
       <li>Počítadlo AI dotazů si můžeš jen přečíst, měnit ho smí jen server.</li>
-      <li>Komunikace probíhá šifrovaně (HTTPS).</li>
     </ul>
 
     <h2>15. Věk</h2>
     <p>Aplikace je určena lidem od 15 let.</p>
 
     <h2>16. Změny těchto zásad</h2>
-    <p>O podstatných změnách budeme informovat prostřednictvím aplikace (sekce Co je nového). Datum platnosti je uvedeno v záhlaví tohoto dokumentu.</p>
+    <p>O podstatných změnách dáme vědět v aplikaci (sekce Co je nového). Datum platnosti je v záhlaví této stránky.</p>
+    <p>22. 12. 2026: text je přepsaný srozumitelněji, přibylo shrnutí „Ve zkratce“ a tabulka a upřesnění k umístění dat, šifrování a k Anthropicu. Rozsah zpracování údajů se nezměnil.</p>
 
     <h2>17. Kontakt</h2>
     <p>Máš otázku ohledně zpracování tvých dat? Napiš nám: <a href="mailto:stencladam@seznam.cz">stencladam@seznam.cz</a></p>

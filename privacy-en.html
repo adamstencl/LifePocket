@@ -23,6 +23,12 @@
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 16px 0; }
     .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text3); text-decoration: none; font-size: 14px; margin-bottom: 24px; }
     .back:hover { color: var(--accent); }
+    .summary ul { margin-left: 18px; }
+    .tbl { overflow-x: auto; margin: 12px 0 16px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--text2); }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text); font-weight: 700; }
+    .note { font-size: 14px; color: var(--text3); }
   </style>
 </head>
 <body>
@@ -34,9 +40,46 @@
     </div>
 
     <h1>Privacy Policy</h1>
-    <p class="date">Effective from: 19 December 2026 &nbsp;·&nbsp; Controller: Adam Štencl</p>
+    <p class="date">Effective from: 22 December 2026 &nbsp;·&nbsp; Controller: Adam Štencl</p>
 
-    <p>This page explains what personal data LifePocket processes, why, who has access to it and how long we keep it. The app is free, has no ads and no tracking tools. We do not sell your data.</p>
+    <p>This page explains what data LifePocket stores, where it is, who can see it, who it is sent to and how you can delete it. A short summary comes first, followed by a detailed description of everything the app does.</p>
+
+    <h2 id="summary">In short</h2>
+    <div class="card summary">
+      <ul>
+        <li><strong>What is stored:</strong> what you enter in the app yourself (habits, goals, journal and moods, tasks, calendar, shopping, recipes, finances, health and hydration records, pets, chat with the AI), the email and name from signing in, and technical data (notification tokens, error logs, date you last opened the app).</li>
+        <li><strong>Where:</strong> in the Google Firebase database (Firestore) on Google Cloud servers. Server functions (AI, notifications, account deletion) run in a Google Cloud region in the EU (europe-west1, Belgium). A copy of your data is also kept on your device so the app works offline.</li>
+        <li><strong>Encryption:</strong> the connection between the app and the servers is encrypted (HTTPS) and Google stores data encrypted on its servers. The data is <strong>not end-to-end encrypted</strong>: Google, as the infrastructure provider, and the app administrator, who manages the Firebase project, have technical access to it.</li>
+        <li><strong>Who sees your data:</strong> you. Members of your groups see only what you share with the group. In the app, the administrator only views error logs, “Write to us” messages and anonymous aggregate numbers (section 8).</li>
+        <li><strong>AI (Anthropic, USA):</strong> receives data only when you use an AI feature (chat, journal analysis, recipes and more, section 4). For the chat this is an overview of your modules including shortened journal entries and moods, finances only with your consent. Your email, password and photos are never sent to the AI. Under Anthropic’s commercial terms for the API, data sent through the API is not used to train its models by default.</li>
+        <li><strong>Other services:</strong> Google (sign-in, database, notifications, loading libraries and fonts; sees your IP address), GitHub Pages (website hosting; sees your IP address and browser details), Formspree (only messages from the “Write to us” form), your browser’s speech recognition when dictating (Chrome sends the audio to Google), CoinGecko and Bitcoli only in the project support section (they see your IP address, none of your data).</li>
+        <li><strong>US companies:</strong> Google, Anthropic, GitHub and Formspree are US companies, so data may leave the EU. Transfers are covered by standard contractual clauses or the EU-US Data Privacy Framework (section 9).</li>
+        <li><strong>No ads, no analytics:</strong> the app has no ads, uses no third-party advertising or analytics tools (such as Google Analytics) and does not sell data. Anonymous aggregate usage numbers (e.g. how many people used the app in a week) are calculated by the app’s own server (section 8).</li>
+        <li><strong>Export and deletion:</strong> Settings → Account → Download my data (JSON file), or Delete account. Deletion is immediate and permanent. Content you added to groups partly stays there for the other members (section 11).</li>
+        <li><strong>Who runs the app:</strong> Adam Štencl, a private individual. Contact: <a href="mailto:stencladam@seznam.cz">stencladam@seznam.cz</a>.</li>
+      </ul>
+    </div>
+
+    <p><strong>Overview: data, purpose and who can see it</strong></p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Data</th><th>Purpose</th><th>Who has access</th></tr></thead>
+        <tbody>
+          <tr><td>Email, name, password (password only at Firebase, in protected form)</td><td>signing in</td><td>you, Google (Firebase Authentication); your name or nickname also members of your groups</td></tr>
+          <tr><td>Your records: habits, goals, journal and moods, tasks, calendar, shopping, recipes, finances, health, hydration, pets</td><td>running the app and syncing between devices</td><td>you; group members only what you share; Anthropic only when you use AI features (finances only with consent)</td></tr>
+          <tr><td>AI chat and summary of older conversations</td><td>AI companion replies</td><td>you; Anthropic with every message</td></tr>
+          <tr><td>Device tokens and reminder settings</td><td>delivering notifications</td><td>the app’s server, Google (Firebase Cloud Messaging) and the push service of your browser or phone</td></tr>
+          <tr><td>Error logs, “Write to us” messages, survey answers</td><td>fixing bugs and support</td><td>the app administrator; messages also Formspree</td></tr>
+          <tr><td>Date you last opened the app, AI requests per day</td><td>daily AI limit, anonymous statistics</td><td>the server; the administrator sees only aggregate numbers</td></tr>
+          <tr><td>Nickname and number of days in the Challenge of the month and week</td><td>challenge leaderboard</td><td>all signed-in LifePocket users</td></tr>
+          <tr><td>IP address and browser details</td><td>loading the website, libraries and fonts</td><td>GitHub, Google; in the support section also CoinGecko and Bitcoli</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="note">Change on 22 December 2026: the policy has been rewritten in plainer language. We added a summary and a table and clarified where data is stored, how it is encrypted, who has access to it and how Anthropic handles it. The scope of data processing has not changed.</p>
+
+    <h2>In detail</h2>
 
     <h2>1. Data controller</h2>
     <div class="card">
@@ -87,7 +130,8 @@
       <li><strong>Shopping and pantry dictation</strong> (only when you tap 🎤 in Shopping or Pantry): the AI receives only the dictated or typed text (up to 600 characters) so it can split it into items, nothing else from your data. The audio is transcribed by your browser’s speech recognition (Chrome sends it to Google for this); no audio is sent to our server or to Anthropic.</li>
     </ul>
     <p><strong>Health data and AI</strong>: when answering, the AI companion may also receive data that can reveal information about your health (shortened journal entries, moods, habits including their names and progress, health records and water intake, see above). It uses them only to answer your question, see <a href="#health">Health data</a>.</p>
-    <p>The AI also receives your name or nickname and the name you gave your companion (<code>avatarName</code>). We do not send it your email, password, device tokens, gender or photos. How long Anthropic keeps data is determined by that provider’s policies.</p>
+    <p>The AI also receives your name or nickname and the name you gave your companion (<code>avatarName</code>). We do not send it your email, password, device tokens, gender or photos.</p>
+    <p><strong>What Anthropic does with the data</strong>: the app uses the Anthropic API, not the consumer Claude app. Under Anthropic’s commercial terms for the API (Commercial Terms), Anthropic does not use content sent through the API to train its models by default. How long it keeps requests and responses (for example to detect misuse) is set by its policies at <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">anthropic.com/legal</a>. Anthropic is a US company (section 9).</p>
     <p><strong>Reporting an AI response</strong>: on every response from the AI companion you can tap “⚑ Report”. Your account (subcollection <code>aiReports</code>) then stores the reason you chose (inappropriate, untrue, offensive, other), your optional note (up to 500 characters), the text of the reported response (up to 2,000 characters), the time and the app version. Reports are used only to review and improve AI responses and to protect against inappropriate content. They are not sent anywhere else, not even to Anthropic. They are deleted together with your account.</p>
     <p><strong>“Write to us” messages and attached images</strong>: when you are signed in, every message is, in addition to being sent via Formspree, also stored in your account (subcollection <code>feedback</code>): the message text, time and app version, not the email from the form. You can attach 1 to 3 images (e.g. a screenshot) to your message; the app shrinks them on your device and stores them in the same record. Formspree does not receive the images, only the number of attachments and a link to this record, which contains your account identifier (UID). Messages and images are used only to resolve your message, only the app administrator sees them (section 8), and they are deleted together with your account. A screenshot may show your own app data, so only attach what you want to show us. Answers to the short survey after your first week (what helps you, what is missing, a rating from 1 to 5) are stored the same way, together with the time, app version and language and a short text summary of your answers (record <code>feedback/survey7</code>); they are used to improve the app, only the app administrator sees them and they are deleted together with your account. Once a day the server calculates only an anonymous summary from them (see section 8).</p>
 
@@ -150,6 +194,7 @@
       <li><strong>GitHub</strong>: website hosting (section 8).</li>
       <li><strong>Formspree</strong> (Formspree, Inc., USA): when you send a message through the “Write to us” form, Formspree receives your email and the message text (for a message with images also the number of attachments and a link to the record in your account including your account identifier (UID), not the images) and delivers them to us. Messages stay with Formspree even after you delete your account in the app; we delete them if you ask us by email (section 17).</li>
       <li><strong>Voice input</strong>: dictation uses the speech recognition built into your browser. Some browsers (e.g. Chrome) send the audio to their maker’s servers for processing.</li>
+      <li><strong>Maps</strong>: the vet clinic address on a pet is a link to Google Maps. Google receives the address only when you tap the link.</li>
       <li><strong>Sharing a link</strong>: the “Share LifePocket” and “Send invitation” buttons open sharing directly on your device (or copy the text to the clipboard). You choose who you send the link to and how; nothing is sent to us or anyone else.</li>
       <li><strong>Supporting the project</strong>: the app does not process any payments. The Czech bank QR payment for a voluntary contribution only passes the account number, amount and message to your banking app; you confirm the payment and your bank carries it out, the app knows nothing about it. The QR code is created directly on your device and nothing is sent anywhere for it. The BTC Lightning QR code and the “Open in wallet” button only open your Lightning wallet with our public Lightning address (which you can also copy), and the wallet processes the payment under its own terms. When you pick an amount for BTC Lightning (or tap “Open in wallet” or “Refresh”), the app requests a payment invoice for that amount from the provider of our Lightning address, <strong>Bitcoli</strong> (bitcoli.com), so your wallet opens with the amount already filled in. Only the selected amount is sent, without any of your data, without cookies and without referrer information (apart from the app address lifepocket.app); Bitcoli sees your IP address. The invoice is kept only in your device's memory for at most 5 minutes. To convert the amount to satoshi (sats), the app loads the current BTC/CZK rate from the public <strong>CoinGecko</strong> API (coingecko.com) when you open the support section in Settings. Only a plain rate request is sent, without any of your data and without cookies; CoinGecko sees your IP address. The rate is stored only on your device for 10 minutes. Project support is not shown in the app downloaded from Google Play.</li>
     </ul>
@@ -216,19 +261,21 @@
 
     <h2>14. Security</h2>
     <ul>
+      <li><strong>Encryption</strong>: communication between the app and the servers is encrypted (HTTPS). Google stores Firestore data encrypted on its servers. The data is not end-to-end encrypted, so Google, as the infrastructure provider, and the app administrator, who manages the Firebase project (via the Firebase console), can technically read it. In the app itself, the administrator only views error logs, “Write to us” messages and aggregate numbers (section 8).</li>
+      <li><strong>Copy on your device</strong>: the offline copy of your data is kept in your device’s browser (section 13) and is protected only by your device’s security (screen lock). It is deleted when you sign out.</li>
       <li>You can access your data only after signing in through Firebase Authentication.</li>
       <li>Data under your account can be read and changed only by your account.</li>
       <li>Group data can be read and changed only by its members. A specific group can be loaded only by its code; it is not possible to list all groups. A non-member can change a group only by adding themselves to it.</li>
       <li>The server configuration (including the AI key) is not accessible from the app at all, and the key never leaves the server.</li>
       <li>You can only read the AI request counter; only the server can change it.</li>
-      <li>Communication is encrypted (HTTPS).</li>
     </ul>
 
     <h2>15. Age</h2>
     <p>The app is intended for people aged 15 and over (the age that applies in the Czech Republic). In other countries, local law may set a different minimum age for consent.</p>
 
     <h2>16. Changes to this policy</h2>
-    <p>We will inform you of significant changes through the app (the What’s new section). The effective date is shown at the top of this document.</p>
+    <p>We will let you know about significant changes in the app (the What’s new section). The effective date is at the top of this page.</p>
+    <p>22 December 2026: the text has been rewritten in plainer language, with a new “In short” summary and table and clarifications on where data is stored, encryption and Anthropic. The scope of data processing has not changed.</p>
 
     <h2>17. Contact</h2>
     <p>Do you have a question about how your data is processed? Write to us: <a href="mailto:stencladam@seznam.cz">stencladam@seznam.cz</a></p>

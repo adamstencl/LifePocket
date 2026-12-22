@@ -68,8 +68,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.20.1';
+const APP_VERSION = '5.20.2';
 const CHANGELOG = [
+  { v:'5.20.2', items:[
+    '📄 Srozumitelnější zásady ochrany soukromí: nahoře shrnutí, kde jsou data, kdo je vidí a komu se co posílá'
+  ], en:[
+    '📄 Clearer privacy policy: a summary at the top of where your data is, who sees it and what is sent where'
+  ]},
   // 5.20 se samostatně nevydávala, vyšla v 5.20.1
   { v:'5.20.1', items:[
     '✨ Nový vzhled Moderní: tmavý, čistý, s jednotnými ikonami a technickým písmem. Přepneš ho v Nastavení → Vzhled, vzhled Domácí zůstává',
