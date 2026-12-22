@@ -10,6 +10,8 @@ Samostatná malá PWA na odpracované hodiny, postavená v chatu na claude.ai (1
 - **Píchačky:** https://lifepocket.app/pichacky/ . Přihlášení číslem a PINem (4–8 číslic, správce aspoň 6).
 - **Pípnutí:** NFC čip nebo QR kód s odkazem `https://lifepocket.app/pichacky/#pichnout`. První pípnutí spustí měření, další ho ukončí. Přes celou obrazovku se ukáže potvrzení: modré „Docházka spuštěna“, žluté „Docházka ukončena“, šedé „Už zapsáno“ (druhé načtení do minuty se ignoruje, NFC čte čip často dvakrát). Za den jde pípnout kolikrát chce (oběd = odchod + příchod).
 - **Velké tlačítko** Začít/Skončit dělá totéž bez potvrzení přes obrazovku. Druhé ťuknutí (i opakovaný Enter) do 2 s po předchozím se ignoruje a tlačítko je na tu chvíli ztlumené (`PAUZA`, `klid()`; ne `disabled`, ať neuteče fokus).
+- **Jak pípnout čipem:** odkaz pod velkým tlačítkem (s modrou tečkou, dokud ho člověk jednou neotevře) a řádek v účtu otevřou spodní panel `#jakDlg`: kde má telefon anténu (Android střed zad, iPhone horní hrana) a co dělat, když se čip nenačte.
+- **Nálepka k čipu:** v sekci „QR kód a nálepka k čipu“ tlačítko `#pngNfc` stáhne `pichacky-nalepka-cip.png` (60 × 80 mm při 300 dpi, „Přilož telefon sem“), čip se lepí doprostřed terče. Čip nelepit přímo na kov (zárubeň, rozvaděč, lednice): anti-metal čip, nebo podložka aspoň 3–5 mm (plast, dřevo, pěna), ve výšce, kam se pohodlně přiloží telefon.
 - **Smazání profilu:** v účtu „Smazat profil a všechny záznamy“, dvoustupňově s PINem. Profil jen v telefonu (nebo s propadlým přihlášením) se smaže jen z telefonu.
 - **Správa týmu:** https://lifepocket.app/pichacky-sprava/ . Správce vidí, kdo je v práci, hodiny za měsíc, co je k opravě (chybí konec, odhad, překryv), opravuje záznamy s historií změn a stahuje výkaz CSV. Kolega se připojí sám pozvánkou `…/pichacky/#tym-KOD` a předem vidí, kdo jeho hodiny uvidí.
 
@@ -17,7 +19,7 @@ Samostatná malá PWA na odpracované hodiny, postavená v chatu na claude.ai (1
 | Soubor | Co to je |
 |---|---|
 | `pichacky/index.html` | Celá appka v jednom souboru (HTML, CSS, JS), bez SDK, jen `fetch` na funkci. |
-| `pichacky/sw.js` | Vlastní service worker se scope `/pichacky/`, cache-first s obnovou na pozadí, `CACHE=PRE+'v5'`. Při změně souborů Píchaček zvednout verzi. Obsluhuje i `notificationclick`. |
+| `pichacky/sw.js` | Vlastní service worker se scope `/pichacky/`, cache-first s obnovou na pozadí, `CACHE=PRE+'v6'`. Při změně souborů Píchaček zvednout verzi. Obsluhuje i `notificationclick`. |
 | `pichacky/manifest.webmanifest` | `id`, `start_url`, `scope` = `/pichacky/`. Nikdy nepoužívat `"id":"./"`: id se počítá od kořene domény a koliduje s LifePocketem (`id:"/"`), Android pak chce LifePocket nahradit. |
 | `pichacky/qrcode.js`, písma `*.woff2`, ikony | Knihovna qrcode-generator a písma Sofia Sans / Extra Condensed lokálně. |
 | `pichacky-sprava/index.html` | Stránka správce, jeden soubor, bez service workeru, `noindex`. Písma a `qrcode.js` bere z `/pichacky/`. |
@@ -25,6 +27,9 @@ Samostatná malá PWA na odpracované hodiny, postavená v chatu na claude.ai (1
 | `functions/index.js` | Na konci `exports.pichacky` (europe-west1, `invoker: public`, `cors: WQ_ORIGINS`, maxInstances 5). |
 
 Kořenové soubory LifePocketu (app.js, sw.js, index.html, verze, CHANGELOG) se Píchaček netýkají a změna Píchaček je nemění. `firestore.rules` se neměnily: kolekce `pichacky` nemá žádné pravidlo, takže klient do ní nesmí (výchozí zákaz). Vše jde přes funkci.
+
+## Vzhled (od 22. 12. 2026)
+Neutrální šedé pozadí a bílé karty, barva nese význam: modrá = běží / spustit, jantarová = ukončit / ukončeno, upozornění (odhad, chybí konec, k opravě) tmavě jantarová `--warn`, červená jen mazání a chyby. Stav měření je jeden panel (`.panel`), který se při měření přebarví na modro; velké tlačítko má 96 px. Barvy jsou tokeny v `:root` a tmavý režim přes `@media (prefers-color-scheme:dark)`, **ne `light-dark()`** (Safari ho umí až od iOS 17.5). Tokeny a základ CSS jsou v obou souborech stejné (`<style id="ds">`), při změně upravit obě kopie. Ikony jsou SVG `data:` URI v CSS maskách, nic externího. `prefers-reduced-motion` vypíná animace (tep, odpočet na potvrzení).
 
 ## Data ve Firestore (kolekce `pichacky`)
 - `pichacky/{cislo}`: profil. `pin {s,h}` (scrypt + sůl), `klice {sha256(klic): použito}` (telefony), `kliceSpravy` (stránka správce, nepočítají se jako další zařízení, propadnou po 30 dnech nepoužívání), `chyb`, `zamcenoDo`, `silny` (PIN ≥ 6), `tym`, `tymuZalozil`, `limit {d,n}`.
@@ -45,7 +50,7 @@ Smazání profilu jde z appky (akce `smaz`). Ručně v konzoli: smazat dokument 
 - Stropy (konstanty na začátku `functions/pichacky.js`): zámek po 5 chybných PINech 15 min a dál dvojnásobek až 24 h, 10 klíčů, 200 změn v požadavku, 2000 zápisů na profil a den, 10 nových profilů za hodinu a 200 celkem, týmy 3 na profil, 5 za hodinu, 50 celkem, 100 členů, 20 pokusů o kód za hodinu.
 
 ## Klíčová rozhodnutí (nerozbít)
-- **Telefon je první:** pípnutí se zapíše hned do localStorage a funguje bez signálu, synchronizace běží na pozadí. Klíče localStorage: `pichacky-cislo`, `pichacky-zaznamy-<n>`, `pichacky-klic-<n>`, `pichacky-od-<n>`, `pichacky-vice-<n>`, `pichacky-sken-<n>` (čekající sken, než se vyhodnotí), `pichacky-pozvanka`.
+- **Telefon je první:** pípnutí se zapíše hned do localStorage a funguje bez signálu, synchronizace běží na pozadí. Klíče localStorage: `pichacky-cislo`, `pichacky-zaznamy-<n>`, `pichacky-klic-<n>`, `pichacky-od-<n>`, `pichacky-vice-<n>`, `pichacky-sken-<n>` (čekající sken, než se vyhodnotí), `pichacky-pozvanka`, `pichacky-jak` (nápověda „Jak pípnout čipem“ už otevřená, zmizí modrá tečka u odkazu).
 - **Sloučení:** novější `u` vyhrává; telefon posílá `z` (verze ze serveru, ze které změna vychází) a `kdy` (čas skutečného pípnutí). Oprava správce se nepřepíše verzí, kterou telefon ještě neviděl; doplní se jen chybějící konec. Bez `z` (starý klient) rozhoduje server konzervativně ve prospěch správce.
 - **Víc zařízení (`vice`):** při pípnutí se čeká na synchronizaci nejvýš 8 s, aby druhé zařízení poznalo běžící měření. Klik nese záměr z nápisu tlačítka; když nesedí se stavem, nic se nezapíše.
 - **Zapomenutý odchod:** měření otevřené přes 14 h se při dalším pípnutí uzavře odhadem 8 h (`est:true`) a ukáže se to.
