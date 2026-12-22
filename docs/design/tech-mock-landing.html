@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0b0d">
+<title>Úvodní stránka – mockup Tech</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="tech-preview.css">
+<script src="tech-icons.js"></script>
+<style>
+ .l-top{position:sticky;top:0;z-index:20;height:56px;display:flex;align-items:center;padding:0 8px 0 var(--gutter);
+   background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+ .l-hero{padding:28px var(--gutter) 0;text-align:left}
+ .l-hero h1{font-size:var(--fs-3xl);line-height:1.08;letter-spacing:-.035em;font-weight:700;margin:18px 0 12px;text-wrap:balance}
+ .l-hero h1 em{font-style:normal;color:var(--acc-text)}
+ .l-hero p{margin:0;color:var(--text2);font-size:var(--fs-lg);line-height:1.45;text-wrap:pretty}
+ .l-ctas{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin:22px 0 12px}
+ .l-trust{display:flex;gap:14px;flex-wrap:wrap;font:500 var(--fs-2xs) var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--text3)}
+ .l-trust span{display:inline-flex;align-items:center;gap:6px}
+ .l-trust .t-ic{width:14px;height:14px;color:var(--acc)}
+ /* telefon */
+ .l-stage{position:relative;margin:26px 0 0;padding-top:24px;height:420px;overflow:hidden;
+   -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+ .l-phone{position:absolute;left:50%;top:24px;width:262px;height:540px;transform:translateX(-50%);border-radius:36px;padding:9px;
+   background:var(--panel);border:1px solid var(--line2);box-shadow:0 0 0 6px var(--bg),0 0 0 7px var(--line),0 30px 80px -20px var(--acc-line)}
+ .l-phone::after{content:"";position:absolute;top:16px;left:50%;width:70px;height:20px;margin-left:-35px;border-radius:12px;background:#000}
+ .l-screen{width:100%;height:100%;border-radius:28px;overflow:hidden;background:var(--bg);position:relative}
+ .l-screen iframe{border:0;width:390px;height:780px;transform:scale(.627);transform-origin:0 0;position:absolute;left:0;top:14px;pointer-events:none}
+ .l-float{position:absolute;z-index:2;font-size:var(--fs-xs);display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r);
+   background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line2);backdrop-filter:blur(8px);white-space:nowrap}
+ .l-float b{font-weight:600}
+ .l-f1{left:8px;top:-2px}.l-f2{right:8px;top:300px}
+ .l-sec{padding:0 var(--gutter);margin-top:36px}
+ .l-feat .t-row{align-items:flex-start;padding:14px 16px;gap:14px}
+ .l-feat .ico{width:36px;height:36px;border-radius:var(--r);display:grid;place-items:center;border:1px solid var(--line2);color:var(--acc);flex:none}
+ .l-feat .ttl{white-space:normal;font-weight:600}
+ .l-feat .sub{font-size:var(--fs-sm);color:var(--text2);margin-top:3px;line-height:1.45}
+ .l-mods{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+ .l-mods div{background:var(--panel);padding:14px 10px 12px;display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm);color:var(--text2)}
+ .l-mods .t-ic{color:var(--text)}
+</style>
+</head>
+<body>
+  <header class="l-top">
+    <div class="t-logo"><i data-i="logo"></i>LifePocket</div>
+    <button class="t-btn g">Přihlásit</button>
+  </header>
+
+  <section class="l-hero t-grid">
+    <span class="t-tag"><span class="t-dot ok live"></span>Verze <span class="num">5.19</span> · nově pitný režim</span>
+    <h1>Celá domácnost v&nbsp;<em>jedné appce</em>.</h1>
+    <p>Nákupy, kalendář, jídelníček i&nbsp;návyky. S&nbsp;rodinou sdílíš jen to, co si vybereš.</p>
+    <div class="l-ctas">
+      <button class="t-btn p lg">Začít zdarma<i data-i="arrow"></i></button>
+      <button class="t-btn s lg">Mám účet</button>
+    </div>
+    <div class="l-trust"><span><i data-i="check"></i>Zdarma</span><span><i data-i="check"></i>Bez reklam</span><span><i data-i="check"></i>Česky</span></div>
+
+    <div class="l-stage" aria-hidden="true">
+      <div class="l-float l-f1"><span class="t-dot ok"></span><b>Petr</b> koupil mléko<span class="num dim">08:02</span></div>
+      <div class="l-float l-f2"><i data-i="bell" style="width:16px;height:16px;color:var(--acc)"></i>Zubař – Ema <span class="num acc">15:30</span></div>
+      <div class="l-phone"><div class="l-screen"><iframe data-src="tech-mock-home.html?embed" tabindex="-1" title=""></iframe></div></div>
+    </div>
+  </section>
+
+  <section class="l-sec">
+    <div class="t-eyebrow" style="margin-bottom:10px">01 · Proč LifePocket</div>
+    <div class="t-panel t-rows l-feat">
+      <div class="t-row"><span class="ico"><i data-i="users"></i></span><div class="grow"><div class="ttl">Pro celou domácnost</div><div class="sub">Jeden nákupní seznam, společný kalendář a plán jídel. Co koupí partner, tobě se hned odškrtne.</div></div></div>
+      <div class="t-row"><span class="ico"><i data-i="lock"></i></span><div class="grow"><div class="ttl">Sdílíš jen to, co chceš</div><div class="sub">Nákup se skupinou ano, deník a návyky jen pro tebe. Nic se nesdílí samo.</div></div></div>
+      <div class="t-row"><span class="ico"><i data-i="spark"></i></span><div class="grow"><div class="ttl">Parťák, který vidí souvislosti</div><div class="sub">Zná tvůj kalendář, jídelníček i nákup. Na nabitý čtvrtek navrhne rychlou večeři. Kdo nechce, vypne ho.</div></div></div>
+    </div>
+  </section>
+
+  <section class="l-sec" style="margin-bottom:40px">
+    <div class="t-eyebrow" style="margin-bottom:10px">02 · Moduly · zapni si jen to, co používáš</div>
+    <div class="l-mods">
+      <div><i data-i="cart"></i>Nákupy</div><div><i data-i="calendar"></i>Kalendář</div><div><i data-i="utensils"></i>Jídelníček</div>
+      <div><i data-i="book"></i>Recepty</div><div><i data-i="flame"></i>Návyky</div><div><i data-i="tasks"></i>Úkoly</div>
+      <div><i data-i="target"></i>Cíle</div><div><i data-i="pen"></i>Deník</div><div><i data-i="wallet"></i>Rozpočet</div>
+    </div>
+    <button class="t-btn p lg block" style="margin-top:20px">Vyzkoušet zdarma<i data-i="arrow"></i></button>
+  </section>
+</body>
+</html>

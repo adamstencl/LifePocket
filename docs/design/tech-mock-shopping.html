@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0b0d">
+<title>Nákupy – mockup Tech</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="tech-preview.css">
+<script src="tech-icons.js"></script>
+<style>
+ .s-head{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:var(--s5) var(--gutter) var(--s3)}
+ .s-share{display:flex;align-items:center;gap:10px;padding:10px 8px 10px 14px;margin-bottom:12px}
+ .s-share .av{display:flex}
+ .s-share .av span{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:600;background:var(--panel2);border:1px solid var(--panel);margin-left:-6px;color:var(--text2)}
+ .s-share .av span:first-child{margin-left:0}
+ .s-share .txt{flex:1;font-size:var(--fs-sm);line-height:1.3}
+ .s-share .txt small{display:block;color:var(--text3);font-size:var(--fs-xs)}
+ .s-prog{display:flex;align-items:center;gap:12px;margin:14px 0 12px;font-size:var(--fs-sm);color:var(--text2)}
+ .s-prog .t-seg-bar{flex:1}
+ .s-add{display:grid;grid-template-columns:1fr 48px;gap:8px}
+ .s-add .t-field{padding-right:4px;min-width:0}
+ .s-add input{width:0}
+ .s-add .go .t-ic{color:inherit}
+ .s-add .go{width:40px;height:40px;border-radius:6px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center}
+ .s-add .mic{width:48px;height:48px;border:1px solid var(--line2);border-radius:var(--r);display:grid;place-items:center;color:var(--text2);background:var(--panel)}
+ .s-cat{display:flex;align-items:center;justify-content:space-between;margin:20px 2px 8px}
+ .s-cat .t-eyebrow{color:var(--text2)}
+ .s-row .t-ibtn{width:40px;height:44px;color:var(--text3)}
+ .s-reg{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:var(--fs-sm);color:var(--text2);padding:0 6px 0 14px;min-height:48px}
+ .s-reg .t-ic{width:18px;height:18px;color:var(--text3)}
+</style>
+</head>
+<body>
+<div class="t-app">
+  <header class="t-top">
+    <div class="t-logo"><i data-i="logo"></i>LifePocket</div>
+    <button class="t-ibtn" aria-label="Hledat"><i data-i="search"></i></button>
+    <button class="t-ibtn" aria-label="Profil"><span class="t-avatar">J</span></button>
+  </header>
+
+  <div class="s-head t-grid">
+    <div>
+      <div class="t-eyebrow"><i data-i="cart" style="width:14px;height:14px"></i>Modul</div>
+      <h1 class="t-h1">Nákupy</h1>
+    </div>
+    <button class="t-btn s"><i data-i="share"></i>Sdílet</button>
+  </div>
+
+  <main class="t-main" style="padding-top:0">
+    <div class="t-panel s-share">
+      <span class="av"><span>J</span><span>P</span><span>E</span></span>
+      <div class="txt">Rodina Novákovi<small><span class="t-dot ok"></span>&nbsp; Synchronizováno · <span class="num">08:02</span></small></div>
+      <i data-i="chev" class="dim"></i>
+    </div>
+
+    <div class="t-seg" role="group" aria-label="Zobrazení">
+      <button aria-pressed="true"><i data-i="cart"></i>Seznam <span class="num dim">6</span></button>
+      <button aria-pressed="false"><i data-i="box"></i>Zásoby <span class="num dim">14</span></button>
+    </div>
+
+    <div class="s-prog"><span><span class="num" style="color:var(--text)">1</span>/<span class="num">7</span> v košíku</span>
+      <div class="t-seg-bar"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="num dim">14<span class="u">%</span></span></div>
+
+    <div class="s-add">
+      <label class="t-field"><i data-i="plus"></i><input placeholder="Přidat, např. 2 mléka"><button class="go" aria-label="Přidat"><i data-i="arrow"></i></button></label>
+      <button class="mic" aria-label="Nadiktovat"><i data-i="mic"></i></button>
+    </div>
+
+    <div class="s-cat"><span class="t-eyebrow">Zelenina a ovoce</span><span class="num dim" style="font-size:12px">1/2</span></div>
+    <div class="t-panel t-rows">
+      <div class="t-row s-row"><button class="t-chk" aria-label="Koupeno"><span><i data-i="check"></i></span></button><div class="grow"><div class="ttl">Banány</div></div><span class="t-chip">1 kg</span><button class="t-ibtn" aria-label="Možnosti"><i data-i="more"></i></button></div>
+      <div class="t-row s-row done"><button class="t-chk on" aria-label="Koupeno"><span><i data-i="check"></i></span></button><div class="grow"><div class="ttl">Rajčata</div><div class="sub">Petr · <span class="num">08:02</span></div></div><button class="t-ibtn" aria-label="Možnosti"><i data-i="more"></i></button></div>
+    </div>
+
+    <div class="s-cat"><span class="t-eyebrow">Maso a ryby</span><span class="num dim" style="font-size:12px">0/1</span></div>
+    <div class="t-panel t-rows">
+      <div class="t-row s-row"><button class="t-chk" aria-label="Koupeno"><span><i data-i="check"></i></span></button><div class="grow"><div class="ttl">Kuřecí prsa</div><div class="sub">Na rizoto · jídelníček</div></div><span class="t-chip">500 g</span><button class="t-ibtn" aria-label="Možnosti"><i data-i="more"></i></button></div>
+    </div>
+
+    <div class="s-cat"><span class="t-eyebrow">Mléčné výrobky</span><span class="num dim" style="font-size:12px">0/2</span></div>
+    <div class="t-panel t-rows">
+      <div class="t-row s-row"><button class="t-chk" aria-label="Koupeno"><span><i data-i="check"></i></span></button><div class="grow"><div class="ttl">Mléko</div></div><span class="t-chip">2 l</span><button class="t-ibtn" aria-label="Možnosti"><i data-i="more"></i></button></div>
+      <div class="t-row s-row"><button class="t-chk" aria-label="Koupeno"><span><i data-i="check"></i></span></button><div class="grow"><div class="ttl">Jogurt bílý</div></div><span class="t-chip">4×</span><button class="t-ibtn" aria-label="Možnosti"><i data-i="more"></i></button></div>
+    </div>
+
+    <div class="s-cat"><span class="t-eyebrow">Pečivo · ostatní</span><span class="num dim" style="font-size:12px">0/2</span></div>
+    <div class="t-panel t-rows">
+      <div class="t-row s-row"><button class="t-chk" aria-label="Koupeno"><span><i data-i="check"></i></span></button><div class="grow"><div class="ttl">Chléb</div></div><button class="t-ibtn" aria-label="Možnosti"><i data-i="more"></i></button></div>
+      <div class="t-row s-row"><button class="t-chk" aria-label="Koupeno"><span><i data-i="check"></i></span></button><div class="grow"><div class="ttl">Prací gel</div></div><button class="t-ibtn" aria-label="Možnosti"><i data-i="more"></i></button></div>
+    </div>
+
+    <button class="t-panel s-reg" style="width:100%"><i data-i="repeat"></i><span style="flex:1;text-align:left">Pravidelný nákup</span><span class="t-btn g" style="height:40px"><i data-i="plus"></i>Přidat</span></button>
+  </main>
+
+  <nav class="t-tabbar" aria-label="Hlavní navigace">
+    <a class="t-tab"><i data-i="home"></i>Domů</a>
+    <a class="t-tab"><i data-i="spark"></i>Nora</a>
+    <a class="t-tab"><i data-i="flame"></i>Návyky</a>
+    <a class="t-tab"><i data-i="calendar"></i>Kalendář</a>
+    <a class="t-tab" aria-current="page"><i data-i="grid"></i>Více</a>
+  </nav>
+</div>
+</body>
+</html>

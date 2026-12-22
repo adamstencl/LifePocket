@@ -68,8 +68,26 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.19.1';
+const APP_VERSION = '5.20.1';
 const CHANGELOG = [
+  // 5.20 se samostatně nevydávala, vyšla v 5.20.1
+  { v:'5.20.1', items:[
+    '✨ Nový vzhled Moderní: tmavý, čistý, s jednotnými ikonami a technickým písmem. Přepneš ho v Nastavení → Vzhled, vzhled Domácí zůstává',
+    '🌓 Moderní má tmavou i světlou variantu, přepínáš je tlačítkem vpravo nahoře',
+    '👋 Nová úvodní stránka pro nové návštěvníky; stávající uživatelé mají dál svůj vzhled Domácí',
+    '🔍 Appka se už nepřibližuje dvojitým klepnutím ani při psaní do polí na iPhonu; přiblížení dvěma prsty funguje dál',
+    '🕒 Na iPhonu se čas vybírá systémovými kolečky iOS (pitný režim, upozornění, úkoly, události…)',
+    '🔔 Na iPhonu chodí připomínky včas, i když appka zůstala otevřená na pozadí (dřív se mohly ukázat až po otevření)',
+    '📲 Když iPhone upozornění dostat nemůže (appka není přidaná na plochu), appka to řekne rovnou u zapínání připomínek a ukáže, jak na to'
+  ], en:[
+    '✨ New Modern style: dark, clean, with consistent icons and a technical font. Switch it in Settings → Appearance, the Cozy style stays',
+    '🌓 Modern has a dark and a light variant, switch them with the button in the top right',
+    '👋 New landing page for new visitors; existing users keep their Cozy style',
+    '🔍 The app no longer zooms in on double tap or when typing into fields on iPhone; pinch to zoom still works',
+    '🕒 On iPhone you pick times with the iOS system wheels (water, notifications, tasks, events…)',
+    '🔔 On iPhone, reminders arrive on time even when the app was left open in the background (before they could show up only after opening it)',
+    '📲 When an iPhone can’t get notifications (the app isn’t added to the home screen), the app says so right where you turn reminders on and shows how to fix it'
+  ]},
   { v:'5.19.1', items:[
     '🎤 Po nadiktování nejdřív zkontroluješ, co se přidá: v seznamu rozpoznaných položek můžeš něco odškrtnout nebo opravit název a množství, pak klepneš na Přidat',
     '⚠️ Co appka neslyšela jistě, je označené a předem odškrtnuté, takže se nepřidá nesmysl; Zrušit nechá text v poli k opravě'
@@ -1744,6 +1762,7 @@ async function startSession(u){
   if(s.exists()){prof=s.data();
     if(!s.metadata.fromCache) _nudgeSyncAt=Date.now(); // čerstvý profil: stav nabídek je aktuální (nudgeSync)
     if(await syncProfileLang(u.uid)) return; // jazyk profilu se liší od zařízení → reload
+    syncProfileStyle(); // styl účtu (5.20): uložený, jinak Domácí pro účty z doby před 5.20
     // Moduly se berou přesně podle uloženého výběru (dřívější migrace vynucovala rex + checklist i po vypnutí – 4.65 zrušeno)
     selMods=new Set(prof.modules||[]);
     if(hcOk()) initApp(); else hcShow(); // bez souhlasu s údaji o zdraví (5.14.1) se appka ani data nespustí
@@ -2074,6 +2093,7 @@ async function refreshProfileFromServer(uid){
     prof=s.data();
     if(await syncProfileLang(uid)) return; // jazyk z jiného zařízení → reload
     if(CU?.uid!==uid) return; // během čekání odhlášení / jiný účet (4.78)
+    syncProfileStyle();
     // 5.14.1: offline start na obrazovce souhlasu – souhlas ze serveru appku spustí, bez souhlasu se nic nenačítá
     if(!_appStarted){ if(hcOk()){ selMods=new Set(prof.modules||[]); initApp(); } return; }
     selMods=new Set(prof.modules||[]);
@@ -6115,6 +6135,60 @@ document.addEventListener('keydown', e => {
   }
 });
 
+// ── iPhone a iPad (5.20.1): nativní výběr času (kolečka iOS) místo vlastního ──
+// Android a počítač mají dál vlastní výběr: nativní na Samsungu přetékal obrazovku a na počítači by překreslení
+// po každé změně bralo fokus při psaní. Pole s data-time-picker se po vložení do stránky přepne na type="time"
+// (data-tpn), hodnota zůstává HH:MM. iOS posílá change při každém otočení kolečka → input/change se předá
+// handlerům až po opuštění pole nebo 1,2 s klidu; pole s data-time-clear="0" nejde vymazat (vrátí se poslední čas).
+const TP_NATIVE = isIOSDevice();
+const TPN_IDLE_MS = 1200;
+function tpNativeize(root) {
+  const list = root.matches?.('input[data-time-picker]') ? [root] : [...(root.querySelectorAll?.('input[data-time-picker]') || [])];
+  list.forEach(inp => {
+    const v = inp.value;
+    ['readonly', 'inputmode', 'role', 'aria-haspopup', 'data-time-picker', 'placeholder'].forEach(a => inp.removeAttribute(a));
+    inp.type = 'time';
+    inp.setAttribute('data-tpn', '');
+    inp.value = TP_RE.test(v) ? v : '';
+    inp.dataset.tpv = inp.value; inp.dataset.tpd = inp.value; // tpv = poslední platný čas, tpd = poslední předaný handlerům
+  });
+}
+if (TP_NATIVE && document.body) {
+  tpNativeize(document.body);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) tpNativeize(n); })
+    .observe(document.body, {childList: true, subtree: true});
+  const pend = new Map(); // pole → časovač předání
+  let own = false; // právě předáváme vlastní událost
+  const flush = inp => {
+    clearTimeout(pend.get(inp)); pend.delete(inp);
+    if (!document.contains(inp)) return;
+    if (!inp.value && inp.dataset.timeClear === '0') inp.value = inp.dataset.tpv || '';
+    if (inp.value === inp.dataset.tpd) return; // beze změny
+    inp.dataset.tpd = inp.value;
+    if (inp.value) inp.dataset.tpv = inp.value;
+    own = true;
+    try { inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true})); }
+    finally { own = false; }
+  };
+  const hold = e => {
+    const inp = e.target;
+    if (own || !inp?.matches?.('input[data-tpn]')) return;
+    e.stopPropagation(); // capture na document: k inline onchange pole se nedostane
+    clearTimeout(pend.get(inp));
+    if (document.activeElement !== inp) { flush(inp); return; }
+    pend.set(inp, setTimeout(() => flush(inp), TPN_IDLE_MS));
+  };
+  document.addEventListener('input', hold, true);
+  document.addEventListener('change', hold, true);
+  document.addEventListener('focusin', e => {
+    const inp = e.target;
+    if (!inp?.matches?.('input[data-tpn]') || pend.has(inp)) return;
+    if (TP_RE.test(inp.value)) inp.dataset.tpv = inp.value; // hodnotu mohl mezitím nastavit kód (loadNotifSettings)
+    inp.dataset.tpd = inp.value;
+  }, true);
+  document.addEventListener('focusout', e => { if (pend.has(e.target)) flush(e.target); }, true);
+}
+
 // ── Android back button (popstate) ──────────────────────────────────────
 // Pojistka: nad kořenovým záznamem vždy leží záznam 'guard', jinak by Zpět na telefonu (PWA/TWA) appku zavřelo
 function backGuard(){ if(!history.state || history.state.type==='root' || history.state.type==='pre') history.pushState({type:'guard'}, ''); }
@@ -6687,8 +6761,18 @@ window.togglePassVis=()=>{
   const btn=document.getElementById('pass-eye-btn');
   if(!inp)return;
   inp.type=inp.type==='password'?'text':'password';
-  if(btn){btn.textContent=inp.type==='password'?'👁️':'🙈';btn.setAttribute('aria-label',t(inp.type==='password'?'auth.showPass':'auth.hidePass'));}
+  if(btn){passEyeSet(btn);btn.setAttribute('aria-label',t(inp.type==='password'?'auth.showPass':'auth.hidePass'));}
 };
+// Oko u hesla: Domácí emoji, Moderní čárová ikona (5.20)
+function passEyeSet(btn){
+  const hid=document.getElementById('pass-inp')?.type!=='text';
+  if(isModern()) btn.innerHTML=icSvg(hid?'eye':'eyeoff'); else btn.textContent=hid?'👁️':'🙈';
+}
+// Nadpis přihlášení / registrace: v Moderním bez úvodního emoji (5.20)
+function authModeLbl(isReg){
+  const s=t(isReg?'auth.modeRegister':'auth.modeLogin');
+  return isModern()?s.replace(/^[^\p{L}\p{N}]+/u,''):s;
+}
 
 let _authMode='login';
 window.toggleLoginMode=(mode)=>{
@@ -6707,7 +6791,7 @@ window.toggleLoginMode=(mode)=>{
     pi.placeholder=t(pk); pi.setAttribute('aria-label',t(pk)); pi.setAttribute('data-i18n-attr','placeholder:'+pk+';aria-label:'+pk);
   }
   const lbl=document.getElementById('auth-mode-lbl');
-  if(lbl)lbl.textContent=t(isReg?'auth.modeRegister':'auth.modeLogin');
+  if(lbl)lbl.textContent=authModeLbl(isReg);
   document.getElementById('login-err').classList.remove('show');
 };
 
@@ -6853,6 +6937,7 @@ window.finishOnboard=async()=>{
   const addSamples=!!(selTpl&&selMods.has('habits')&&(simple||document.getElementById('tpl-samples-chk')?.checked));
   if(selTpl) prof.template=selTpl;
   prof.lang=LANG;
+  prof.style=curStyle(); // nový účet si nese styl z úvodní stránky (5.20), bez pole by dostal Domácí
   const tz=deviceTz(); if(tz) prof.tz=tz;
   // Offline (4.75): na potvrzení serveru čekat nejvýš 4 s, zápis se pak dokončí z fronty; chyba do 4 s jde do catch
   prof.healthConsent={v:HC_VER,at:new Date().toISOString()}; // zaškrtnuto v kroku 1 (profNoTokens ho vynechá, proto zvlášť)
@@ -7151,39 +7236,92 @@ const THEMES = {
   'sunshine':   { emoji:'☀️', label:t('set.theme.light'),  bg:'#faf8f0', accent:'#d4870a', tc:'#faf8f0' },
   'tangerine':  { emoji:'🍊', label:t('set.theme.orange'), bg:'#fff1e6', accent:'#c94800', tc:'#fff1e6' },
 };
+// Styl Moderní (5.20): jen tmavá (dark-gold) a světlá (sunshine) varianta, oranžová se v něm zobrazí jako světlá.
+// lp_theme drží volbu uživatele beze změny, takže po návratu do Domácího zůstane i oranžová.
+const MODERN_TC = { 'dark-gold':'#0a0b0d', 'sunshine':'#f5f6f8' };
+const isModern = () => document.documentElement.classList.contains('style-modern');
+const effTheme = id => (isModern() && id === 'tangerine') ? 'sunshine' : id;
+// Čárová ikona ze spritu v index.html (jen styl Moderní)
+const icSvg = n => '<svg class="ic" aria-hidden="true" focusable="false"><use href="#i-' + n + '"/></svg>';
 
-window.setTheme = (id, silent) => {
-  if (!Object.prototype.hasOwnProperty.call(THEMES, id)) id = 'sunshine';
-  try { localStorage.setItem('lp_theme', id); } catch (e) {} // soukromý režim / zablokované úložiště
-  document.documentElement.setAttribute('data-theme', id);
+// noSave: výchozí téma se neukládá (5.20), ať po přepnutí stylu platí výchozí téma nového stylu
+window.setTheme = (id, silent, noSave) => {
+  if (!Object.prototype.hasOwnProperty.call(THEMES, id)) id = isModern() ? 'dark-gold' : 'sunshine';
+  if (!noSave) try { localStorage.setItem('lp_theme', id); } catch (e) {} // soukromý režim / zablokované úložiště
+  const eff = effTheme(id), mod = isModern();
+  document.documentElement.setAttribute('data-theme', eff);
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.content = THEMES[id].tc;
+  if (tc) tc.content = mod ? MODERN_TC[eff] : THEMES[id].tc;
   const btn = document.getElementById('theme-toggle-btn');
-  if (btn) btn.textContent = THEMES[id].emoji;
+  if (btn) { if (mod) btn.innerHTML = icSvg(eff === 'dark-gold' ? 'moon' : 'sun'); else btn.textContent = THEMES[id].emoji; }
   // Zvýrazni aktivní kartu
   document.querySelectorAll('.theme-card').forEach(c => {
-    c.style.outline = c.dataset.t === id ? '3px solid ' + THEMES[id].accent : 'none';
-    c.style.transform = c.dataset.t === id ? 'scale(1.03)' : 'scale(1)';
+    c.style.outline = c.dataset.t === eff ? '3px solid ' + (mod ? 'var(--accent)' : THEMES[id].accent) : 'none';
+    c.style.transform = c.dataset.t === eff ? 'scale(1.03)' : 'scale(1)';
   });
-  if (!silent) toast(THEMES[id].emoji + ' ' + THEMES[id].label);
+  if (!silent) toast(mod ? THEMES[eff].label : THEMES[id].emoji + ' ' + THEMES[id].label);
 };
 
 window.toggleTheme = () => {
   // Aktuální téma z dokumentu (funguje i bez localStorage)
   let cur = document.documentElement.getAttribute('data-theme') || 'sunshine';
+  if (isModern()) { window.setTheme(cur === 'dark-gold' ? 'sunshine' : 'dark-gold'); return; } // Moderní: tmavý ↔ světlý
   const order = ['sunshine','tangerine','dark-gold'];
   const next = order[(order.indexOf(cur)+1) % order.length];
   window.setTheme(next);
 };
 
 function loadTheme() {
-  let saved = 'sunshine';
-  try { saved = localStorage.getItem('lp_theme') || 'sunshine'; } catch (e) {}
-  window.setTheme(saved, true); // silent — bez toastu při startu
+  let saved = null;
+  try { saved = localStorage.getItem('lp_theme'); } catch (e) {}
+  // silent — bez toastu při startu; bez uložené volby výchozí podle stylu (Moderní začíná tmavý)
+  window.setTheme(saved || (isModern() ? 'dark-gold' : 'sunshine'), true, !saved);
+}
+
+// ── STYL VZHLEDU (5.20): Domácí (bez třídy) / Moderní (html.style-modern) ──
+// Zařízení: lp_style (nastaví ho už inline skript v <head> před vykreslením); účet: profile.style (zapisuje jen volba v Nastavení
+// a nový účet). Profil bez style = účet z doby před 5.20 → Domácí, ať se stávajícím uživatelům vzhled nezmění.
+const MODERN_FONT_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap';
+const curStyle = () => isModern() ? 'modern' : 'home';
+function ensureModernFont() {
+  if (document.getElementById('lp-font-modern')) return;
+  const l = document.createElement('link');
+  l.id = 'lp-font-modern'; l.rel = 'stylesheet'; l.href = MODERN_FONT_URL;
+  document.head.appendChild(l);
+}
+function renderStyleCards() {
+  const cur = curStyle();
+  document.querySelectorAll('.style-card').forEach(b => b.setAttribute('aria-checked', String(b.dataset.a0 === cur)));
+}
+// opts.silent = bez toastu, opts.local = jen zařízení (hodnota přišla z profilu)
+function applyStyle(id, opts = {}) {
+  if (id !== 'home' && id !== 'modern') return;
+  try { localStorage.setItem('lp_style', id); } catch (e) {}
+  const changed = id !== curStyle();
+  document.documentElement.classList.toggle('style-modern', id === 'modern');
+  if (id === 'modern') ensureModernFont();
+  if (changed) {
+    loadTheme(); // barvy hlavičky, ikona přepínače, theme-color podle stylu
+    const pe = document.getElementById('pass-eye-btn'); if (pe) passEyeSet(pe);
+    const ml = document.getElementById('auth-mode-lbl'); if (ml && _authMode) ml.textContent = authModeLbl(_authMode === 'register');
+  }
+  renderStyleCards();
+  if (!opts.local && CU && prof && !_accDeleting && !_accDeleted && prof.style !== id) {
+    prof.style = id;
+    setDoc(doc(db,'users',CU.uid,'profile','main'), {style:id}, {merge:true}).catch(e => console.warn('[LP] styl profilu:', e?.code||e?.name));
+  }
+  if (!opts.silent && changed) toast(t(id === 'modern' ? 'set.style.toastModern' : 'set.style.toastHome'));
+}
+window.setStyle = id => applyStyle(id);
+// Po načtení profilu: uložený styl účtu, nebo Domácí u účtu z doby před 5.20
+function syncProfileStyle() {
+  const st = prof?.style;
+  applyStyle(st === 'home' || st === 'modern' ? st : 'home', {silent:true, local:true});
 }
 // Aplikuj téma hned při startu, ať i login obrazovka respektuje uložený vzhled
 // (modul běží až po parsování DOM, meta theme-color i #toast už existují)
 loadTheme();
+renderStyleCards();
 
 
 // ════════════════════════════════════════════════════════════
@@ -7217,6 +7355,21 @@ function isStandaloneApp() { return window.matchMedia('(display-mode: standalone
 function getPlatform() {
   if (isIOSDevice()) return 'ios';
   return /Android/i.test(navigator.userAgent || '') ? 'android' : 'desktop';
+}
+// iPhone bez push (5.20.1): 'home' = Safari místo appky z plochy (nebo iOS bez upozornění), 'token' = povoleno, ale
+// registrace push selhala; '' = v pořádku nebo jiné zařízení. Zakázané oprávnění hlásí stávající varování (wt.noPerm, Nastavení).
+function iosPushState() {
+  if (!isIOSDevice() || IS_TWA) return '';
+  if (!isStandaloneApp() || typeof Notification === 'undefined') return 'home';
+  return notifGranted() && fcmState === 'error' ? 'token' : '';
+}
+// Upozornění u zapínání připomínek (pitný režim, úkol, cíl, krmení, Nastavení → Upozornění)
+function iosPushHintHTML() {
+  const s = iosPushState();
+  if (!s) return '';
+  if (s === 'token') return `<div class="ios-push-hint" role="note"><div class="ios-push-hint-t">${tH('iph.tokenT')}</div><div>${tH('iph.token')}</div></div>`;
+  return `<div class="ios-push-hint" role="note"><div class="ios-push-hint-t"><span aria-hidden="true">📲</span> ${tH('iph.t')}</div>
+    <ol class="ios-push-steps"><li>${tH('iph.s1')}</li><li>${tH('iph.s2')}</li><li>${tH('iph.s3')}</li><li>${tH('iph.s4')}</li></ol></div>`;
 }
 // Stabilní ID zařízení — klíč v mapě fcmTokens (token se může měnit, zařízení ne)
 let memDeviceId = null;
@@ -7496,6 +7649,13 @@ async function checkNotifStatusInner() {
     [enableBtn, testBtn, testServerBtn, refreshTokenBtn].forEach(b => { if (b) b.style.display = 'none'; });
     box.style.borderColor = 'rgba(255,107,107,0.3)';
     box.innerHTML = '<div>' + tH('inapp.notif', {app: inAppName()}) + '</div><div class="inapp-row">' + inAppOpenHTML('inapp-open') + '</div>';
+    return;
+  }
+  // iPhone v Safari (5.20.1): upozornění jen z appky na ploše → návod v krocích (i když Safari Notification zná)
+  if (iosPushState() === 'home' && isIOSDevice() && !isStandaloneApp()) {
+    [enableBtn, testBtn, testServerBtn, refreshTokenBtn].forEach(b => { if (b) b.style.display = 'none'; });
+    box.style.borderColor = 'rgba(255,107,107,0.3)';
+    box.innerHTML = iosPushHintHTML();
     return;
   }
   if (typeof Notification === 'undefined') {
@@ -9180,6 +9340,7 @@ function wtOnbHTML(){
     <div class="wt-chips" role="group" aria-labelledby="wt-onb-q">${chips}</div>
     <p class="wt-onb-t">${tH('wt.onb.cups',{list:WT_DEF.cups.map(c=>c.emoji+' '+fmtMl(c.ml)).join(' · ')})}</p>
     <label class="wt-check"><input type="checkbox" ${_wtOnbRem?'checked':''} onchange="wtOnbRem(this.checked)"><span>${tH('wt.onb.rem')}</span></label>
+    ${iosPushHintHTML()}
     <button type="button" class="btn-p" onclick="wtOnbStart()">${tH('wt.onb.start')}</button>
   </section>`;
 }
@@ -9285,6 +9446,7 @@ function renderWaterSettings(){
     ${wtHabitSecHTML(w)}
     <div class="wt-sec" id="wt-sec-rem">
       <div class="togrow"><div class="toginf"><div class="tognm wt-sec-h">${tH('wt.rem')}</div></div><label class="togswitch"><input type="checkbox" data-wf="rem" ${w.remind?'checked':''} aria-label="${tH('wt.remOn')}" onchange="wtRemOn(this.checked)"><span class="togsl"></span></label></div>
+      ${iosPushHintHTML()}
       ${w.remind?`<div class="wt-rem-det">
         <div class="wt-row"><span>${tH('wt.remWhen')}</span>${tp('wt-from',w.from,'wt.remFrom')}<span aria-hidden="true">–</span>${tp('wt-to',w.to,'wt.remTo')}</div>
         <div class="wt-warn" id="wt-hours-warn" role="status"${wtHoursBad(w)?'':' hidden'}>${wtHoursBad(w)?tH('wt.badHours',{v:wtHoursMin(w)}):''}</div>
@@ -12525,6 +12687,7 @@ function initLoginScreen(){
   // iPhone v Safari (5.16): pozvánka platí jen tady, ne v appce z plochy
   const ios=document.getElementById('auth-inv-ios'); if(ios) ios.hidden=!(inv&&isIOSDevice()&&!isStandaloneApp()&&!IN_APP_BROWSER);
   initVerifiedNote();
+  if(isModern()){ const pe=document.getElementById('pass-eye-btn'); if(pe) passEyeSet(pe); } // ikona místo emoji (5.20)
   document.documentElement.classList.remove('lp-boot'); // tlačítka přihlášení už fungují
   initInAppBrowser();
 }
@@ -17648,6 +17811,11 @@ async function consumePendingOpen() {
   } catch(e) { console.warn('[LP] otevření z notifikace:', e?.name); }
   finally { _openBusy = false; }
 }
+// Ping ze sw.js (5.20.1): je stránka opravdu vidět? iOS hlásí appku na pozadí jako viditelnou, zamrzlá stránka neodpoví
+// a SW pak ukáže notifikaci sám (jinak by se objevila až po otevření appky)
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
+  if(ev.data && ev.data.type === 'LP_VIS' && ev.ports && ev.ports[0]) ev.ports[0].postMessage(document.visibilityState === 'visible');
+});
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
   const d = ev.data;
   if(d && d.type === 'HABIT_SNOOZE') { handleHabitSnooze(d); return; } // „⏰ Za 15 min“ z lokální připomínky (5.01)
@@ -20249,6 +20417,7 @@ function tkEdRender(focusSel) {
     <div class="tk-ed-row"><label for="tk-time">⏰ ${tH('tk.time')}</label><input class="finp time-picker-inp tk-ed-inp" type="text" readonly inputmode="none" data-time-picker role="button" aria-haspopup="dialog" placeholder="--:--" autocomplete="off" id="tk-time" value="${esc(e.dueT || '')}" onchange="tkEdTime(this.value)"${e.due ? '' : ' disabled'}></div>
     <label class="tk-ed-row tk-ed-tg"><span>🔔 ${tH('tk.remind')}</span><input type="checkbox" id="tk-rem"${e.rem && e.due ? ' checked' : ''}${e.due ? '' : ' disabled'} onchange="tkEdSet('rem',this.checked)"></label>
     <div class="tk-sub">${e.due ? (e.dueT ? tH('tk.remAt', {time: e.dueT}) : tH('tk.remAm', {time: morning})) : tH('tk.remNoDate')}</div>
+    ${e.rem && e.due ? iosPushHintHTML() : ''}
     ${!e.gid || e.star0 ? `<label class="tk-ed-row tk-ed-tg"><span>🎯 ${tH('tk.star')}</span><input type="checkbox" id="tk-star"${e.star && e.due ? ' checked' : ''}${e.due ? '' : ' disabled'} onchange="tkEdSet('star',this.checked)"></label>
     <div class="tk-sub">${tH(e.gid ? 'tk.starGrp' : 'tk.starHint')}</div>` : ''}
     <div class="tk-sub">📋 ${tH('tk.list', {name: (e.gid ? grpEmoji(e.gid) + ' ' : '') + cutName(e.ln, 40)})}</div>
@@ -20880,6 +21049,7 @@ function glMenuRender(focusSel) {
       <button type="button" class="tk-x" onclick="document.getElementById('m-goal')?.remove()" aria-label="${tH('common.close')}">✕</button></div>
     <div class="tk-ed-row"><label for="gl-m-from">${tH('gl.menu.from')}</label>${tp('gl-m-from', glT(), 't')}</div>
     <label class="tk-ed-row tk-ed-tg"><span>${tH('gl.menu.push')}</span><input type="checkbox" id="gl-m-push"${push ? ' checked' : ''} onchange="glMenuSet('push',this.checked)"></label>
+    ${push ? iosPushHintHTML() : ''}
     ${push ? `<div class="tk-sub">${tH('gl.menu.pushHint', {time: glPt()})}</div>
       <div class="tk-ed-row"><label for="gl-m-pt">${tH('gl.menu.pushTime')}</label>${tp('gl-m-pt', glPt(), 'pt')}</div>
       ${(Number(c.quiet) || 0) >= 3 ? `<div class="tk-sub">${tH('gl.menu.quiet')}</div>` : ''}` : ''}
@@ -22063,7 +22233,7 @@ function petFeedBody() {
   box.innerHTML = s.times.map((tm, i) => '<div class="pet-feed-trow"><label class="flbl" for="pft-' + i + '" id="pft-l' + i + '"><span aria-hidden="true">' + PET_FEED_SLOT_EM[feedSlotKey(tm)] + '</span> ' + esc(feedSlotName(tm)) + '</label>'
       + '<input class="finp time-picker-inp" type="text" readonly inputmode="none" data-time-picker role="button" aria-haspopup="dialog" data-time-clear="0" autocomplete="off" id="pft-' + i + '" data-a0="' + i + '" value="' + esc(tm) + '" onchange="petFeedTimeIn(this.dataset.a0)"></div>').join('')
     + (s.times.length ? '<label class="pet-check"><input type="checkbox" id="pft-rem"' + (on ? ' checked' : '') + '> ' + tH('pet.feed.remind') + '</label>'
-      + (p._gid ? '<p class="pet-hint">' + tH('pet.feed.remindHint') + '</p>' : '') : '<p class="pet-hint">' + tH('pet.feed.freeHint') + '</p>');
+      + (p._gid ? '<p class="pet-hint">' + tH('pet.feed.remindHint') + '</p>' : '') + iosPushHintHTML() : '<p class="pet-hint">' + tH('pet.feed.freeHint') + '</p>');
 }
 window.petFeedN = v => {
   const s = _petFeedSet, n = Number(v);
@@ -23737,7 +23907,7 @@ const bnmOffTile=m=>`<button type="button" class="bn-more-item bnm-off" data-a0=
 // Sekce Nastavení pro hledání: [id prvku, klíč názvu, další klíče k prohledání]
 const SET_FIND=[['set-sec-profile','set.profile.title',['set.profile.name','set.profile.changeAv']],['set-sec-mods','set.mods.title',['set.nav.title','set.mods.dash']],
   ['set-sec-notif','set.notif.title',['set.notif.which','set.notif.yday','set.notif.weekly','set.notif.grpT']],['setgrp-gn','set.notif.grpT',['gn.quiet']],
-  ['set-sec-groups','set.groups.title',['set.groups.joinCode']],['set-sec-look','set.look.title',['set.theme.dark','set.theme.light','set.theme.orange']],
+  ['set-sec-groups','set.groups.title',['set.groups.joinCode']],['set-sec-look','set.look.title',['set.style.title','set.style.home','set.style.modern','set.theme.dark','set.theme.light','set.theme.orange']],
   ['set-lang-t','set.lang.title',[]],['set-sec-simple','set.simple.title',[]],['set-game','set.adv.t',['set.adv.d']],['set-sec-tour','set.tour.title',[]],
   ['set-sec-share','set.share.title',[]],['set-sec-contact','set.contact.title',[]],['set-account','set.account.title',['set.account.export','set.account.delete']],
   ['set-sec-logout','set.logout.title',['set.logout.btn']]];

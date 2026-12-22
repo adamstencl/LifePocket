@@ -4,6 +4,45 @@
 // (data má pod FCM_MSG) a jeho vlastní handler by jen otevřel odkaz; tenhle běží první a zastaví ho.
 self.addEventListener('notificationclick', onNotifClick);
 
+// Push s "notification" (5.20.1): iOS hlásí appku na pozadí (v přepínači aplikací) jako viditelnou, Firebase SDK pak
+// notifikaci neukáže, jen ji pošle stránce, a zamrzlá stránka ji zobrazila až po otevření appky. Rozhoduje proto tenhle
+// handler (registrovaný před SDK, to už se nespustí): stránka, která je opravdu vidět, odpoví na ping do 1,5 s → zpráva
+// jde stránce jako z SDK (onMessage → showForegroundPush), jinak se notifikace ukáže hned (jako SDK na pozadí).
+// Datové zprávy bez "notification" dál zpracuje SDK (onBackgroundMessage níž).
+self.addEventListener('push', e => {
+  let p = null;
+  try { p = e.data ? e.data.json() : null; } catch (err) { p = null; }
+  if (!p || typeof p !== 'object' || !p.notification || typeof p.notification !== 'object') return;
+  e.stopImmediatePropagation();
+  e.waitUntil(lpPush(p));
+});
+const VIS_PING_MS = 1500;
+function pingVisible(c) {
+  return new Promise(res => {
+    const ch = new MessageChannel();
+    const done = v => { clearTimeout(t); ch.port1.close(); res(v); };
+    const t = setTimeout(() => done(false), VIS_PING_MS);
+    ch.port1.onmessage = ev => done(ev.data === true);
+    try { c.postMessage({type: 'LP_VIS'}, [ch.port2]); } catch (err) { done(false); }
+  });
+}
+async function lpPush(p) {
+  const list = await self.clients.matchAll({type: 'window', includeUncontrolled: true}).catch(() => []);
+  const vis = list.filter(c => c.visibilityState === 'visible' && !String(c.url).startsWith('chrome-extension://'));
+  if (vis.length && (await Promise.all(vis.map(pingVisible))).some(Boolean)) {
+    // stejný tvar jako zpráva SDK (isFirebaseMessaging, messageType 'push-received')
+    p.isFirebaseMessaging = true; p.messageType = 'push-received';
+    list.forEach(c => { try { c.postMessage(p); } catch (err) {} });
+    return;
+  }
+  // stejně jako SDK: data notifikace pod FCM_MSG (čte je onNotifClick)
+  const n = Object.assign({}, p.notification);
+  n.data = {FCM_MSG: p};
+  await self.registration.showNotification(n.title || 'LifePocket', n);
+  const d = p.data || {};
+  if (staleHabitPush(d)) await closeStaleHabit(d);
+}
+
 // Firebase pro push notifikace — obaleno v try-catch aby SW přežil výpadek CDN
 let fmsg = null;
 try {
@@ -70,7 +109,7 @@ if (fmsg) fmsg.onBackgroundMessage(payload => {
   return self.registration.showNotification(d.title || 'LifePocket', opts);
 });
 
-const CACHE = 'lifepocket-v127';
+const CACHE = 'lifepocket-v129';
 // Neměnné soubory z CDN (Firebase SDK s verzí v adrese, soubory fontů): cache-first, přežije update SW (4.74)
 const CDN_CACHE = 'lp-cdn-v1';
 const isImmutableCdn = u => u.startsWith('https://www.gstatic.com/firebasejs/') || u.startsWith('https://fonts.gstatic.com/');

@@ -456,6 +456,8 @@ function isTimeMatch(h, m, timeStr) {
 
 // Platnost připomínek v sekundách (webpush TTL, 4.96)
 const TTL_HABIT = 1800, TTL_DIGEST = 3600, TTL_EVENT = 3600, TTL_BDAY = 6 * 3600;
+// Připomínka pití (5.20.1): dřív bez TTL → telefon offline ji dostal klidně o hodiny později; další přijde za interval
+const TTL_WATER = 1800;
 
 // options.quiet: souhrn (např. večerní ze skupiny) – při nahrazení starší notifikace se stejným tagem nezvoní znovu
 // a doručuje se s normální prioritou; ostatní (připomínky, události, změny) zvoní a vibrují podle nastavení telefonu
@@ -2239,7 +2241,7 @@ exports.sendScheduledNotifications = onSchedule(
               // Dedup klíč dřív než push (jako kurzory skupin): když zápis selže, nic se neposílá → nikdy dvakrát
               await db.doc(`users/${uid}/profile/main`).update({waterSent: wr.sent});
               // Tlačítko „+2 dl“ (4.67): at = jedinečný čas odeslání, klient podle něj zápis nezdvojí (lp_wt_seen)
-              const opt = {data: {open: 'water', date: today}, sticky: false};
+              const opt = {data: {open: 'water', date: today}, sticky: false, ttl: TTL_WATER};
               if (v.drink) {
                 const at = Date.now();
                 opt.data.drink = v.drink;

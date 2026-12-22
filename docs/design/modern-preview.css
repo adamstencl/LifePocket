@@ -1,0 +1,239 @@
+/* ════════════════════════════════════════════════════════════════════════
+   LifePocket – PROTOTYP stylu „Moderní“ (návrh, NENÍ součástí appky)
+   Popis a zdůvodnění: docs/NAVRH-VZHLED-MODERNI.md
+   Použití v náhledu: <html class="style-modern" data-theme="…"> + tento soubor
+   za style.css. Vše je pod html.style-modern → styl „Domácí“ se nemění.
+   Prototyp přebíjí natvrdo zapsaná písma (!important). Při implementaci se
+   v style.css zavedou proměnné --font-ui / --font-display a !important zmizí.
+   ════════════════════════════════════════════════════════════════════════ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap');
+
+/* ── 1. TOKENY ─────────────────────────────────────────────────────────── */
+html.style-modern{
+  --font-ui:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  /* typografická škála (px): 12 · 13 · 15 · 17 · 20 · 24 · 28 */
+  --fs-xs:12px;--fs-sm:13px;--fs-md:15px;--fs-lg:17px;--fs-xl:20px;--fs-2xl:24px;--fs-3xl:28px;
+  --lh-tight:1.25;--lh-body:1.5;
+  /* rozestupy po 4 px */
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;
+  /* rádiusy: jen 4 hodnoty */
+  --r-sm:8px;--r-md:12px;--r-lg:16px;--r-pill:999px;
+  --radius:12px;--radius-lg:16px;--radius-sm:8px;
+  --orb-opacity:0;
+}
+/* Světlá varianta (z motivů sunshine a tangerine; akcent zůstává podle motivu) */
+html.style-modern[data-theme="sunshine"],
+html.style-modern[data-theme="tangerine"]{
+  --bg:#f6f5f3;--card:#ffffff;--card2:#f3f2ef;--card3:#e9e7e3;
+  --border:#e6e4df;--border2:#d6d3cd;
+  --text:#1c1b19;--text1:#1c1b19;--text2:#57534e;--text3:#6f6a64;
+  --green:#15803d;--red:#b91c1c;--blue:#1d4ed8;
+  --shadow:0 1px 2px rgba(28,25,23,.05),0 1px 3px rgba(28,25,23,.06);
+  --shadow-lg:0 12px 32px rgba(28,25,23,.12);
+  --on-green:#fff;
+  --m-scrim:rgba(28,25,23,.40);
+  --m-nav-bg:rgba(255,255,255,.97);
+}
+html.style-modern[data-theme="sunshine"]{
+  --accent:#b45309;--accent2:#b45309;--accent-text:#a14a07;--on-accent:#ffffff;
+  --m-accent-soft:#fdf1e2;
+}
+html.style-modern[data-theme="tangerine"]{
+  --accent:#c2410c;--accent2:#c2410c;--accent-text:#b03b0b;--on-accent:#ffffff;
+  --m-accent-soft:#fdece3;
+}
+/* Tmavá varianta (z dark-gold); pozadí = theme-color #0f0f12 */
+html.style-modern[data-theme="dark-gold"]{
+  --bg:#0f0f12;--card:#18181c;--card2:#202025;--card3:#2a2a30;
+  --border:#2a2a31;--border2:#3a3a42;
+  --text:#f4f4f5;--text1:#f4f4f5;--text2:#a1a1aa;--text3:#8e8e98;
+  --accent:#f2b544;--accent2:#f2b544;--accent-text:#f2b544;--on-accent:#1a1408;
+  --green:#4ade80;--red:#f87171;--blue:#60a5fa;--on-green:#0f0f12;
+  --shadow:none;--shadow-lg:0 16px 40px rgba(0,0,0,.5);
+  --m-accent-soft:rgba(242,181,68,.14);
+  --m-scrim:rgba(0,0,0,.6);
+  --m-nav-bg:rgba(24,24,28,.97);
+}
+
+/* ── 2. PÍSMO A ZÁKLAD ─────────────────────────────────────────────────── */
+html.style-modern body,
+html.style-modern body *:not(code):not(pre):not(kbd){font-family:var(--font-ui)!important}
+/* kurzíva jen tam, kde ji chce obsah (citace), ne v nadpisech a tlačítkách */
+html.style-modern body *{font-style:normal}
+html.style-modern em,html.style-modern i,html.style-modern blockquote{font-style:italic}
+html.style-modern body{font-size:var(--fs-md);line-height:var(--lh-body);letter-spacing:-.005em;font-feature-settings:'cv11','ss03'}
+html.style-modern .orb{display:none}
+/* přechodové výplně textu (gradient clip) → plná barva */
+html.style-modern .ptitle,html.style-modern .hlogo,html.style-modern .logo-name{
+  background:none!important;-webkit-text-fill-color:currentColor!important;color:var(--text);animation:none}
+
+/* ── 3. HLAVIČKA ───────────────────────────────────────────────────────── */
+html.style-modern .hdr,
+html.style-modern[data-theme] .hdr{background:var(--m-nav-bg)!important;border-bottom:1px solid var(--border)!important;box-shadow:none!important}
+/* prototyp: logo bez ✨ (při implementaci se změní text v index.html na ikonu + název) */
+html.style-modern .hlogo{font-size:0!important;display:flex;align-items:center;gap:8px;min-height:44px}
+html.style-modern .hlogo::before{content:'';width:28px;height:28px;border-radius:8px;background:url(/img/app-icon.jpg) center/cover}
+html.style-modern .hlogo::after{content:'LifePocket';font-size:17px;font-weight:700;letter-spacing:-.02em;color:var(--text)}
+html.style-modern .upill{background:var(--card);border-color:var(--border);min-height:40px}
+html.style-modern .upill span{font-size:var(--fs-sm);font-weight:500;color:var(--text)}
+
+/* ── 4. NADPISY ────────────────────────────────────────────────────────── */
+html.style-modern .ptitle{font-size:var(--fs-2xl)!important;font-weight:700;letter-spacing:-.02em;line-height:var(--lh-tight)}
+html.style-modern .gh>span:first-child{font-size:22px!important}
+html.style-modern .dgreet{font-size:var(--fs-3xl);font-weight:700;letter-spacing:-.025em;line-height:1.15;margin-bottom:var(--sp-1)}
+html.style-modern .dgreet span{color:var(--accent-text)}
+html.style-modern .d-date-lbl{font-size:var(--fs-sm);color:var(--text2);font-weight:500;text-transform:none}
+html.style-modern .stitle{font-size:var(--fs-2xl);font-weight:700;letter-spacing:-.02em}
+html.style-modern .setsec-t{font-size:var(--fs-lg);font-weight:600;letter-spacing:-.01em}
+html.style-modern .setsec-d,html.style-modern .togds{font-size:var(--fs-sm);color:var(--text2);line-height:1.4}
+html.style-modern .tognm{font-size:var(--fs-md);font-weight:500}
+html.style-modern .sec-lbl,html.style-modern .dw-title,html.style-modern .shop-cat-label{
+  font-size:var(--fs-xs)!important;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
+html.style-modern .cal-month-lbl,html.style-modern .habit-day-lbl{font-size:var(--fs-lg)!important;font-weight:600;color:var(--text)!important;letter-spacing:-.01em}
+html.style-modern .habit-group-title{font-size:var(--fs-md);font-weight:600}
+html.style-modern .avsnm,html.style-modern .avpnm{font-weight:600;color:var(--text)}
+
+/* ── 5. TLAČÍTKA ───────────────────────────────────────────────────────── */
+html.style-modern .btn-p,
+html.style-modern[data-theme] .btn-p{
+  background:var(--accent)!important;color:var(--on-accent)!important;border:none;border-radius:var(--r-md);
+  min-height:48px;padding:0 var(--sp-5);font-size:var(--fs-md)!important;font-weight:600;letter-spacing:0;
+  box-shadow:none!important;transition:filter .15s,transform .1s}
+html.style-modern .btn-p:hover{transform:none;filter:brightness(1.06)}
+html.style-modern .btn-p:active{transform:scale(.98)}
+html.style-modern .btn-s,html.style-modern .btn-chav,html.style-modern .cal-nav-btn,html.style-modern .shop-mic{
+  background:var(--card);border:1px solid var(--border2);border-radius:var(--r-md);color:var(--text);
+  font-size:var(--fs-md);font-weight:500;min-height:44px}
+html.style-modern .btn-sv,html.style-modern .invite-hint-btn,html.style-modern .cta-inv-b{
+  background:var(--accent);color:var(--on-accent);border-radius:var(--r-md);font-weight:600;min-height:44px;box-shadow:none}
+html.style-modern .wt-intro-later{color:var(--text2);font-weight:500}
+html.style-modern .lp-have{color:var(--text)}
+
+/* ── 6. KARTY A PLOCHY: jeden rádius, jeden okraj, jemný stín ───────────── */
+html.style-modern .dw,html.style-modern .gcard,html.style-modern .setsec,html.style-modern .habit-group,
+html.style-modern .cal-grid-wrap,html.style-modern .health-section,html.style-modern .recipe-card,
+html.style-modern .modtile,html.style-modern .add-habit-wrap,html.style-modern .cook-prompt-wrap,
+html.style-modern[data-theme] .setsec,html.style-modern[data-theme] .gcard,html.style-modern[data-theme] .modtile{
+  background:var(--card)!important;border:1px solid var(--border)!important;border-radius:var(--r-lg)!important;box-shadow:var(--shadow)!important}
+html.style-modern .dw{padding:var(--sp-4);margin-bottom:var(--sp-3)}
+html.style-modern .setsec{padding:var(--sp-5)}
+/* řádky seznamů: menší rádius, bez stínu */
+html.style-modern .shop-item,html.style-modern .ev-card,html.style-modern .habit-card,
+html.style-modern[data-theme] .habit-card{
+  background:var(--card)!important;border:1px solid var(--border)!important;border-radius:var(--r-md)!important;box-shadow:none!important}
+html.style-modern .shop-item-name,html.style-modern .ev-name,html.style-modern .habit-name{font-size:var(--fs-md);font-weight:500;color:var(--text)}
+html.style-modern .ev-date,html.style-modern .habit-streak{font-size:var(--fs-sm);color:var(--text2)}
+html.style-modern .shop-item-qty{background:var(--card2);border:1px solid var(--border);border-radius:var(--r-pill);font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+html.style-modern .shop-item-qty.empty{border-style:dashed;color:var(--text3);font-weight:500}
+/* Parťák na Domů: bez silného oranžového rámu */
+html.style-modern .avbanner,html.style-modern[data-theme] .avbanner{
+  background:var(--card)!important;border:1px solid var(--border)!important;border-radius:var(--r-lg);box-shadow:var(--shadow)!important}
+html.style-modern .avtxt{background:var(--card2);border:none;border-radius:var(--r-md);font-size:14px;line-height:1.45;color:var(--text)}
+html.style-modern .avsnm{color:var(--accent-text)}
+/* skupiny návyků: barevné rámy pryč, barva jen jako tečka u nadpisu (emoji zůstává) */
+html.style-modern .habit-group{border-color:var(--border)!important;overflow:hidden}
+html.style-modern .habit-group .habit-group-header{border-left:none!important;background:var(--card)}
+html.style-modern .habit-group-body{background:var(--card2)!important}
+html.style-modern .habit-group-count{background:var(--card2);border:none;color:var(--text2);font-weight:600}
+/* nápovědy a nabídky: místo přerušovaných rámů a pruhů jemně podbarvená plocha */
+html.style-modern .mod-hint{background:var(--card);border:1px solid var(--border);border-left:1px solid var(--border);border-radius:var(--r-md);padding:var(--sp-3) var(--sp-1) var(--sp-3) var(--sp-3)}
+html.style-modern .mod-hint-t{font-size:var(--fs-md);font-weight:600}
+html.style-modern .mod-hint-d{font-size:var(--fs-sm);color:var(--text2);line-height:1.45}
+html.style-modern .invite-hint,html.style-modern .cta-tip{
+  background:var(--m-accent-soft);border:1px solid transparent;border-radius:var(--r-lg)}
+html.style-modern .invite-hint-t{font-size:var(--fs-md);font-weight:600}
+html.style-modern .invite-hint-d{font-size:var(--fs-sm);color:var(--text2)}
+html.style-modern .add-habit-toggle{border:1px dashed var(--border2);border-radius:var(--r-md);background:transparent;color:var(--text);font-weight:500;min-height:48px}
+/* zavírací křížky a ikonová tlačítka: stejná barva, plocha 44 px */
+html.style-modern .mod-hint-x,html.style-modern .invite-hint-x,html.style-modern .cta-tip-x,
+html.style-modern .shop-item-del,html.style-modern .ev-del{color:var(--text3);min-width:44px;min-height:44px}
+/* průběh */
+html.style-modern .dw-pbar,html.style-modern .gbar{background:var(--card3);height:6px;border-radius:var(--r-pill)}
+
+/* ── 7. POLE A ČIPY ────────────────────────────────────────────────────── */
+html.style-modern .finp,html.style-modern .setinp,html.style-modern .cinp,
+html.style-modern[data-theme] .setinp{
+  background:var(--card)!important;border:1px solid var(--border2)!important;border-radius:var(--r-md);
+  min-height:48px;padding:0 var(--sp-4);font-size:16px;color:var(--text)}
+html.style-modern textarea.finp{padding:var(--sp-3) var(--sp-4)}
+html.style-modern .finp:focus,html.style-modern .setinp:focus{border-color:var(--accent)!important;box-shadow:0 0 0 3px var(--m-accent-soft)!important}
+html.style-modern .flbl,html.style-modern .setlbl{font-size:var(--fs-sm);font-weight:600;color:var(--text);letter-spacing:0;margin-bottom:6px}
+html.style-modern .set-jump-b,html.style-modern .hb-pend-chip,html.style-modern .tk-chip,html.style-modern .lp-mods li{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--r-pill);color:var(--text);
+  font-size:var(--fs-sm);font-weight:500;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px}
+html.style-modern .lp-mods li{min-height:36px}
+/* segmentový přepínač */
+html.style-modern .cook-tabs{background:var(--card3);border:none;border-radius:var(--r-md);padding:3px}
+html.style-modern .cook-tab{font-size:var(--fs-sm);font-weight:600;color:var(--text2);border-radius:9px}
+html.style-modern .cook-tab.active{background:var(--card);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+html.style-modern .togswitch input:checked+.togsl{background:var(--accent)}
+
+/* ── 8. KALENDÁŘ ───────────────────────────────────────────────────────── */
+html.style-modern .cal-cell{font-size:var(--fs-md);font-weight:500;border-radius:var(--r-pill)}
+html.style-modern .cal-cell.today{background:var(--accent);color:var(--on-accent)!important;border-color:transparent;font-weight:700}
+html.style-modern .cal-day-names{font-size:var(--fs-xs);font-weight:600;color:var(--text3)}
+
+/* ── 9. SPODNÍ LIŠTA: jednotné ikony (SVG maska), aktivní „pilulka“ ─────── */
+html.style-modern .bottom-nav,html.style-modern[data-theme] .bottom-nav{
+  background:var(--m-nav-bg)!important;border-top:1px solid var(--border)!important;box-shadow:none}
+html.style-modern .bnbtn{position:relative;color:var(--text2);gap:4px;padding-top:6px}
+html.style-modern .bnbtn .bn-em{font-size:0!important;width:24px;height:24px;background:currentColor;
+  -webkit-mask:var(--ic) center/24px 24px no-repeat;mask:var(--ic) center/24px 24px no-repeat;transform:none!important;position:relative;z-index:1}
+html.style-modern .bnbtn.active::before{content:'';position:absolute;top:2px;left:50%;width:56px;height:32px;margin-left:-28px;border-radius:var(--r-pill);background:var(--m-accent-soft)}
+html.style-modern .bnbtn.active{color:var(--accent-text)}
+html.style-modern .bnbtn .bn-lbl{font-size:var(--fs-xs);font-weight:500;color:var(--text2)}
+html.style-modern .bnbtn.active .bn-lbl{font-weight:600;color:var(--text)}
+/* panel Více: dlaždice jako karty */
+html.style-modern .bn-more-panel{background:var(--card);border-radius:20px 20px 0 0}
+html.style-modern .bn-more-item{border-radius:var(--r-md);background:var(--card2);border-color:var(--border);font-size:var(--fs-sm);font-weight:500}
+
+/* ── 10. OKNA → spodní list na telefonu ────────────────────────────────── */
+html.style-modern .moverlay,html.style-modern[data-theme] .moverlay{background:var(--m-scrim)!important;backdrop-filter:none}
+html.style-modern .modal,html.style-modern[data-theme] .modal{background:var(--card)!important;border:1px solid var(--border)!important;border-radius:20px;box-shadow:var(--shadow-lg)}
+@media(max-width:640px){
+  html.style-modern .moverlay{align-items:flex-end;padding:0;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:var(--keyboard-offset,0px)}
+  html.style-modern .modal{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0;border-bottom:none!important;
+    padding:var(--sp-2) var(--sp-5) calc(var(--sp-5) + env(safe-area-inset-bottom));animation:mSheet .28s cubic-bezier(.2,.8,.2,1) both}
+  html.style-modern .modal::before{content:'';display:block;width:36px;height:4px;border-radius:2px;background:var(--border2);margin:0 auto var(--sp-4)}
+}
+@keyframes mSheet{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+html.style-modern .modal .stitle,html.style-modern .modal h2,html.style-modern .modal h3{font-size:var(--fs-xl)!important;font-weight:700;letter-spacing:-.015em}
+html.style-modern .toast,html.style-modern[data-theme] .toast{background:var(--text)!important;color:var(--bg)!important;border:none!important;border-radius:var(--r-md);font-weight:500}
+
+/* ── 11. ÚVODNÍ STRÁNKA A PŘIHLÁŠENÍ ───────────────────────────────────── */
+html.style-modern #s-login{background:var(--bg)}
+@media(max-width:640px){
+  html.style-modern .lp-card,html.style-modern[data-theme] .lp-card{background:transparent!important;border:none;box-shadow:none!important;padding:var(--sp-6) var(--sp-1);backdrop-filter:none}
+}
+html.style-modern .lp-brand .app-icon{width:40px;height:40px;border-radius:10px;box-shadow:none}
+html.style-modern .lp-brand .logo-name{font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--text)}
+html.style-modern .lp-hero{font-size:34px;font-weight:800;letter-spacing:-.035em;line-height:1.08;margin:var(--sp-6) 0 var(--sp-3)}
+html.style-modern .lp-sub{text-wrap:pretty;font-size:var(--fs-lg);line-height:1.5;color:var(--text2);margin-bottom:var(--sp-6)}
+html.style-modern .lp-ctas .btn-p{min-height:52px;font-size:var(--fs-lg)!important}
+html.style-modern .lp-trust{font-size:var(--fs-sm);font-weight:500;color:var(--text2)}
+html.style-modern .lp-sec{font-size:var(--fs-xl);font-weight:700;color:var(--text);letter-spacing:-.015em;margin-top:var(--sp-8);margin-bottom:var(--sp-3);text-align:left}
+html.style-modern .lp-benefits{gap:0;background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--shadow)}
+html.style-modern .lp-benefit{background:none;border:none;border-radius:0;border-bottom:1px solid var(--border);padding:var(--sp-4)}
+html.style-modern .lp-benefit:last-child{border-bottom:none}
+html.style-modern .lp-b-t{font-size:var(--fs-md);font-weight:600}
+html.style-modern .lp-b-d{font-size:var(--fs-md);color:var(--text2);line-height:1.5}
+html.style-modern .lp-mods{justify-content:flex-start}
+html.style-modern .google-btn{border:1px solid var(--border2);border-radius:var(--r-md);font-size:var(--fs-md);font-weight:600;min-height:48px;box-shadow:none!important}
+html.style-modern .lp-back{color:var(--text2);font-weight:500}
+
+/* ── 12. IKONY SPODNÍ LIŠTY (Lucide, licence ISC; jen pro prototyp jako data URI) ── */
+html.style-modern #bn-dashboard{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/%3E%3Cpath d='M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E")}
+html.style-modern #bn-avatar{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z'/%3E%3Cpath d='M8 12h.01M12 12h.01M16 12h.01'/%3E%3C/svg%3E")}
+html.style-modern #bn-habits{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E")}
+html.style-modern #bn-calendar{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")}
+html.style-modern #bn-shopping{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='21' r='1'/%3E%3Ccircle cx='19' cy='21' r='1'/%3E%3Cpath d='M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12'/%3E%3C/svg%3E")}
+html.style-modern #bn-goals{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E")}
+html.style-modern #bn-journal{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7v14'/%3E%3Cpath d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'/%3E%3C/svg%3E")}
+html.style-modern #bn-cooking{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2'/%3E%3Cpath d='M7 2v20'/%3E%3Cpath d='M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7'/%3E%3C/svg%3E")}
+html.style-modern #bn-mealplan{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2'/%3E%3Cpath d='M7 2v20'/%3E%3Cpath d='M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7'/%3E%3C/svg%3E")}
+html.style-modern #bn-checklist{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 17 2 2 4-4'/%3E%3Cpath d='m3 7 2 2 4-4'/%3E%3Cpath d='M13 6h8M13 12h8M13 18h8'/%3E%3C/svg%3E")}
+html.style-modern #bn-water{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z'/%3E%3C/svg%3E")}
+html.style-modern #bn-finance{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1'/%3E%3Cpath d='M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4'/%3E%3C/svg%3E")}
+html.style-modern #bn-pets{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'/%3E%3C/svg%3E")}
+html.style-modern #bn-settings{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4'/%3E%3C/svg%3E")}
+html.style-modern #bn-more{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='7' height='7' x='3' y='3' rx='1'/%3E%3Crect width='7' height='7' x='14' y='3' rx='1'/%3E%3Crect width='7' height='7' x='14' y='14' rx='1'/%3E%3Crect width='7' height='7' x='3' y='14' rx='1'/%3E%3C/svg%3E")}

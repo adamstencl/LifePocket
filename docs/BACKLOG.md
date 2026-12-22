@@ -261,3 +261,23 @@
 - Dlouhý název + poznámka: cutName může uříznout „)“ → duplicita/kategorie s poznámkou.
 - 🎤 při otevřeném listu: aria-disabled.
 - Zásoby: poznámka od AI se zahazuje (jako dřív).
+
+## Z 5.20 (styl Moderní, krok 1)
+- Moderní + stará index.html bez spritu: ikony prázdné → fallback na emoji, když chybí #i-logo.
+- Přepnutí na Moderní začne světlou variantou (lp_theme='sunshine' ze starších verzí); oddělit lp_theme_m.
+- Font Moderního vkládaný skriptem: sjednotit s media=print+onload.
+- Volba stylu: radiogroup bez šipek.
+- --green ve světlém Moderním 3,77:1 – nepoužívat pro malý text.
+- Komentář v index.html: landing.mNt → m1t–m3t.
+
+## Z 5.20.1 (iPhone: zoom, nativní čas, notifikace)
+- Nativní výběr času je jen na iOS. Android: ověřit nativní picker na Samsungu (dřív přetékal), pak případně sjednotit; počítač: překreslování po change by bralo fokus při psaní.
+- Vlastní výběr času (tp-*) zůstává pro Android/PC; časy po 5 min, nativní iOS po minutách (handlery berou libovolné HH:MM).
+- Push ping (sw.js LP_VIS): ověřit na iPhonu (appka na pozadí → notifikace hned) a na Androidu, že se neztrácí upozornění v popředí.
+- showForegroundPush: připomínku pití z jiného dne nezobrazovat (jako u návyků).
+- Návod „přidat na plochu“ i u připomínky návyku a jídelníčku (teď pitný režim, úkol, cíl, krmení, Nastavení).
+- Starší pole s inline font-size 15 px (g-desc, sg-desc) přepsat do třídy.
+- (revize 5.20.1) sw.js: zastaralé komentáře u onBackgroundMessage/closeStaleHabit, větev payload.notification jako pojistka.
+- (revize 5.20.1) iosPushState: iOS < 16.4 standalone bez Notification → návod „přidej na plochu“ omylem.
+- (revize 5.20.1) LP_VIS odpovídat true jen když je navázané onMessage.
+- (revize 5.20.1) ověřit na iPhonu čekání 1,5 s na ping (případně ~800 ms).

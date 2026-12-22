@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0b0d">
+<title>Domů – mockup Tech</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="tech-preview.css">
+<script src="tech-icons.js"></script>
+<style>
+ .h-head{padding:var(--s5) var(--gutter) var(--s4);margin:0 0 0}
+ .h-day{display:flex;gap:var(--s4);align-items:center;padding:var(--s4)}
+ .h-day ul{list-style:none;margin:0;padding:0;flex:1;display:grid;gap:10px}
+ .h-day li{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);color:var(--text2)}
+ .h-day li .num{margin-left:auto;color:var(--text);font-weight:600;font-size:var(--fs-sm)}
+ .h-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .h-tile{padding:14px 14px 12px;display:flex;flex-direction:column;gap:10px;min-height:118px;text-decoration:none;color:inherit;transition:border-color var(--t)}
+ .h-tile:hover{border-color:var(--line2)}
+ .h-tile .top{display:flex;align-items:center;justify-content:space-between;color:var(--text2);font-size:var(--fs-sm);font-weight:550}
+ .h-tile .top .t-ic{width:18px;height:18px;color:var(--text3)}
+ .h-tile .v{font:600 26px/1 var(--mono);letter-spacing:-.04em;margin-top:auto}
+ .h-tile .v small{font-family:var(--f);font-size:13px;color:var(--text3);font-weight:500;letter-spacing:0}
+ .h-tile .d{font-size:var(--fs-xs);color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .h-tl .t-row{padding-left:0}
+ .h-tl .time{width:64px;flex:none;text-align:right;padding-right:12px;font:500 var(--fs-sm) var(--mono);color:var(--text2);border-right:1px solid var(--line);align-self:stretch;display:flex;align-items:center;justify-content:flex-end}
+ .h-tl .now .time{color:var(--acc-text)}
+</style>
+</head>
+<body>
+<div class="t-app">
+  <header class="t-top">
+    <div class="t-logo"><i data-i="logo"></i>LifePocket</div>
+    <button class="t-ibtn" aria-label="Oznámení"><i data-i="bell"></i></button>
+    <button class="t-ibtn" aria-label="Profil"><span class="t-avatar">J</span></button>
+  </header>
+
+  <section class="h-head t-grid">
+    <div class="t-eyebrow"><span class="t-dot ok live"></span>Ne 20. 12. · <span class="num">08:14</span> · <span class="num">−2 °C</span></div>
+    <h1 class="t-h1">Dobré ráno, Jana</h1>
+  </section>
+
+  <main class="t-main" style="padding-top:0">
+    <!-- Stav dne -->
+    <section class="t-panel" aria-label="Stav dne">
+      <div class="h-day">
+        <div class="t-ring" role="img" aria-label="Návyky dnes 2 z 5">
+          <svg viewBox="0 0 92 92"><circle class="bg" cx="46" cy="46" r="40"/><circle class="fg" cx="46" cy="46" r="40" stroke-dasharray="100.5 251.3"/></svg>
+          <div class="lbl"><b>2/5</b><span>návyky</span></div>
+        </div>
+        <ul>
+          <li><i data-i="tasks" class="dim"></i>Úkoly dnes<span class="num">1/4</span></li>
+          <li><i data-i="calendar" class="dim"></i>Další akce<span class="num acc">15:30</span></li>
+          <li><i data-i="cart" class="dim"></i>Nakoupit<span class="num">6</span></li>
+          <li><i data-i="flame" class="dim"></i>Nejdelší série<span class="num">12<span class="u">d</span></span></li>
+        </ul>
+      </div>
+      <div style="border-top:1px solid var(--line)" class="t-mate">
+        <div class="t-mate-ic"><i data-i="spark"></i></div>
+        <div>
+          <div class="who"><b>Nora</b> · AI parťák</div>
+          <p>Ještě 3 návyky. Procházku stihneš před zubařem v 15:30.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Moduly -->
+    <div class="t-sechead"><h2 class="t-h2">Přehled</h2><a href="#">Upravit</a></div>
+    <div class="h-tiles">
+      <a class="t-panel h-tile" href="#"><div class="top">Nákupy<i data-i="cart"></i></div><div class="v">6<small> položek</small></div><div class="d"><span class="t-dot ok"></span> Sdíleno · Novákovi</div></a>
+      <a class="t-panel h-tile" href="#"><div class="top">Kalendář<i data-i="calendar"></i></div><div class="v">3<small> akce dnes</small></div><div class="d">Zubař – Ema · 15:30</div></a>
+      <a class="t-panel h-tile" href="#"><div class="top">Jídelníček<i data-i="utensils"></i></div><div class="v" style="font:600 17px/1.2 var(--f);letter-spacing:-.02em">Kuřecí rizoto</div><div class="d">Dnes k večeři · 35 min</div></a>
+      <a class="t-panel h-tile" href="#"><div class="top">Cíle<i data-i="target"></i></div><div class="v">40<small> %</small></div><div class="t-bar"><i style="width:40%"></i></div><div class="d">Uběhnout 10 km</div></a>
+    </div>
+
+    <!-- Návyky -->
+    <div class="t-sechead"><h2 class="t-h2">Návyky dnes <span class="num dim" style="font-weight:500">2/5</span></h2><a href="#">Vše<i data-i="chev"></i></a></div>
+    <div class="t-panel t-rows">
+      <div class="t-row done"><button class="t-chk on" aria-label="Hotovo"><span><i data-i="check"></i></span></button><span class="emo">🧘</span><div class="grow"><div class="ttl">Ranní protažení</div></div><span class="t-chip"><i data-i="flame" class="sm"></i>12</span></div>
+      <div class="t-row done"><button class="t-chk on" aria-label="Hotovo"><span><i data-i="check"></i></span></button><span class="emo">💧</span><div class="grow"><div class="ttl">Vypít 2 l vody</div></div><span class="t-chip"><i data-i="flame" class="sm"></i>9</span></div>
+      <div class="t-row"><button class="t-chk" aria-label="Splnit"><span><i data-i="check"></i></span></button><span class="emo">🚶</span><div class="grow"><div class="ttl">Procházka 30 min</div></div><span class="t-chip"><i data-i="flame" class="sm"></i>8</span></div>
+      <div class="t-row"><button class="t-chk" aria-label="Splnit"><span><i data-i="check"></i></span></button><span class="emo">📖</span><div class="grow"><div class="ttl">Číst 10 stran</div><div class="sub">Večer</div></div><span class="t-chip"><i data-i="flame" class="sm"></i>1</span></div>
+    </div>
+
+    <!-- Dnes -->
+    <div class="t-sechead"><h2 class="t-h2">Nadcházející</h2><a href="#">Kalendář<i data-i="chev"></i></a></div>
+    <div class="t-panel t-rows h-tl">
+      <div class="t-row now"><span class="time">15:30</span><div class="grow"><div class="ttl">Zubař – Ema</div><div class="sub">Dnes · za 7 h</div></div><span class="t-dot acc" style="margin-right:12px"></span></div>
+      <div class="t-row"><span class="time">18:00</span><div class="grow"><div class="ttl">Plavání</div><div class="sub">Zítra</div></div></div>
+      <div class="t-row"><span class="time">17:00</span><div class="grow"><div class="ttl">Třídní schůzky</div><div class="sub">Út 22. 12.</div></div></div>
+    </div>
+  </main>
+
+  <nav class="t-tabbar" aria-label="Hlavní navigace">
+    <a class="t-tab" aria-current="page"><i data-i="home"></i>Domů</a>
+    <a class="t-tab"><i data-i="spark"></i>Nora</a>
+    <a class="t-tab"><i data-i="flame"></i>Návyky</a>
+    <a class="t-tab"><i data-i="calendar"></i>Kalendář</a>
+    <a class="t-tab"><i data-i="grid"></i>Více</a>
+  </nav>
+</div>
+</body>
+</html>
