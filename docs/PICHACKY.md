@@ -8,28 +8,38 @@ Samostatná malá PWA na odpracované hodiny, postavená v chatu na claude.ai (1
 
 ## Jak se to používá
 - **Píchačky:** https://lifepocket.app/pichacky/ . Přihlášení číslem a PINem (4–8 číslic, správce aspoň 6).
-- **Pípnutí:** NFC čip nebo QR kód s odkazem `https://lifepocket.app/pichacky/#pichnout`. První pípnutí spustí měření, další ho ukončí. Přes celou obrazovku se ukáže potvrzení: modré „Docházka spuštěna“, žluté „Docházka ukončena“, šedé „Už zapsáno“ (druhé načtení do minuty se ignoruje, NFC čte čip často dvakrát). Za den jde pípnout kolikrát chce (oběd = odchod + příchod).
+- **Pípnutí:** NFC čip nebo QR kód s odkazem `https://lifepocket.app/pichacky/#pichnout`. První pípnutí spustí měření, další ho ukončí. Přes celou obrazovku se ukáže potvrzení: žluté „Docházka spuštěna“, černé „Docházka ukončena“, šedé „Už zapsáno“ (druhé načtení do minuty se ignoruje, NFC čte čip často dvakrát). Za den jde pípnout kolikrát chce (oběd = odchod + příchod).
 - **Velké tlačítko** Začít/Skončit dělá totéž bez potvrzení přes obrazovku. Druhé ťuknutí (i opakovaný Enter) do 2 s po předchozím se ignoruje a tlačítko je na tu chvíli ztlumené (`PAUZA`, `klid()`; ne `disabled`, ať neuteče fokus).
-- **Jak pípnout čipem:** odkaz pod velkým tlačítkem (s modrou tečkou, dokud ho člověk jednou neotevře) a řádek v účtu otevřou spodní panel `#jakDlg`: kde má telefon anténu (Android střed zad, iPhone horní hrana) a co dělat, když se čip nenačte.
+- **Jak pípnout čipem:** odkaz pod velkým tlačítkem (s tečkou, dokud ho člověk jednou neotevře) a řádek v účtu otevřou spodní panel `#jakDlg`: kde má telefon anténu (Android střed zad, iPhone horní hrana) a co dělat, když se čip nenačte.
 - **Nálepka k čipu:** v sekci „QR kód a nálepka k čipu“ tlačítko `#pngNfc` stáhne `pichacky-nalepka-cip.png` (60 × 80 mm při 300 dpi, „Přilož telefon sem“), čip se lepí doprostřed terče. Čip nelepit přímo na kov (zárubeň, rozvaděč, lednice): anti-metal čip, nebo podložka aspoň 3–5 mm (plast, dřevo, pěna), ve výšce, kam se pohodlně přiloží telefon.
 - **Smazání profilu:** v účtu „Smazat profil a všechny záznamy“, dvoustupňově s PINem. Profil jen v telefonu (nebo s propadlým přihlášením) se smaže jen z telefonu.
+- **Přehled provozu:** https://lifepocket.app/pichacky-provoz/ (jen provozovatel služby, viz „Stránka provozu“).
 - **Správa týmu:** https://lifepocket.app/pichacky-sprava/ . Správce vidí, kdo je v práci, hodiny za měsíc, co je k opravě (chybí konec, odhad, překryv), opravuje záznamy s historií změn a stahuje výkaz CSV. Kolega se připojí sám pozvánkou `…/pichacky/#tym-KOD` a předem vidí, kdo jeho hodiny uvidí.
 
 ## Soubory
 | Soubor | Co to je |
 |---|---|
 | `pichacky/index.html` | Celá appka v jednom souboru (HTML, CSS, JS), bez SDK, jen `fetch` na funkci. |
-| `pichacky/sw.js` | Vlastní service worker se scope `/pichacky/`, cache-first s obnovou na pozadí, `CACHE=PRE+'v7'`. Při změně souborů Píchaček zvednout verzi. Obsluhuje `push` (připomínky ze serveru, `data.url` jen `/pichacky…` a nikdy `#pichnout`) a `notificationclick` (otevře nebo zaměří `data.url`, otevřenému oknu pošle `postMessage({url})`). |
+| `pichacky/sw.js` | Vlastní service worker se scope `/pichacky/`, cache-first s obnovou na pozadí, `CACHE=PRE+'v8'` (v `FILES` i písma z `fonts/`). Při změně souborů Píchaček zvednout verzi. Obsluhuje `push` (připomínky ze serveru, `data.url` jen `/pichacky…` a nikdy `#pichnout`) a `notificationclick` (otevře nebo zaměří `data.url`, otevřenému oknu pošle `postMessage({url})`). |
 | `pichacky/manifest.webmanifest` | `id`, `start_url`, `scope` = `/pichacky/`. Nikdy nepoužívat `"id":"./"`: id se počítá od kořene domény a koliduje s LifePocketem (`id:"/"`), Android pak chce LifePocket nahradit. |
-| `pichacky/qrcode.js`, písma `*.woff2`, ikony | Knihovna qrcode-generator a písma Sofia Sans / Extra Condensed lokálně. |
-| `pichacky-sprava/index.html` | Stránka správce, jeden soubor, bez service workeru, `noindex`. Písma a `qrcode.js` bere z `/pichacky/`. |
+| `pichacky/qrcode.js`, `pichacky/fonts/`, ikony | Knihovna qrcode-generator; písma Barlow 400/600/700 a Barlow Condensed 600/700 (latin + latin-ext, woff2 z npm `@fontsource/barlow` a `@fontsource/barlow-condensed` 5.3.1, licence `fonts/OFL.txt`). Staré `sofia-*.woff2` v `pichacky/` už nic nepoužívá (smazat se souhlasem). |
+| `pichacky-sprava/index.html` | Stránka správce, jeden soubor, bez service workeru, `noindex`. Písma (`/pichacky/fonts/`) a `qrcode.js` bere z `/pichacky/`. |
+| `pichacky-provoz/index.html` | Přehled provozovatele (akce `provoz`), jeden soubor, bez service workeru, `noindex`, písma z `/pichacky/fonts/`. |
 | `functions/pichacky.js` | Server: `createHandler(db, deps)`, testovatelný v node s falešnou DB. |
 | `functions/index.js` | Na konci `exports.pichacky` (europe-west1, `invoker: public`, `cors: WQ_ORIGINS`, maxInstances 5) a `exports.pichackyPripominky` (plánovaná, viz „Připomínky“). Knihovna `web-push` se načítá až při použití. |
 
 Kořenové soubory LifePocketu (app.js, sw.js, index.html, verze, CHANGELOG) se Píchaček netýkají a změna Píchaček je nemění. `firestore.rules` se neměnily: kolekce `pichacky` nemá žádné pravidlo, takže klient do ní nesmí (výchozí zákaz). Vše jde přes funkci.
 
-## Vzhled (od 22. 12. 2026)
-Neutrální šedé pozadí a bílé karty, barva nese význam: modrá = běží / spustit, jantarová = ukončit / ukončeno, upozornění (odhad, chybí konec, k opravě) tmavě jantarová `--warn`, červená jen mazání a chyby. Stav měření je jeden panel (`.panel`), který se při měření přebarví na modro; velké tlačítko má 96 px. Barvy jsou tokeny v `:root` a tmavý režim přes `@media (prefers-color-scheme:dark)`, **ne `light-dark()`** (Safari ho umí až od iOS 17.5). Tokeny a základ CSS jsou v obou souborech stejné (`<style id="ds">`), při změně upravit obě kopie. Ikony jsou SVG `data:` URI v CSS maskách, nic externího. `prefers-reduced-motion` vypíná animace (tep, odpočet na potvrzení).
+## Vzhled „reflexní vesta“ (od 22. 12. 2026)
+Bílá, inkoust `#111` a jediná reflexní žlutá `#E4F222` (`--vesta`), která znamená **měří se / v práci**. Mimo měření je žluté jen velké tlačítko Začít (132 px, „nebo přilož telefon k čipu“ je `::after`, text tlačítka JS čte jako záměr, proto do něj nic nepřidávat). Při měření se horní pás (lišta + panel) přes celou šířku přebarví na žlutou (`box-shadow` + `clip-path` na `#hero.on .top, .panel`), stav je černá pilulka s tepající žlutou tečkou a Skončit je černé (96 px) se žlutým čtvercem. Potvrzení po pípnutí `#potvrz`: spuštěno celé žluté, ukončeno černé (žlutá by tvrdila, že se dál měří), už zapsáno šedé; vlevo zarovnané, velký nadpis v Barlow Condensed, dole Hotovo a pruh odpočtu. Upozornění (odhad, chybí konec, k opravě, přes 14 h) tmavě oranžová `--warn` (`#a33a00`, na bílé 6,6 : 1), červená jen mazání a chyby. Bez stínů a přechodů (stíny jsou tokeny `none`). Logo = černý zaoblený čtverec se žlutým čtverečkem (SVG `data:` v tokenu `--logo`), ikony PNG a manifest se neměnily.
+- Písmo Barlow (text) a Barlow Condensed (čísla, velké nadpisy) **lokálně** v `/pichacky/fonts/`, `@font-face` s `font-display:swap` a `unicode-range` (latin + latin-ext kvůli češtině). Řez 500 není, místo něj 400.
+- Tokeny a základ CSS (`<style id="ds">` až po `[hidden]`/`prefers-reduced-motion`) jsou stejné v `pichacky`, `pichacky-sprava` a `pichacky-provoz` (liší se jen cesta k písmům), při změně upravit všechny tři kopie.
+- Tmavý režim přes `@media (prefers-color-scheme:dark)`, **ne `light-dark()`** (Safari ho umí až od iOS 17.5): papír `#111`, inkoust `#f2f2f2`, primární tlačítka se prohodí (světlá s tmavým písmem), žlutá zůstává signálem a nese vždy tmavé písmo.
+- Kontrast textu WCAG AA (nejnižší `--warn` na podbarvení 5,9 : 1), dotykové plochy ≥ 44 px, 320 px bez přetečení, safe-area. `prefers-reduced-motion` vypíná animace (tep, odpočet na potvrzení).
+- Nálepka k čipu (`#pngNfc`, PNG k tisku): černá na bílé, žlutý jen terč (černobíle vyjde světle šedý, text čitelný).
+
+## Stránka provozu (`/pichacky-provoz/`)
+Přehled provozovatele přes všechny firmy z akce `provoz`. Přihlášení jako ve správě: číslo + PIN → `prihlas` se `sprava:true` (klíč správy), klíč v localStorage pod `provoz-cislo` / `provoz-klic` (Píchaček ani správy se nedotýká). Stavy: 401 = přihlásit znovu, 403 „Tento účet nemá přístup k přehledu provozu.“, 412 = PIN aspoň 6 číslic (odkaz do správy, kde jde PIN změnit). Ukazuje žlutý pás „N lidí je právě v práci“, čísla Firmy / Lidé ve firmách / V práci (z `souhrn`; příjem ani počet pípnutí API nevrací, proto nejsou), „Právě v práci“ po firmách (jméno, od kdy, přes 14 h oranžově), „Potřebuje pozornost“ odvozené jen z dat odpovědi (měření přes 14 h, firma bez správce, poslední záznam starší než 7 dní) a tabulku firem (název, aktivních členů, v práci, poslední aktivita relativně, správci), na šířce do 640 px jako karty. Telefonní čísla (`vPraci[].cislo`) se nezobrazují. Obnova ručně a automaticky nejvýš jednou za minutu, jen při viditelné stránce. Uživatelský text jen přes `esc()`. Kdo má přístup: dokument `pichacky/_provoz` (postup založení viz „Data ve Firestore“).
 
 ## Data ve Firestore (kolekce `pichacky`)
 - `pichacky/{cislo}`: profil. `pin {s,h}` (scrypt + sůl), `klice {sha256(klic): použito}` (telefony), `kliceSpravy` (stránka správce, nepočítají se jako další zařízení, propadnou po 30 dnech nepoužívání), `chyb`, `zamcenoDo`, `silny` (PIN ≥ 6), `tym`, `tymuZalozil`, `limit {d,n}`.
@@ -56,7 +66,7 @@ Smazání profilu jde z appky (akce `smaz`). Ručně v konzoli: smazat dokument 
 - Stropy (konstanty na začátku `functions/pichacky.js`): zámek po 5 chybných PINech 15 min a dál dvojnásobek až 24 h, 10 klíčů, 200 změn v požadavku, 2000 zápisů na profil a den, 10 nových profilů za hodinu a 200 celkem, týmy 3 na profil, 5 za hodinu, 50 celkem, 100 členů, 20 pokusů o kód za hodinu.
 
 ## Klíčová rozhodnutí (nerozbít)
-- **Telefon je první:** pípnutí se zapíše hned do localStorage a funguje bez signálu, synchronizace běží na pozadí. Klíče localStorage: `pichacky-cislo`, `pichacky-zaznamy-<n>`, `pichacky-klic-<n>`, `pichacky-od-<n>`, `pichacky-vice-<n>`, `pichacky-sken-<n>` (čekající sken, než se vyhodnotí), `pichacky-pozvanka`, `pichacky-jak` (nápověda „Jak pípnout čipem“ už otevřená, zmizí modrá tečka u odkazu).
+- **Telefon je první:** pípnutí se zapíše hned do localStorage a funguje bez signálu, synchronizace běží na pozadí. Klíče localStorage: `pichacky-cislo`, `pichacky-zaznamy-<n>`, `pichacky-klic-<n>`, `pichacky-od-<n>`, `pichacky-vice-<n>`, `pichacky-sken-<n>` (čekající sken, než se vyhodnotí), `pichacky-pozvanka`, `pichacky-jak` (nápověda „Jak pípnout čipem“ už otevřená, zmizí tečka u odkazu).
 - **Sloučení:** novější `u` vyhrává; telefon posílá `z` (verze ze serveru, ze které změna vychází) a `kdy` (čas skutečného pípnutí). Oprava správce se nepřepíše verzí, kterou telefon ještě neviděl; doplní se jen chybějící konec. Bez `z` (starý klient) rozhoduje server konzervativně ve prospěch správce.
 - **Víc zařízení (`vice`):** při pípnutí se čeká na synchronizaci nejvýš 8 s, aby druhé zařízení poznalo běžící měření. Klik nese záměr z nápisu tlačítka; když nesedí se stavem, nic se nezapíše.
 - **Zapomenutý odchod:** měření otevřené přes 14 h se při dalším pípnutí uzavře odhadem 8 h (`est:true`) a potvrzení přes obrazovku ukáže „Včerejší (Předchozí) měření bylo bez konce, uzavřeli jsme ho odhadem.“ s tlačítkem **Opravit konec**.
@@ -126,4 +136,4 @@ Pořadí: nejdřív ověřit zájem u 5–10 úklidových firem a pilot se 2–3
 - `vPraci` vrací i `cislo` lidí z cizích firem: až bude UI, zvážit vypuštění (stačí jméno a `od`), nebo uvést v zásadách.
 - Povolit `provoz` jen s klíčem správy (propadá po 30 dnech) nebo přidat strop frekvence; klient obnovovat nejvýš jednou za minutu.
 - `naposledy` = poslední synchronizace člena (i řádky mimo období v týmu).
-- UI přehledu: `jmeno`, `nazev`, `spravci` do HTML jen přes `esc()`/`textContent`.
+- UI přehledu (hotové, `/pichacky-provoz/`): `jmeno`, `nazev`, `spravci` do HTML jen přes `esc()`; `cislo` se nezobrazuje, server ho ale dál posílá.
