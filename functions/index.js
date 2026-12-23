@@ -2771,6 +2771,12 @@ exports.deleteAccount = onCall({cors: true, region: 'europe-west1', maxInstances
     //      aby účast nezůstala bez možnosti ji smazat (akce je idempotentní, jde zopakovat)
     step = 'b2';
     await deletePublicChallengeData(uid);
+    // (b3) sdílený propojený kalendář (5.22): výřezy families/*/xcal/{uid} ze všech skupin výše i z uložených
+    //      shareGroups; chyba zastaví smazání účtu (po smazání users/{uid} by seznam skupin chyběl), jde zopakovat
+    step = 'b3';
+    const icalSnap = await db.doc(`users/${uid}/private/ical`).get();
+    const ical = require('./ical');
+    await ical.clearIcalShares(db, uid, [...all.map(x => x[0]), ...ical.savedShareGroups(icalSnap.exists ? icalSnap.data() : {})]);
     // (c) osobní data včetně všech podkolekcí
     step = 'c';
     await db.recursiveDelete(db.doc(`users/${uid}`));
@@ -2907,10 +2913,15 @@ async function copyDelta(srcRef, dstRef, since, copyEnd, copied, stats, check) {
 // Přepne skupinu v profilu člena (hlavní i vedlejší); transakce nepřepíše souběžné změny profilu.
 // Kopíruje se všechno včetně activity (reakce a_<id> na ni odkazují), proto se přenese i „přečteno“
 // (groupFeedSeen), jinak by po změně kódu naskočila celá historie jako nová.
+// Sdílený propojený kalendář (5.22): shareGroups v users/{uid}/private/ical se přepne taky (xcal/{uid} se kopíruje s podkolekcemi)
 async function swapGroupInProfile(uid, from, to) {
   const ref = db.doc(`users/${uid}/profile/main`);
+  const icalRef = db.doc(`users/${uid}/private/ical`);
   return db.runTransaction(async (tx) => {
     const s = await tx.get(ref);
+    const ic = await tx.get(icalRef);
+    const sg = ic.exists && Array.isArray((ic.data() || {}).shareGroups) ? ic.data().shareGroups : null;
+    if (sg && sg.includes(from)) tx.update(icalRef, {shareGroups: [...new Set(sg.map(g => g === from ? to : g))]});
     if (!s.exists) return false;
     const p = s.data() || {};
     const upd = {};
@@ -3126,6 +3137,12 @@ exports.rotateGroupCode = onCall({cors: true, region: 'europe-west1', maxInstanc
       console.error(`[LP] rotateGroupCode uid=${uid} krok 4c pokus ${i + 1} selhal: ${e && e.code || ''}`);
     }
   }
+
+  // (4c2) sdílené kalendáře (xcal/{uid}) jen aktuálních členů: kdo během přesunu odešel, jeho výřez v nové skupině pryč
+  try {
+    const xs = await newRef.collection('xcal').listDocuments();
+    await Promise.all(xs.filter(r => !Object.prototype.hasOwnProperty.call(lastMembers, r.id)).map(r => r.delete()));
+  } catch (e) { console.error(`[LP] rotateGroupCode uid=${uid} úklid xcal selhal: ${e && e.code || ''}`); }
 
   // (4d) staré podkolekce smazat jen po úplné deltě (a jistém smazání dokumentu)
   if (!deltaOk || !fin.sure) {
@@ -3435,46 +3452,83 @@ exports.adminFeedback = onCall({cors: true, region: 'europe-west1', maxInstances
 });
 
 // ── Propojený kalendář (5.21): tajný odkaz iCal → události, jen čtení ──
-// Adresa je v users/{uid}/private/ical {url, addedAt} (čte a píše jen vlastník, server přes admin SDK).
-// Ukládá se až po úspěšném stažení. Události server neukládá, vrací je klientovi (cache v zařízení).
+// Adresa je v users/{uid}/private/ical {url, addedAt, shareGroups?} (čte a píše jen vlastník, server přes admin SDK).
+// Ukládá se až po úspěšném stažení. Události vrací klientovi (cache v zařízení).
+// Sdílení se skupinou (5.22): shareGroups [gid] (max 5, server ověří členství); po každém stažení zapíše výřez
+// do families/{gid}/xcal/{uid} (okno −7 až +60 dní, bez adresy), vypnutí / odpojení / nový odkaz výřezy smaže.
 // Limit 40 volání za pražský den v rateLimits/{uid}.ical {date, count} (klient ho jen čte; AI limit je zvlášť).
-// Nikdy nelogovat adresu ani obsah kalendáře, jen počty a kódy chyb.
+// Nikdy nelogovat adresu, obsah kalendáře ani kódy skupin, jen počty a kódy chyb.
 const ICAL_DAILY_LIMIT = 40;
 const ICAL_ERR = {notfound: ['not-found', 'err.icalNotFound'], notcal: ['invalid-argument', 'err.icalNotCal'],
   big: ['invalid-argument', 'err.icalBig'], redirect: ['invalid-argument', 'err.icalHost'], parse: ['invalid-argument', 'err.icalNotCal']};
+// Skupiny, kde je uživatel v members (jako deleteAccount; automatický single-field index)
+async function icalMemberGroups(uid) {
+  const s = await db.collection('families').where(new FieldPath('members', uid, 'role'), 'in', ['admin', 'member']).get();
+  return s.docs.map(d => d.id);
+}
 exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5, timeoutSeconds: 30, memory: '512MiB'}, async (request) => {
   const L = reqLang(request);
   if (!request.auth) throw new HttpsError('unauthenticated', tS(L, 'err.auth'));
   const uid = request.auth.uid;
   const data = request.data && typeof request.data === 'object' ? request.data : {};
-  const {normIcalUrl, fetchIcalText, parseIcalEvents} = require('./ical');
+  const ical = require('./ical');
+  const {normIcalUrl, fetchIcalText, parseIcalEvents} = ical;
   const ref = db.doc(`users/${uid}/private/ical`);
+  const unavail = (what, e) => { console.error(`[LP] icalFetch ${what}:`, e && (e.code || e.message)); return new HttpsError('unavailable', tS(L, 'err.icalUnavail')); };
+  const readSaved = async () => {
+    try { const s = await ref.get(); return s.exists ? (s.data() || {}) : {}; } catch (e) { throw unavail('čtení', e); }
+  };
+  // Smazání výřezů: uložené skupiny + všechny, kde je členem (i po přerušeném dřívějším pokusu)
+  const clearAll = async (prev) => {
+    try { await ical.clearIcalShares(db, uid, [...prev, ...await icalMemberGroups(uid)]); }
+    catch (e) { throw unavail('úklid sdílení', e); }
+  };
   if (data.action === 'remove') {
-    try { await ref.delete(); } catch (e) { console.error('[LP] icalFetch remove:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
+    const prev = ical.savedShareGroups(await readSaved());
+    // Nejdřív adresa (souběžné stažení už do skupin nezapíše), pak výřezy; chyba → jde zopakovat
+    try { await ref.delete(); } catch (e) { throw unavail('remove', e); }
+    await clearAll(prev);
     return {linked: false};
   }
   // Stav propojení bez adresy (klient tajný odkaz nečte); limit se nečerpá
   if (data.action === 'status') {
-    let snap;
-    try { snap = await ref.get(); } catch (e) { console.error('[LP] icalFetch stav:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
-    const x = snap.exists ? (snap.data() || {}) : {};
+    const x = await readSaved();
     const linked = typeof x.url === 'string' && !!x.url;
-    return {linked, addedAt: linked ? (toMillis(x.addedAt) || null) : null};
+    return {linked, addedAt: linked ? (toMillis(x.addedAt) || null) : null, shareGroups: linked ? ical.savedShareGroups(x) : []};
+  }
+  let want = null;
+  if (data.action === 'share') {
+    want = ical.normShareGroups(data.groups);
+    if (!want) throw new HttpsError('invalid-argument', tS(L, 'err.icalShareBad', {n: ical.SHARE_GROUPS_MAX}));
   }
   // Nová adresa z klienta, jinak uložená
-  let url, isNew = false;
-  if (typeof data.url === 'string' && data.url.trim()) {
+  let url, isNew = false, saved = {};
+  if (!want && typeof data.url === 'string' && data.url.trim()) {
     const n = normIcalUrl(data.url);
     if (!n.url) throw new HttpsError('invalid-argument', tS(L, n.err === 'host' ? 'err.icalHost' : 'err.icalUrl'));
     url = n.url; isNew = true;
+    saved = await readSaved();
   } else {
-    let snap;
-    try { snap = await ref.get(); } catch (e) { console.error('[LP] icalFetch čtení:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
-    const saved = snap.exists ? (snap.data() || {}).url : null;
-    if (!saved) return {linked: false, events: []}; // nepropojeno: limit se nečerpá
-    const n = normIcalUrl(saved); // klient může dokument přepsat → vždy znovu ověřit
+    saved = await readSaved();
+    if (!saved.url) return {linked: false, events: [], shareGroups: []}; // nepropojeno: limit se nečerpá
+    const n = normIcalUrl(saved.url); // klient může dokument přepsat → vždy znovu ověřit
     if (!n.url) throw new HttpsError('invalid-argument', tS(L, n.err === 'host' ? 'err.icalHost' : 'err.icalUrl'));
     url = n.url;
+  }
+  const prevShare = ical.savedShareGroups(saved);
+  // Vypnutí sdílení: limit se nečerpá, nic se nestahuje
+  if (want && !want.length) {
+    try { await ref.update({shareGroups: []}); } catch (e) { throw unavail('sdílení', e); }
+    await clearAll(prevShare);
+    console.log(`[LP] icalFetch uid=${uid} sdílení vypnuto`);
+    return {linked: true, shareGroups: []};
+  }
+  // Zapnutí / změna: členství předem (bez čerpání limitu, když není kam sdílet)
+  if (want) {
+    let snaps;
+    try { snaps = await db.getAll(...want.map(g => db.doc(`families/${g}`))); } catch (e) { throw unavail('skupiny', e); }
+    want = want.filter((g, i) => snaps[i].exists && Object.prototype.hasOwnProperty.call((snaps[i].data() || {}).members || {}, uid));
+    if (!want.length) throw new HttpsError('failed-precondition', tS(L, 'err.icalShareNone'));
   }
   // Denní limit (atomicky)
   const today = pragueDS(new Date());
@@ -3489,8 +3543,7 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
     });
   } catch (e) {
     if (e instanceof HttpsError) throw e; // překročený limit
-    console.error('[LP] icalFetch limit:', e.code || e.message); // chyba transakce ≠ překročení
-    throw new HttpsError('unavailable', tS(L, 'err.icalUnavail'));
+    throw unavail('limit', e); // chyba transakce ≠ překročení
   }
   let res;
   try {
@@ -3503,12 +3556,36 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
     if (m) throw new HttpsError(m[0], tS(L, m[1]));
     throw new HttpsError('unavailable', tS(L, 'err.icalUnavail'));
   }
+  // Nový odkaz = jiný kalendář: sdílení se vypne (zapíná se znovu vědomě), staré výřezy pryč
   if (isNew) {
-    try { await ref.set({url, addedAt: FieldValue.serverTimestamp()}); }
-    catch (e) { console.error('[LP] icalFetch uložení:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
+    try { await ref.set({url, addedAt: FieldValue.serverTimestamp()}); } catch (e) { throw unavail('uložení', e); }
+    if (prevShare.length) {
+      try { await ical.clearIcalShares(db, uid, prevShare); }
+      catch (e) { console.error('[LP] icalFetch úklid sdílení:', e.code || e.message); }
+    }
+  }
+  // Uložení výběru skupin; skupiny, které vypadly, hned smazat
+  let shareTo = isNew ? [] : prevShare;
+  if (want) {
+    try { await ref.update({shareGroups: want}); } catch (e) { throw unavail('sdílení', e); }
+    const gone = prevShare.filter(g => !want.includes(g));
+    if (gone.length) await ical.clearIcalShares(db, uid, gone).catch(e => console.error('[LP] icalFetch úklid sdílení:', e.code || e.message));
+    shareTo = want;
+  }
+  let shareErr = false;
+  if (shareTo.length) {
+    const sh = ical.icalShareItems(res.events, Date.now());
+    const w = await ical.writeIcalShares(db, uid, shareTo, sh.items, sh.truncated || res.truncated, Date.now(), ical.icalSrc(url));
+    if (w.dropped.length) {
+      shareTo = shareTo.filter(g => !w.dropped.includes(g));
+      try { await ref.update({shareGroups: FieldValue.arrayRemove(...w.dropped)}); }
+      catch (e) { console.error('[LP] icalFetch sdílení (ne-člen):', e.code || e.message); }
+    }
+    shareErr = w.failed > 0;
+    console.log(`[LP] icalFetch uid=${uid} sdíleno: skupin=${w.ok.length} položek=${sh.items.length}${w.dropped.length ? ' vyřazeno=' + w.dropped.length : ''}${w.failed ? ' chyb=' + w.failed : ''}`);
   }
   console.log(`[LP] icalFetch uid=${uid} výskytů=${res.events.length}${res.truncated ? ' (zkráceno)' : ''}${res.skipped ? ' přeskočeno=' + res.skipped : ''}`);
-  return {linked: true, events: res.events, truncated: res.truncated, at: Date.now()};
+  return {linked: true, events: res.events, truncated: res.truncated, at: Date.now(), shareGroups: shareTo, shareErr};
 });
 
 // ── Píchačky: odpracované hodiny (lifepocket.app/pichacky/) ──

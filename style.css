@@ -3655,3 +3655,13 @@ html.style-modern .err{border-radius:8px}
 .xc-det{display:flex;flex-direction:column;gap:8px;margin-bottom:8px;font-size:15px;color:var(--text);overflow-wrap:anywhere}
 .xc-ro{font-size:13px;color:var(--text3)}
 .xc-ro .gcal-badge{margin-left:0}
+/* Kalendáře ostatních členů (5.22): fialová, ať se neplete s vlastním propojeným (modrá) */
+.cal-cell.has-xcm{background:rgba(142,68,173,0.09)}
+.xcm-badge{background:rgba(142,68,173,0.18);color:#c39bd3}
+[data-theme="sunshine"] .xcm-badge,[data-theme="tangerine"] .xcm-badge{color:#7d3c98}
+.xc-ev.xc-m{background:rgba(142,68,173,.08);border-color:rgba(142,68,173,.28)}
+.xc-ro .xcm-badge{margin-left:0}
+.xcm-row{margin-top:8px}
+.xc-sh{margin:10px 0 4px}
+.xc-sh-row{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;color:var(--text);cursor:pointer}
+.xc-sh-row input{width:20px;height:20px;flex-shrink:0}

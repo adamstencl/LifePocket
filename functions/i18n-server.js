@@ -194,6 +194,8 @@ const cs = {
   'err.icalBig': 'Kalendář je moc velký (víc než 3 MB).',
   'err.icalLimit': 'Kalendář se dnes aktualizoval už {n}×. Zkus to prosím zítra.',
   'err.icalUnavail': 'Kalendář se teď nepodařilo načíst. Zkus to prosím za chvíli.',
+  'err.icalShareBad': 'Vyber nejvýš {n} skupin.',
+  'err.icalShareNone': 'V žádné z vybraných skupin už nejsi. Obnov stránku a zkus to znovu.',
   // ── Chyby AI (claudeProxy) ──
   'err.aiCfg': 'Konfigurace AI není dostupná.',
   'err.aiKey': 'Claude API klíč není nastaven.',
@@ -403,6 +405,8 @@ const en = {
   'err.icalBig': 'The calendar is too large (over 3 MB).',
   'err.icalLimit': 'The calendar has already been refreshed {n}× today. Please try again tomorrow.',
   'err.icalUnavail': 'The calendar could not be loaded right now. Please try again in a moment.',
+  'err.icalShareBad': 'Pick at most {n} groups.',
+  'err.icalShareNone': 'You’re no longer in any of the selected groups. Reload the page and try again.',
   'err.aiCfg': 'AI configuration is not available.',
   'err.aiKey': 'Claude API key is not set.',
   'err.aiNoMsgs': 'No messages for the AI.',

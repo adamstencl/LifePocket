@@ -333,4 +333,102 @@ function parseIcalEvents(text, nowMs = Date.now(), opts = {}) {
   return {events: keep.map(o => o.row), truncated: cut || all.length > keep.length, skipped};
 }
 
-module.exports = {normIcalUrl, pickIcalUrl, fetchIcalText, parseIcalEvents, prepIcs, pragueIso, icalText, ICAL_MAX_BYTES};
+// ── Sdílení se skupinou (5.22): families/{gid}/xcal/{uid} = výřez událostí pro členy skupiny ──
+// Do skupiny jde jen okno −7 až +60 dní, nejvýš 400 položek a pod ~800 KB (dokument má limit 1 MiB).
+// Nikdy ne adresa kalendáře; adresy v názvu a místě (odkazy na schůzky) se vynechají. ID výskytu jen jako hash.
+const SHARE_PAST_DAYS = 7, SHARE_FUTURE_DAYS = 60, SHARE_MAX_ITEMS = 400, SHARE_MAX_BYTES = 800 * 1000;
+const SHARE_GROUPS_MAX = 5;
+const SHARE_URL_RE = /\b(?:https?|webcals?|ftp):\/\/\S*|\bwww\.\S+/gi;
+function noUrl(v) {
+  const s = typeof v === 'string' ? v : '';
+  const r = s.replace(SHARE_URL_RE, ' ');
+  return r === s ? s : r.replace(/\s+/g, ' ').replace(/^[\s·,;:|–-]+|[\s·,;:|–-]+$/g, '').trim();
+}
+const shareId = id => require('crypto').createHash('sha256').update(String(id)).digest('base64url').slice(0, 16);
+
+// Události (výstup parseIcalEvents) → {items, truncated}. Přednost má dnešek a budoucnost, pak nejnovější minulost.
+function icalShareItems(events, nowMs = Date.now()) {
+  const from = dayIn(new Date(nowMs - SHARE_PAST_DAYS * DAY_MS), ICAL_TZ), to = dayIn(new Date(nowMs + SHARE_FUTURE_DAYS * DAY_MS), ICAL_TZ);
+  const today = dayIn(new Date(nowMs), ICAL_TZ);
+  const inWin = [];
+  for (const ev of Array.isArray(events) ? events : []) {
+    if (!ev || typeof ev.start !== 'string') continue;
+    const end = typeof ev.end === 'string' ? ev.end : ev.start;
+    const s = ev.start.slice(0, 10), e = end.slice(0, 10);
+    if (e < from || s > to) continue;
+    const row = {id: shareId(ev.id || ev.start), title: noUrl(ev.title), start: ev.start, end, allDay: ev.allDay === true};
+    const loc = noUrl(ev.location);
+    if (loc) row.location = loc;
+    inWin.push({row, past: e < today});
+  }
+  const fut = inWin.filter(o => !o.past), past = inWin.filter(o => o.past);
+  let pick = fut.slice(0, SHARE_MAX_ITEMS);
+  if (pick.length < SHARE_MAX_ITEMS) pick = past.slice(Math.max(0, past.length - (SHARE_MAX_ITEMS - pick.length))).concat(pick);
+  // Velikost: od nejbližších (dnešek dál, pak minulost odzadu); co se nevejde, vypadne
+  const order = pick.filter(o => !o.past).concat(pick.filter(o => o.past).reverse());
+  const keep = new Set();
+  let bytes = 2;
+  for (const o of order) {
+    const b = Buffer.byteLength(JSON.stringify(o.row)) + 1;
+    if (bytes + b > SHARE_MAX_BYTES) break;
+    bytes += b; keep.add(o);
+  }
+  const items = pick.filter(o => keep.has(o)).map(o => o.row);
+  return {items, truncated: items.length < inWin.length};
+}
+
+const okGid = g => typeof g === 'string' && /^[A-Z]{2,12}-[A-Z0-9]{4,8}$/.test(g);
+// Vstup klienta → seznam skupin (unikátní, platný formát) nebo null (neplatný / víc než 5)
+function normShareGroups(raw) {
+  if (!Array.isArray(raw) || raw.length > SHARE_GROUPS_MAX * 2) return null;
+  const out = [...new Set(raw)];
+  if (out.length > SHARE_GROUPS_MAX || !out.every(okGid)) return null;
+  return out;
+}
+const savedShareGroups = x => (x && Array.isArray(x.shareGroups) ? x.shareGroups.filter(okGid) : []);
+
+// Zápis výřezu do skupin. Každá skupina ve vlastní transakci: zapíše se jen když propojení pořád existuje,
+// skupina je ve shareGroups (souběžné vypnutí vyhraje) a uživatel je v members. Ne-člen → dokument pryč.
+// Vrací {ok: [gid], dropped: [gid] (ne-člen), failed: n}. Neloguje nic (volající loguje počty).
+// Zdroj pro štítek u členů („Adam · Google“); z adresy jen název služby, adresa sama nikam nejde
+function icalSrc(url) {
+  let h = '';
+  try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return ''; }
+  if (h === 'calendar.google.com') return 'Google';
+  if (ICLOUD_RE.test(h)) return 'iCloud';
+  if (ICAL_HOSTS.has(h)) return 'Outlook';
+  return '';
+}
+async function writeIcalShares(db, uid, gids, items, truncated, nowMs = Date.now(), src = '') {
+  const ref = db.doc(`users/${uid}/private/ical`);
+  const res = {ok: [], dropped: [], failed: 0};
+  for (const gid of gids) {
+    if (!okGid(gid)) continue;
+    const fref = db.doc(`families/${gid}`), xref = db.doc(`families/${gid}/xcal/${uid}`);
+    try {
+      const out = await db.runTransaction(async (tx) => {
+        const ps = await tx.get(ref);
+        const fs = await tx.get(fref);
+        const p = ps.exists ? (ps.data() || {}) : {};
+        if (typeof p.url !== 'string' || !p.url || !savedShareGroups(p).includes(gid)) return 'off';
+        const m = fs.exists ? ((fs.data() || {}).members || {})[uid] : null;
+        if (!m) return 'notMember';
+        const name = typeof m.name === 'string' ? m.name.trim().slice(0, 40) : '';
+        tx.set(xref, {uid, name, src: ['Google', 'iCloud', 'Outlook'].includes(src) ? src : '', updatedAt: nowMs, items, truncated: !!truncated});
+        return 'ok';
+      });
+      if (out === 'ok') res.ok.push(gid);
+      else if (out === 'notMember') { res.dropped.push(gid); await xref.delete(); }
+    } catch (e) { res.failed++; }
+  }
+  return res;
+}
+// Smazání výřezu ze skupin (vypnutí, odpojení, odchod). Chyba se vyhodí, ať jde akci zopakovat.
+async function clearIcalShares(db, uid, gids) {
+  const list = [...new Set(gids)].filter(okGid);
+  await Promise.all(list.map(g => db.doc(`families/${g}/xcal/${uid}`).delete()));
+  return list.length;
+}
+
+module.exports = {normIcalUrl, pickIcalUrl, fetchIcalText, parseIcalEvents, prepIcs, pragueIso, icalText, ICAL_MAX_BYTES,
+  icalShareItems, icalSrc, normShareGroups, savedShareGroups, writeIcalShares, clearIcalShares, SHARE_MAX_ITEMS, SHARE_MAX_BYTES, SHARE_GROUPS_MAX};
