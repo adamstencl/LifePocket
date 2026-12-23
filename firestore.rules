@@ -124,9 +124,17 @@ service cloud.firestore {
     }
 
     // Rodinné podkomunity (shopItems, events, meals…) — jen členové skupiny.
-    // Kromě activity, shared, reactions a challenges: pravidla se sčítají (OR), ty mají vlastní přísnější pravidla níže.
+    // Kromě activity, shared, reactions, challenges a xcal: pravidla se sčítají (OR), ty mají vlastní přísnější pravidla níže.
     match /families/{familyId}/{subcollection}/{docId} {
-      allow read, write: if !(subcollection in ['activity', 'shared', 'reactions', 'challenges']) && isFamMember(familyId);
+      allow read, write: if !(subcollection in ['activity', 'shared', 'reactions', 'challenges', 'xcal']) && isFamMember(familyId);
+    }
+
+    // Sdílený propojený kalendář (5.22): výřez zapisuje jen server (icalFetch, Admin SDK). Členové čtou,
+    // mazat smí autor (odchod ze skupiny) a správce (odebrání člena).
+    match /families/{familyId}/xcal/{uid} {
+      allow read: if isFamMember(familyId);
+      allow delete: if request.auth != null && (uid == request.auth.uid || isFamAdmin(familyId));
+      allow create, update: if false;
     }
 
     // Aktivita skupiny (feed „Co je nového“ + push přes cron). Zapisuje flushGroupActivity v app.js.

@@ -5240,13 +5240,15 @@ window.calNext=()=>{calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCal()
 const XC_PFX='lp_xcal_', XC_TTL=30*60000, XC_CHK=24*3600000, XC_RETRY=5*60000, XC_MAX=1500;
 const XC_DS_RE=/^\d{4}-\d{2}-\d{2}$/;
 let _xc=null, _xcUid='', _xcView=null, _xcBusy=false, _xcFailAt=0, _xcUnl=false;
+// Okno propojení (5.22): výběr skupin se ukáže až podle čerstvého stavu ze serveru (status / share / stažení)
+let _xcShOk=false, _xcShErr=false, _xcShGen=0;
 function xcSt(){
   if(!CU) return {};
   if(_xcUid!==CU.uid){ const o=lsGet(XC_PFX+CU.uid,null); _xc=o&&typeof o==='object'&&!Array.isArray(o)?o:{}; _xcUid=CU.uid; _xcView=null; }
   return _xc;
 }
 function xcPut(o){ if(!CU) return; _xc=o; _xcUid=CU.uid; _xcView=null; lsSave(XC_PFX+CU.uid,o); }
-function xcResetMem(){ _xc=null; _xcUid=''; _xcView=null; _xcBusy=false; _xcFailAt=0; _xcUnl=false; _xm={key:'',at:0,list:[],busy:false,fail:0}; document.getElementById('m-xcal')?.remove(); document.getElementById('m-xc-ev')?.remove(); }
+function xcResetMem(){ _xc=null; _xcUid=''; _xcView=null; _xcBusy=false; _xcFailAt=0; _xcUnl=false; _xcShOk=false; _xcShErr=false; _xcShGen++; _xm={key:'',at:0,list:[],busy:false,fail:0}; document.getElementById('m-xcal')?.remove(); document.getElementById('m-xc-ev')?.remove(); const r=document.getElementById('cal-xcm-row'); if(r){ r.hidden=true; r.innerHTML=''; } }
 // Odhlášení / jiný účet na zařízení: všechny klíče lp_xcal_*
 function xcClearLocal(){
   xcResetMem();
@@ -5268,7 +5270,7 @@ function xcItem(e){
     if(de<ds) de=ds;
   }
   const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
-  return {id:str(e.id,400)||e.start, title:str(e.title,200), location:str(e.location,200), allDay, ds, de, ms, start:e.start, end};
+  return {id:str(e.id,400)||e.start, title:str(e.title,200), location:str(e.location,200), allDay, ds, de, ms, start:e.start, end, busy:e.busy===true};
 }
 function xcItems(){
   const st=xcSt();
@@ -5283,6 +5285,7 @@ function xcForDate(ds){ return xcItems().concat(xcmItems()).filter(x=>ds>=x.ds&&
 // getDocs nejvýš 1× za 30 min při otevřeném Kalendáři / Domů: dokumenty jsou velké a mění se s každou aktualizací
 // člena, onSnapshot by je stahoval pořád znovu. Při zobrazení se ověří členství (nečlen = nic) a vlastní uid se přeskočí.
 const XCM_OFF='lp_xcal_m_', XCM_MAX=400, XCM_SRC=['Google','iCloud','Outlook'];
+const XCM_STALE=14*86400000, XCM_OLD=86400000; // výřez starší 14 dní se nezobrazí, starší 24 h má v detailu „aktualizováno před“
 let _xm={key:'',at:0,list:[],busy:false,fail:0};
 const xcmOn=()=>!!CU&&lsGet(XCM_OFF+CU.uid,null)!==1;
 // Platné výřezy: skupina pořád moje, autor pořád člen, každý člen jen jednou (i když sdílí do víc skupin)
@@ -5290,7 +5293,7 @@ function xcmDocs(){
   if(!CU||!hasMod('calendar')) return [];
   const mine=myGroupIds(), seen=new Set();
   return _xm.list.filter(d=>{
-    if(d.uid===CU.uid||seen.has(d.uid)||!mine.includes(d.gid)||!groupDataOf(d.gid)?.members?.[d.uid]) return false;
+    if(d.uid===CU.uid||seen.has(d.uid)||!mine.includes(d.gid)||!groupDataOf(d.gid)?.members?.[d.uid]||Date.now()-d.at>XCM_STALE) return false;
     seen.add(d.uid); return true;
   });
 }
@@ -5311,11 +5314,12 @@ async function xcmMaybeLoad(force){
       const sn=await getDocs(collection(db,'families',gid,'xcal'));
       sn.docs.forEach(d=>{
         const x=d.data()||{};
-        if(d.id===uid||x.uid!==d.id||!Array.isArray(x.items)) return;
+        const upd=Number(x.updatedAt)||0;
+        if(d.id===uid||x.uid!==d.id||!Array.isArray(x.items)||Date.now()-upd>XCM_STALE) return; // zastaralý výřez (5.22)
         const who=xcmWho(gid,d.id,x.name), src=XCM_SRC.includes(x.src)?x.src:'';
         const items=x.items.slice(0,XCM_MAX).map(xcItem).filter(Boolean)
-          .map(i=>({...i,id:'m|'+gid+'|'+d.id+'|'+i.id,m:true,gid,muid:d.id,who,src}));
-        list.push({gid,uid:d.id,items,at:Number(x.updatedAt)||0});
+          .map(i=>({...i,id:'m|'+gid+'|'+d.id+'|'+i.id,m:true,gid,muid:d.id,who,src,upd}));
+        list.push({gid,uid:d.id,items,at:upd});
       });
     }catch(e){ err=true; _xm.list.filter(o=>o.gid===gid).forEach(o=>list.push(o)); } // chyba: poslední známé zůstává
   }));
@@ -5341,7 +5345,7 @@ function xcWhen(x,short){
   if(short) return fmtTime(s)+(hasE?(x.de>x.ds?' – '+fmtDate(e,'dM')+' '+fmtTime(e):'–'+fmtTime(e)):''); // vícedenní: i datum konce
   return fmtDate(s,'wdmy')+' · '+fmtTime(s)+(hasE?' – '+(x.de>x.ds?fmtDate(e,'dM')+' ':'')+fmtTime(e):'');
 }
-const xcName=x=>x.title||t('xc.noTitle');
+const xcName=x=>x.busy?t('xc.busy'):(x.title||t('xc.noTitle')); // busy: soukromá událost člena (5.22), jen čas
 // Štítek: vlastní „Externí“, člen „Adam · Google“ (jiná barva)
 const xcBadge=x=>x.m?'<span class="gcal-badge xcm-badge">'+esc(x.who+(x.src?' · '+x.src:''))+'</span>':'<span class="gcal-badge">'+tH('xc.tag')+'</span>';
 function xcRowHTML(x){
@@ -5359,7 +5363,7 @@ function xcDashRowHTML(x){
 function xcRowRender(){
   const b=document.getElementById('cal-xc-row');
   if(!b) return;
-  if(!CU){ b.hidden=true; return; }
+  if(!CU){ b.hidden=true; const r0=document.getElementById('cal-xcm-row'); if(r0){ r0.hidden=true; r0.innerHTML=''; } return; } // odhlášení: i přepínač ostatních
   const st=xcSt();
   b.textContent=t(st.linked?(st.hide?'xc.rowOff':'xc.rowOn'):'xc.row');
   if(st.linked&&st.broken){ const w=document.createElement('span'); w.className='xc-row-warn'; w.textContent=t('xc.broken'); b.appendChild(w); } // rozbitý odkaz
@@ -5399,6 +5403,7 @@ async function xcRefresh(manual,url){
     const share=Array.isArray(d.shareGroups)?d.shareGroups.filter(okFamilyCode):[];
     if(url&&Array.isArray(cur.share)&&cur.share.length&&!share.length) toast(t('xc.shareReset'),5000); // nový odkaz sdílení vypne
     xcPut({linked:true, at:Date.now(), chk:Date.now(), hide:url?false:!!cur.hide, trunc:d.truncated===true, items:Array.isArray(d.events)?d.events.slice(0,XC_MAX):[], share});
+    _xcShGen++; _xcShOk=true; _xcShErr=false; // čerstvý výběr skupin ze serveru
     _xcFailAt=0; _xcBusy=false;
     xcRerender();
     return true;
@@ -5433,20 +5438,39 @@ async function xcMaybeRefresh(){
 }
 // Sdílení se skupinou (5.22): okno propojení. Výběr skupin (víc najednou), uloží server (ověří členství)
 function xcShareHTML(st){
-  const gs=myGroupIds(), cur=Array.isArray(st.share)?st.share:[];
-  const rows=gs.map(g=>`<label class="xc-sh-row"><input type="checkbox" class="xc-sh-cb" value="${esc(g)}" ${cur.includes(g)?'checked':''}> <span>${esc(grpLabel(g))}</span></label>`).join('');
-  return `<div class="xc-sh"><div class="tk-sec">${tH('xc.share.sec')}</div>
+  const gs=myGroupIds(), ok=_xcShOk, cur=ok&&Array.isArray(st.share)?st.share:[]; // bez čerstvého stavu nic zaškrtnuté
+  const rows=gs.map(g=>`<label class="xc-sh-row"><input type="checkbox" class="xc-sh-cb" value="${esc(g)}" ${cur.includes(g)?'checked':''}${ok?'':' disabled'}> <span>${esc(grpLabel(g))}</span></label>`).join('');
+  const wait=ok?'':_xcShErr?`<p class="xc-p xc-bad">⚠️ ${tH('xc.share.loadErr')} <button type="button" class="btn-s" onclick="xcShareLoad()">${tH('common.retry')}</button></p>`:`<p class="xc-p">${tH('xc.share.loading')}</p>`;
+  return `<div class="xc-sh" data-ok="${ok?1:0}"><div class="tk-sec">${tH('xc.share.sec')}</div>
     <p class="xc-p">${tH('xc.share.info')}</p>
-    ${gs.length?rows+`<button type="button" class="btn-s xc-new" id="xc-sh-btn" onclick="xcShareSave()">${tH('xc.share.save')}</button>`:`<p class="xc-p">${tH('xc.share.none')}</p>`}</div>`;
+    ${gs.length?wait+rows+`<button type="button" class="btn-s xc-new" id="xc-sh-btn" onclick="xcShareSave()"${ok?'':' disabled'}>${tH('xc.share.save')}</button>`:`<p class="xc-p">${tH('xc.share.none')}</p>`}</div>`;
 }
+// Čerstvý stav sdílení při otevření okna (jen čtení, limit se nečerpá); starší odpověď nepřepíše novější (_xcShGen)
+window.xcShareLoad=async()=>{
+  if(!CU||!xcSt().linked) return;
+  const uid=CU.uid, gen=++_xcShGen;
+  _xcShOk=false; _xcShErr=false; xcSheet(false);
+  try{
+    const r=await icalFetchFn({action:'status',lang:LANG});
+    if(!CU||CU.uid!==uid||gen!==_xcShGen) return;
+    const d=r?.data||{};
+    if(d.linked!==true){ xcPut({chk:Date.now()}); xcRerender(); return; } // odpojeno z jiného zařízení
+    xcPut({...xcSt(),share:Array.isArray(d.shareGroups)?d.shareGroups.filter(okFamilyCode):[]});
+    _xcShOk=true;
+  }catch(e){
+    if(!CU||CU.uid!==uid||gen!==_xcShGen) return;
+    _xcShErr=true;
+  }
+  xcSheet(false);
+};
 window.xcShareSave=async()=>{
   if(!CU) return;
   const b=document.getElementById('xc-sh-btn');
-  if(b?.disabled) return;
+  if(b?.disabled||!_xcShOk) return;
   const groups=[...document.querySelectorAll('#m-xcal .xc-sh-cb:checked')].map(c=>c.value).filter(g=>myGroupIds().includes(g)).slice(0,GROUP_MAX);
   if(_xcBusy){ toast('⚠️ '+t('err.busy'),4000); return; }
   if(b){ b.disabled=true; b.textContent=t('xc.share.saving'); }
-  _xcBusy=true;
+  _xcBusy=true; _xcShGen++; // rozběhnutý status už stav nepřepíše
   const uid=CU.uid;
   try{
     const res=await icalFetchFn({action:'share',groups,lang:LANG});
@@ -5462,7 +5486,7 @@ window.xcShareSave=async()=>{
     xcRerender();
     toast(d.shareErr?t('xc.share.err'):share.length?t('xc.share.done',{n:share.length}):t('xc.share.off'),d.shareErr?5000:undefined);
   }catch(e){ xcStatus('⚠️ '+userErr(e,'xcal'),true); }
-  finally{ _xcBusy=false; const bb=document.getElementById('xc-sh-btn'); if(bb){ bb.disabled=false; bb.textContent=t('xc.share.save'); } }
+  finally{ _xcBusy=false; const bb=document.getElementById('xc-sh-btn'); if(bb){ bb.disabled=!_xcShOk; bb.textContent=t('xc.share.save'); } }
 };
 // Odchod ze skupiny: výřez pryč, dokud jsem člen. Nejdřív z výběru (souběžné stažení na serveru už nezapíše), pak dokument.
 // Bez čekání (offline by odchod visel): zápisy jednoho klienta dorazí na server v pořadí, tedy před odebráním z members
@@ -5474,7 +5498,7 @@ function xcLeaveGroup(gid){
   const st=xcSt(); if(Array.isArray(st.share)&&st.share.includes(gid)) xcPut({...st,share:st.share.filter(g=>g!==gid)});
 }
 // ── Okno nastavení propojení ──
-window.openXcal=()=>{ if(!CU) return; xcSheet(true); setTimeout(()=>document.getElementById('xc-url-inp')?.focus(),100); };
+window.openXcal=()=>{ if(!CU) return; _xcShOk=false; _xcShErr=false; _xcShGen++; xcSheet(true); xcShareLoad(); setTimeout(()=>document.getElementById('xc-url-inp')?.focus(),100); };
 function xcSheet(open){
   let m=document.getElementById('m-xcal');
   if(!m&&!open) return;
@@ -5502,7 +5526,7 @@ function xcSheet(open){
     acts=close+`<button type="button" class="btn-s" id="xc-un-btn" onclick="xcUnlink()">${tH('xc.unlink')}</button><button type="button" class="btn-p" id="xc-ref-btn" onclick="xcRefreshNow()">${tH('xc.refresh')}</button>`;
   }
   const html=`<div class="modal"><div class="mtitle">${tH('xc.title')}</div>${body}<div class="macts">${acts}</div></div>`;
-  const shPick=m?[...m.querySelectorAll('.xc-sh-cb')].map(c=>[c.value,c.checked]):null; // rozpracovaný výběr skupin
+  const shPick=m&&m.querySelector('.xc-sh[data-ok="1"]')?[...m.querySelectorAll('.xc-sh-cb')].map(c=>[c.value,c.checked]):null; // rozpracovaný výběr skupin (jen z čerstvého stavu)
   if(!m){
     m=document.createElement('div'); m.className='moverlay open'; m.id='m-xcal';
     m.innerHTML=html; document.body.appendChild(m);
@@ -5576,6 +5600,7 @@ window.xcOpenEv=id=>{
   m.className='moverlay open'; m.id='m-xc-ev';
   m.innerHTML=`<div class="modal"><div class="mtitle xc-det-t">📅 ${esc(xcName(x))}</div>
     <div class="xc-det"><div>🕒 ${esc(xcWhen(x,false))}</div>${x.location?`<div>📍 ${esc(x.location)}</div>`:''}
+    ${x.m&&Date.now()-x.upd>XCM_OLD?`<div class="xc-p">🔄 ${tH('xc.mOld',{n:Math.floor((Date.now()-x.upd)/86400000)})}</div>`:''}
     <div class="xc-ro">${xcBadge(x)} ${x.m?tH('xc.mRo',{name:x.who}):tH('xc.ro')}</div></div>
     <div class="macts"><button type="button" class="btn-s" onclick="document.getElementById('m-xc-ev')?.remove()">${tH('common.close')}</button><button type="button" class="btn-p" data-a0="${esc(x.id)}" onclick="xcToLp(this.dataset.a0)">${tH('xc.toLp')}</button></div></div>`;
   document.body.appendChild(m);
@@ -25329,9 +25354,9 @@ function rDash(){
     const xcT=xcForDate(toDS()); // dnešní události z propojeného kalendáře (5.21), jen pro čtení
     if(upcoming.length||xcT.length){
       const todayDate=new Date(); todayDate.setHours(0,0,0,0);
-      // Pořadí: dnešní vlastní, dnešní propojené, pak další dny
+      // Pořadí: dnešní vlastní, dnešní propojené, další dny; kalendáře ostatních členů (5.22) jen do zbylých míst
       const isTd=ev=>dsDiff(toDS(todayDate),toDS(ev._date))===0;
-      const dwList=[...upcoming.filter(isTd),...xcT.map(x=>({_xc:x})),...upcoming.filter(ev=>!isTd(ev))];
+      const dwList=[...upcoming.filter(isTd),...xcT.filter(x=>!x.m).map(x=>({_xc:x})),...upcoming.filter(ev=>!isTd(ev)),...xcT.filter(x=>x.m).map(x=>({_xc:x}))];
       const evRows=dwList.slice(0,3).map(ev=>{
         if(ev._xc) return xcDashRowHTML(ev._xc);
         const diff=dsDiff(toDS(todayDate),toDS(ev._date)); // přes kalendářní dny, ne ms (12:00 vs 0:00)

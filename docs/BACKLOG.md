@@ -292,3 +292,9 @@
 - Vzhled: plátno „LifePocket – nový vzhled“ (claude.ai artifact) čeká na komentáře uživatele; případně designér-člověk nebo UI kit / Material 3 podle návrhu.
 - Ukázat zvenku kvalitu procesu (testy, revize, changelog) – např. stránka „Jak appku vyvíjím“, pokud se bude hodit.
 - ci-check: snížit allowlist „interpolace v inline handleru“ ze 13 na 9.
+
+## Z 5.22 (sdílení propojeného kalendáře se skupinou)
+- Návrat odebraného člena do skupiny obnoví sdílení kalendáře bez nového souhlasu (shareGroups zůstává, pokud ho server při dalším stažení nestihl vyřadit).
+- Souběh rotace kódu skupiny (rotateGroupCode) a akce share v icalFetch: výběr může dočasně ukazovat na starý kód; při dalším stažení se ne-člen vyřadí.
+- „Přidat do kalendáře LifePocket“ ztrácí čas konce a místo (formulář události nemá pole pro čas konce ani místo; místo jde jen do názvu).
+- Pravidlo families/{id}/xcal/{uid} (jen server zapisuje) čeká na nasazení firestore.rules se souhlasem uživatele; do té doby platí obecné pravidlo pro členy.

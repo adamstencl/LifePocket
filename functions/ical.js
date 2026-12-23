@@ -258,7 +258,7 @@ const freqOf = ev => { try { const o = ev.rrule && ev.rrule.origOptions; return 
 
 // Text ICS → výskyty v okně −30 až +120 dní (i probíhající, které začaly dřív), seřazené, nejvýš 1500.
 // Při přebytku mají přednost výskyty od dneška dál, ořízne se nejdřív minulost.
-// Výstup: {id, title, start, end, allDay, location?}; celodenní start/end = YYYY-MM-DD (end = poslední den včetně)
+// Výstup: {id, title, start, end, allDay, location?, priv?}; priv = CLASS:PRIVATE/CONFIDENTIAL (sdílí se jen „zaneprázdněn“); celodenní start/end = YYYY-MM-DD (end = poslední den včetně)
 // opts.budgetMs: časový rozpočet (výchozí 8 s), pak se vrátí to, co je hotové (truncated)
 function parseIcalEvents(text, nowMs = Date.now(), opts = {}) {
   const t0 = Date.now(), budget = Number(opts.budgetMs) > 0 ? Number(opts.budgetMs) : ICAL_BUDGET_MS;
@@ -309,6 +309,8 @@ function parseIcalEvents(text, nowMs = Date.now(), opts = {}) {
       const row = {id: uid + '|' + start, title: icalText(i.summary != null ? i.summary : src.summary), start, end, allDay};
       const loc = icalText(src.location);
       if (loc) row.location = loc;
+      const cls = icalText(src.class != null ? src.class : ev.class).toUpperCase();
+      if (cls === 'PRIVATE' || cls === 'CONFIDENTIAL') row.priv = true;
       out.push({row, t: i.start.getTime(), e: hasEnd ? i.end.getTime() : i.start.getTime()});
     }
     if (out.length > ICAL_MAX_ITEMS * 4) { cut = true; break; } // paměť: dál se nesbírá
@@ -334,17 +336,42 @@ function parseIcalEvents(text, nowMs = Date.now(), opts = {}) {
 }
 
 // ── Sdílení se skupinou (5.22): families/{gid}/xcal/{uid} = výřez událostí pro členy skupiny ──
-// Do skupiny jde jen okno −7 až +60 dní, nejvýš 400 položek a pod ~800 KB (dokument má limit 1 MiB).
+// Do skupiny jde jen okno −7 až +60 dní, nejvýš 400 položek a pod ~300 KB (zápis při každé změně, čtou všichni členové).
 // Nikdy ne adresa kalendáře; adresy v názvu a místě (odkazy na schůzky) se vynechají. ID výskytu jen jako hash.
-const SHARE_PAST_DAYS = 7, SHARE_FUTURE_DAYS = 60, SHARE_MAX_ITEMS = 400, SHARE_MAX_BYTES = 800 * 1000;
+// Soukromé (CLASS:PRIVATE/CONFIDENTIAL): jen čas a busy:true, bez názvu a místa (klient ukáže „Zaneprázdněn“).
+const SHARE_PAST_DAYS = 7, SHARE_FUTURE_DAYS = 60, SHARE_MAX_ITEMS = 400, SHARE_MAX_BYTES = 300 * 1000;
 const SHARE_GROUPS_MAX = 5;
-const SHARE_URL_RE = /\b(?:https?|webcals?|ftp):\/\/\S*|\bwww\.\S+/gi;
+const SHARE_REWRITE_MS = 20 * 3600000; // beze změny obsahu se updatedAt obnoví nejvýš 1× za 20 h (úklid starých výřezů)
+// Adresy: se schématem, www., doména s cestou (TLD začíná písmenem, ať nezmizí „3.4./5.4.“),
+// známé služby schůzek a kalendářů i bez cesty (i subdomény), parametry hesel ke schůzkám
+const SHARE_URL_RE = new RegExp([
+  String.raw`\b(?:https?|webcals?|ftp):\/\/\S*`,
+  String.raw`\bwww\.\S+`,
+  String.raw`\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*\/\S*`,
+  String.raw`\b(?:[a-z0-9-]+\.)*(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|calendar\.google\.com|icloud\.com)\b`,
+  String.raw`\b(?:pwd|passcode)=\S*`,
+].join('|'), 'gi');
+// Po vynechání adres: pryč prázdné závorky, nespárované ( ) a zbylé < >
+function tidyBrackets(r) {
+  r = r.replace(/[<>]/g, ' ');
+  for (let i = 0; i < 5; i++) { const n = r.replace(/\(\s*\)|\[\s*\]/g, ' '); if (n === r) break; r = n; }
+  const st = [], drop = new Set();
+  for (let i = 0; i < r.length; i++) {
+    if (r[i] === '(') st.push(i);
+    else if (r[i] === ')') { if (st.length) st.pop(); else drop.add(i); }
+  }
+  st.forEach(i => drop.add(i));
+  return drop.size ? [...r].map((c, i) => drop.has(i) ? ' ' : c).join('') : r;
+}
 function noUrl(v) {
   const s = typeof v === 'string' ? v : '';
   const r = s.replace(SHARE_URL_RE, ' ');
-  return r === s ? s : r.replace(/\s+/g, ' ').replace(/^[\s·,;:|–-]+|[\s·,;:|–-]+$/g, '').trim();
+  return r === s ? s : tidyBrackets(r).replace(/\s+/g, ' ').replace(/^[\s·,;:|–-]+|[\s·,;:|–-]+$/g, '').trim();
 }
 const shareId = id => require('crypto').createHash('sha256').update(String(id)).digest('base64url').slice(0, 16);
+// Otisk obsahu výřezu (beze změny se nezapisuje)
+const shareHash = (itemsJson, name, src, truncated) =>
+  require('crypto').createHash('sha256').update(JSON.stringify([itemsJson, name, src, !!truncated])).digest('base64url').slice(0, 22);
 
 // Události (výstup parseIcalEvents) → {items, truncated}. Přednost má dnešek a budoucnost, pak nejnovější minulost.
 function icalShareItems(events, nowMs = Date.now()) {
@@ -356,8 +383,10 @@ function icalShareItems(events, nowMs = Date.now()) {
     const end = typeof ev.end === 'string' ? ev.end : ev.start;
     const s = ev.start.slice(0, 10), e = end.slice(0, 10);
     if (e < from || s > to) continue;
-    const row = {id: shareId(ev.id || ev.start), title: noUrl(ev.title), start: ev.start, end, allDay: ev.allDay === true};
-    const loc = noUrl(ev.location);
+    const row = ev.priv === true
+      ? {id: shareId(ev.id || ev.start), title: '', busy: true, start: ev.start, end, allDay: ev.allDay === true}
+      : {id: shareId(ev.id || ev.start), title: noUrl(ev.title), start: ev.start, end, allDay: ev.allDay === true};
+    const loc = row.busy ? '' : noUrl(ev.location);
     if (loc) row.location = loc;
     inWin.push({row, past: e < today});
   }
@@ -389,7 +418,8 @@ const savedShareGroups = x => (x && Array.isArray(x.shareGroups) ? x.shareGroups
 
 // Zápis výřezu do skupin. Každá skupina ve vlastní transakci: zapíše se jen když propojení pořád existuje,
 // skupina je ve shareGroups (souběžné vypnutí vyhraje) a uživatel je v members. Ne-člen → dokument pryč.
-// Vrací {ok: [gid], dropped: [gid] (ne-člen), failed: n}. Neloguje nic (volající loguje počty).
+// Beze změny obsahu (hash items+name+src+truncated) a s updatedAt mladším 20 h se nezapisuje (počítá se jako ok, same++).
+// Vrací {ok: [gid], dropped: [gid] (ne-člen), failed: n, same: n}. Neloguje nic (volající loguje počty).
 // Zdroj pro štítek u členů („Adam · Google“); z adresy jen název služby, adresa sama nikam nejde
 function icalSrc(url) {
   let h = '';
@@ -401,7 +431,9 @@ function icalSrc(url) {
 }
 async function writeIcalShares(db, uid, gids, items, truncated, nowMs = Date.now(), src = '') {
   const ref = db.doc(`users/${uid}/private/ical`);
-  const res = {ok: [], dropped: [], failed: 0};
+  const res = {ok: [], dropped: [], failed: 0, same: 0};
+  const srcOk = ['Google', 'iCloud', 'Outlook'].includes(src) ? src : '';
+  const itemsJson = JSON.stringify(items);
   for (const gid of gids) {
     if (!okGid(gid)) continue;
     const fref = db.doc(`families/${gid}`), xref = db.doc(`families/${gid}/xcal/${uid}`);
@@ -409,15 +441,19 @@ async function writeIcalShares(db, uid, gids, items, truncated, nowMs = Date.now
       const out = await db.runTransaction(async (tx) => {
         const ps = await tx.get(ref);
         const fs = await tx.get(fref);
+        const xs = await tx.get(xref);
         const p = ps.exists ? (ps.data() || {}) : {};
         if (typeof p.url !== 'string' || !p.url || !savedShareGroups(p).includes(gid)) return 'off';
         const m = fs.exists ? ((fs.data() || {}).members || {})[uid] : null;
         if (!m) return 'notMember';
         const name = typeof m.name === 'string' ? m.name.trim().slice(0, 40) : '';
-        tx.set(xref, {uid, name, src: ['Google', 'iCloud', 'Outlook'].includes(src) ? src : '', updatedAt: nowMs, items, truncated: !!truncated});
+        const hash = shareHash(itemsJson, name, srcOk, truncated);
+        const old = xs.exists ? (xs.data() || {}) : null;
+        if (old && old.hash === hash && nowMs - (Number(old.updatedAt) || 0) < SHARE_REWRITE_MS && nowMs >= (Number(old.updatedAt) || 0)) return 'same';
+        tx.set(xref, {uid, name, src: srcOk, updatedAt: nowMs, items, truncated: !!truncated, hash});
         return 'ok';
       });
-      if (out === 'ok') res.ok.push(gid);
+      if (out === 'ok' || out === 'same') { res.ok.push(gid); if (out === 'same') res.same++; }
       else if (out === 'notMember') { res.dropped.push(gid); await xref.delete(); }
     } catch (e) { res.failed++; }
   }
@@ -431,4 +467,5 @@ async function clearIcalShares(db, uid, gids) {
 }
 
 module.exports = {normIcalUrl, pickIcalUrl, fetchIcalText, parseIcalEvents, prepIcs, pragueIso, icalText, ICAL_MAX_BYTES,
-  icalShareItems, icalSrc, normShareGroups, savedShareGroups, writeIcalShares, clearIcalShares, SHARE_MAX_ITEMS, SHARE_MAX_BYTES, SHARE_GROUPS_MAX};
+  icalShareItems, icalSrc, normShareGroups, savedShareGroups, writeIcalShares, clearIcalShares, SHARE_MAX_ITEMS, SHARE_MAX_BYTES, SHARE_GROUPS_MAX,
+  SHARE_REWRITE_MS, noUrl};

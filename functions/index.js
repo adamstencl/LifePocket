@@ -2642,6 +2642,20 @@ exports.dailyStats = onSchedule(
       ...s, date: statDay, generatedAt: new Date().toISOString(), version: 1,
     });
 
+    // 6b) Sdílené propojené kalendáře (5.22): výřezy neaktualizované 30 dní pryč (odpojený / neaktivní člen).
+    //     collectionGroup bez filtru jen s updatedAt (filtr by potřeboval nový index skupiny kolekcí); loguje jen počet
+    try {
+      const xs = await db.collectionGroup('xcal').select('updatedAt').get();
+      const old = xs.docs.filter(d => d.ref.parent.parent && d.ref.parent.parent.parent.id === 'families'
+        && !(Number(d.get('updatedAt')) >= now - 30 * DAY));
+      let del = 0; // jen když se mezitím nezměnil (souběžný zápis icalFetch vyhraje)
+      for (let i = 0; i < old.length; i += 200) {
+        const r = await Promise.allSettled(old.slice(i, i + 200).map(d => d.ref.delete({lastUpdateTime: d.updateTime})));
+        del += r.filter(x => x.status === 'fulfilled').length;
+      }
+      if (old.length) console.log(`[LP] dailyStats xcal: smazáno ${del}/${old.length} starých výřezů`);
+    } catch(e) { console.error('[LP] dailyStats xcal:', e.code || e.message); }
+
     // 7) Dotazník po 7 dnech (5.16): odpovědi za 24 h (index feedback.createdAt už existuje), jen počty (bez textů a uid)
     let svyN = null;
     try {
@@ -2913,7 +2927,9 @@ async function copyDelta(srcRef, dstRef, since, copyEnd, copied, stats, check) {
 // Přepne skupinu v profilu člena (hlavní i vedlejší); transakce nepřepíše souběžné změny profilu.
 // Kopíruje se všechno včetně activity (reakce a_<id> na ni odkazují), proto se přenese i „přečteno“
 // (groupFeedSeen), jinak by po změně kódu naskočila celá historie jako nová.
-// Sdílený propojený kalendář (5.22): shareGroups v users/{uid}/private/ical se přepne taky (xcal/{uid} se kopíruje s podkolekcemi)
+// Sdílený propojený kalendář (5.22): shareGroups v users/{uid}/private/ical se přepne taky (xcal/{uid} se kopíruje s podkolekcemi).
+// Vrací true, když se změnil profil NEBO shareGroups: člen pak je ve swapped a případný návrat (from↔to) vrátí obojí
+// (jinak by shareGroups ukazovalo na nový kód, který po návratu neexistuje, a sdílení by tiše skončilo).
 async function swapGroupInProfile(uid, from, to) {
   const ref = db.doc(`users/${uid}/profile/main`);
   const icalRef = db.doc(`users/${uid}/private/ical`);
@@ -2921,15 +2937,16 @@ async function swapGroupInProfile(uid, from, to) {
     const s = await tx.get(ref);
     const ic = await tx.get(icalRef);
     const sg = ic.exists && Array.isArray((ic.data() || {}).shareGroups) ? ic.data().shareGroups : null;
-    if (sg && sg.includes(from)) tx.update(icalRef, {shareGroups: [...new Set(sg.map(g => g === from ? to : g))]});
-    if (!s.exists) return false;
+    const icSwap = !!(sg && sg.includes(from));
+    if (icSwap) tx.update(icalRef, {shareGroups: [...new Set(sg.map(g => g === from ? to : g))]});
+    if (!s.exists) return icSwap;
     const p = s.data() || {};
     const upd = {};
     if (p.familyId === from) upd.familyId = to;
     if (Array.isArray(p.extraGroupIds) && p.extraGroupIds.includes(from)) {
       upd.extraGroupIds = [...new Set(p.extraGroupIds.map(g => g === from ? to : g))];
     }
-    if (!Object.keys(upd).length) return false;
+    if (!Object.keys(upd).length) return icSwap;
     const seen = p.groupFeedSeen && typeof p.groupFeedSeen === 'object' ? Number(p.groupFeedSeen[from]) : NaN;
     tx.update(ref, ...Object.entries(upd).flat(), new FieldPath('groupFeedSeen', to), Number.isFinite(seen) ? seen : Date.now());
     return true;
@@ -3582,7 +3599,7 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
       catch (e) { console.error('[LP] icalFetch sdílení (ne-člen):', e.code || e.message); }
     }
     shareErr = w.failed > 0;
-    console.log(`[LP] icalFetch uid=${uid} sdíleno: skupin=${w.ok.length} položek=${sh.items.length}${w.dropped.length ? ' vyřazeno=' + w.dropped.length : ''}${w.failed ? ' chyb=' + w.failed : ''}`);
+    console.log(`[LP] icalFetch uid=${uid} sdíleno: skupin=${w.ok.length}${w.same ? ' beze změny=' + w.same : ''} položek=${sh.items.length}${w.dropped.length ? ' vyřazeno=' + w.dropped.length : ''}${w.failed ? ' chyb=' + w.failed : ''}`);
   }
   console.log(`[LP] icalFetch uid=${uid} výskytů=${res.events.length}${res.truncated ? ' (zkráceno)' : ''}${res.skipped ? ' přeskočeno=' + res.skipped : ''}`);
   return {linked: true, events: res.events, truncated: res.truncated, at: Date.now(), shareGroups: shareTo, shareErr};
