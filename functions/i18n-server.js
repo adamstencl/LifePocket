@@ -399,7 +399,7 @@ const en = {
   'err.icalUrl': 'This doesn’t look like a calendar link. Paste the full address exactly as the calendar shows it (it starts with webcal or https).',
   'err.icalHost': 'I can’t use this link. I support secret iCal addresses from Google Calendar, iCloud and Outlook.',
   'err.icalNotFound': 'The link doesn’t work – no calendar found. The secret link may have been reset, please copy it again.',
-  'err.icalNotCal': 'There is no iCal calendar at this link.',
+  'err.icalNotCal': 'This link doesn’t point to an iCal calendar.',
   'err.icalBig': 'The calendar is too large (over 3 MB).',
   'err.icalLimit': 'The calendar has already been refreshed {n}× today. Please try again tomorrow.',
   'err.icalUnavail': 'The calendar could not be loaded right now. Please try again in a moment.',

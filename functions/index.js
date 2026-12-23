@@ -3453,6 +3453,14 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
     try { await ref.delete(); } catch (e) { console.error('[LP] icalFetch remove:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
     return {linked: false};
   }
+  // Stav propojení bez adresy (klient tajný odkaz nečte); limit se nečerpá
+  if (data.action === 'status') {
+    let snap;
+    try { snap = await ref.get(); } catch (e) { console.error('[LP] icalFetch stav:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
+    const x = snap.exists ? (snap.data() || {}) : {};
+    const linked = typeof x.url === 'string' && !!x.url;
+    return {linked, addedAt: linked ? (toMillis(x.addedAt) || null) : null};
+  }
   // Nová adresa z klienta, jinak uložená
   let url, isNew = false;
   if (typeof data.url === 'string' && data.url.trim()) {
@@ -3471,13 +3479,19 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
   // Denní limit (atomicky)
   const today = pragueDS(new Date());
   const rateRef = db.doc(`rateLimits/${uid}`);
-  await db.runTransaction(async (tx) => {
-    const rs = await tx.get(rateRef);
-    const ic = rs.exists ? (rs.data() || {}).ical : null;
-    const cnt = ic && typeof ic === 'object' && ic.date === today ? (Number(ic.count) || 0) : 0;
-    if (cnt >= ICAL_DAILY_LIMIT) throw new HttpsError('resource-exhausted', tS(L, 'err.icalLimit', {n: ICAL_DAILY_LIMIT}));
-    tx.set(rateRef, {ical: {date: today, count: cnt + 1}}, {merge: true}); // merge: AI limit a famNotify zůstávají
-  });
+  try {
+    await db.runTransaction(async (tx) => {
+      const rs = await tx.get(rateRef);
+      const ic = rs.exists ? (rs.data() || {}).ical : null;
+      const cnt = ic && typeof ic === 'object' && ic.date === today ? (Number(ic.count) || 0) : 0;
+      if (cnt >= ICAL_DAILY_LIMIT) throw new HttpsError('resource-exhausted', tS(L, 'err.icalLimit', {n: ICAL_DAILY_LIMIT}));
+      tx.set(rateRef, {ical: {date: today, count: cnt + 1}}, {merge: true}); // merge: AI limit a famNotify zůstávají
+    });
+  } catch (e) {
+    if (e instanceof HttpsError) throw e; // překročený limit
+    console.error('[LP] icalFetch limit:', e.code || e.message); // chyba transakce ≠ překročení
+    throw new HttpsError('unavailable', tS(L, 'err.icalUnavail'));
+  }
   let res;
   try {
     const text = await fetchIcalText(url);

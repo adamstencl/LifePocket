@@ -5225,19 +5225,20 @@ window.calNext=()=>{calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCal()
 
 // ── PROPOJENÝ KALENDÁŘ (5.21) ────────────────────────
 // Tajný odkaz iCal (Google, iCloud, Outlook) → události jen pro čtení. Adresu drží server v users/{uid}/private/ical
-// (icalFetch ji ověří a stáhne), události jen toto zařízení: localStorage lp_xcal_{uid} {linked, at, chk, hide, items}
+// (icalFetch ji ověří a stáhne; klient ji nečte, stav zjistí přes action 'status'), události jen toto zařízení:
+// localStorage lp_xcal_{uid} {linked, at, chk, hide, items, trunc, broken}
 // a paměť; odhlášení je smaže. Do Firestore událostí, notifikací, AI kontextu ani skupin nejdou.
 // Názvy a místa jsou cizí vstup → vždy esc(). Adresu ani obsah nelogovat.
 const XC_PFX='lp_xcal_', XC_TTL=30*60000, XC_CHK=24*3600000, XC_RETRY=5*60000, XC_MAX=1500;
 const XC_DS_RE=/^\d{4}-\d{2}-\d{2}$/;
-let _xc=null, _xcUid='', _xcView=null, _xcBusy=false, _xcFailAt=0;
+let _xc=null, _xcUid='', _xcView=null, _xcBusy=false, _xcFailAt=0, _xcUnl=false;
 function xcSt(){
   if(!CU) return {};
   if(_xcUid!==CU.uid){ const o=lsGet(XC_PFX+CU.uid,null); _xc=o&&typeof o==='object'&&!Array.isArray(o)?o:{}; _xcUid=CU.uid; _xcView=null; }
   return _xc;
 }
 function xcPut(o){ if(!CU) return; _xc=o; _xcUid=CU.uid; _xcView=null; lsSave(XC_PFX+CU.uid,o); }
-function xcResetMem(){ _xc=null; _xcUid=''; _xcView=null; _xcBusy=false; _xcFailAt=0; document.getElementById('m-xcal')?.remove(); document.getElementById('m-xc-ev')?.remove(); }
+function xcResetMem(){ _xc=null; _xcUid=''; _xcView=null; _xcBusy=false; _xcFailAt=0; _xcUnl=false; document.getElementById('m-xcal')?.remove(); document.getElementById('m-xc-ev')?.remove(); }
 // Odhlášení / jiný účet na zařízení: všechny klíče lp_xcal_*
 function xcClearLocal(){
   xcResetMem();
@@ -5299,6 +5300,7 @@ function xcRowRender(){
   if(!CU){ b.hidden=true; return; }
   const st=xcSt();
   b.textContent=t(st.linked?(st.hide?'xc.rowOff':'xc.rowOn'):'xc.row');
+  if(st.linked&&st.broken){ const w=document.createElement('span'); w.className='xc-row-warn'; w.textContent=t('xc.broken'); b.appendChild(w); } // rozbitý odkaz
   b.hidden=false;
 }
 // Překreslit vše, co externí události ukazuje
@@ -5324,12 +5326,14 @@ async function xcRefresh(manual,url){
       if(manual) toast(t('xc.gone'));
       return false;
     }
-    xcPut({linked:true, at:Date.now(), chk:Date.now(), hide:url?false:!!cur.hide, items:Array.isArray(d.events)?d.events.slice(0,XC_MAX):[]});
+    xcPut({linked:true, at:Date.now(), chk:Date.now(), hide:url?false:!!cur.hide, trunc:d.truncated===true, items:Array.isArray(d.events)?d.events.slice(0,XC_MAX):[]});
     _xcFailAt=0; _xcBusy=false;
     xcRerender();
     return true;
   }catch(e){
     _xcFailAt=Date.now();
+    // Odkaz přestal fungovat: automaticky už nevolat, v Kalendáři hláška (reset: úspěšné Aktualizovat / nový odkaz)
+    if(e?.code==='functions/not-found'&&!url&&CU&&CU.uid===uid&&xcSt().linked){ xcPut({...xcSt(),broken:true}); xcRowRender(); xcSheet(false); }
     if(manual) throw e;
     return false;
   }finally{ _xcBusy=false; }
@@ -5341,14 +5345,14 @@ async function xcMaybeRefresh(){
   if(!['p-calendar','p-dashboard'].some(id=>document.getElementById(id)?.classList.contains('active'))) return;
   const st=xcSt(), now=Date.now();
   if(now-_xcFailAt<XC_RETRY) return;
-  if(st.linked){ if(!st.hide&&now-(Number(st.at)||0)>=XC_TTL) xcRefresh(false); return; }
+  if(st.linked){ if(!st.hide&&!st.broken&&now-(Number(st.at)||0)>=XC_TTL) xcRefresh(false); return; }
   if(now-(Number(st.chk)||0)<XC_CHK) return;
   _xcBusy=true;
   const uid=CU.uid;
   let has=false;
   try{
-    const s=await getDoc(doc(db,'users',uid,'private','ical'));
-    has=s.exists()&&typeof s.data()?.url==='string';
+    const r=await icalFetchFn({action:'status',lang:LANG}); // jen ano/ne, tajný odkaz do zařízení nejde
+    has=r?.data?.linked===true;
     if(CU&&CU.uid===uid&&!has) xcPut({...xcSt(),chk:Date.now()});
   }catch(e){ _xcFailAt=Date.now(); }
   finally{ _xcBusy=false; }
@@ -5373,7 +5377,11 @@ function xcSheet(open){
   }else{
     const at=Number(st.at)||0, d=new Date(at), n=Array.isArray(st.items)?st.items.length:0;
     const when=!at?t('xc.onNever'):toDS(d)===toDS()?t('xc.on',{time:fmtTime(d)}):t('xc.onDay',{date:fmtDate(d,'dm'),time:fmtTime(d)});
-    body=`<p class="xc-on">✓ ${esc(when)}</p>${at?`<p class="xc-p">${tH('xc.cnt',{n})}</p>`:''}
+    const nu=st.broken?`<p class="xc-p xc-bad">⚠️ ${tH('xc.broken')}</p>
+      <div class="fg"><label class="flbl" for="xc-url-inp">${tH('xc.urlLbl')}</label>
+      <input id="xc-url-inp" class="finp" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" value="${esc(document.getElementById('xc-url-inp')?.value||'')}" placeholder="${tH('xc.urlPh')}" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();xcLink()}">
+      <button type="button" class="btn-s xc-new" id="xc-link-btn" onclick="xcLink()">${tH('xc.link')}</button></div>`:'';
+    body=`<p class="xc-on">✓ ${esc(when)}</p>${at?`<p class="xc-p">${tH('xc.cnt',{n})}</p>`:''}${at&&st.trunc?`<p class="xc-p">${tH('xc.trunc')}</p>`:''}${nu}
       <div class="togrow"><div class="toginf"><div class="tognm">${tH('xc.show')}</div></div><label class="togswitch"><input type="checkbox" ${st.hide?'':'checked'} aria-label="${tH('xc.show')}" onchange="xcShow(this.checked)"><span class="togsl"></span></label></div>
       ${warn}`;
     acts=close+`<button type="button" class="btn-s" id="xc-un-btn" onclick="xcUnlink()">${tH('xc.unlink')}</button><button type="button" class="btn-p" id="xc-ref-btn" onclick="xcRefreshNow()">${tH('xc.refresh')}</button>`;
@@ -5385,9 +5393,15 @@ function xcSheet(open){
     m.addEventListener('click',e=>{ if(e.target===m) m.remove(); });
   }else m.innerHTML=html;
 }
+// Z vloženého textu první adresa webcal(s)/https bez neviditelných znaků a koncové interpunkce (stejně jako server)
+function xcPickUrl(raw){
+  const s=String(raw).replace(/[\u200B\u200C\u200D\u2060\uFEFF]/g,'').trim();
+  const m=s.match(/(?:webcals?|https):\/\/\S+/i);
+  return m?m[0].replace(/[>"')\].,”’]+$/,''):s;
+}
 function xcStatus(msg,err){ const el=document.getElementById('xc-st'); if(!el) return; el.textContent=msg||''; el.classList.toggle('err',!!err); }
 window.xcLink=async()=>{
-  const inp=document.getElementById('xc-url-inp'), v=(inp?.value||'').trim();
+  const inp=document.getElementById('xc-url-inp'), v=xcPickUrl(inp?.value||'');
   if(!v){ xcStatus(t('xc.empty'),true); inp?.focus(); return; }
   const btn=document.getElementById('xc-link-btn');
   if(btn?.disabled) return;
@@ -5406,18 +5420,26 @@ window.xcRefreshNow=async()=>{
   catch(e){ toast('⚠️ '+userErr(e,'xcal'),4000); }
   finally{ const bb=document.getElementById('xc-ref-btn'); if(bb) bb.disabled=false; }
 };
-// Odpojit: server smaže adresu, appka cache
+// Odpojit: server smaže adresu, appka cache. Běží-li stažení, počká na něj (jinak by ho stažení přepsalo)
 window.xcUnlink=async()=>{
-  if(!CU||_xcBusy) return;
+  if(!CU||_xcUnl) return;
   if(!await lpConfirm(t('xc.unlinkQ'),{danger:true,ok:t('xc.unlink')})) return;
-  _xcBusy=true;
+  if(!CU||_xcUnl) return;
+  _xcUnl=true;
   const uid=CU.uid;
+  if(_xcBusy){
+    toast(t('xc.wait'));
+    const t0=Date.now();
+    while(_xcBusy&&Date.now()-t0<40000) await new Promise(r=>setTimeout(r,250));
+    if(_xcBusy||!CU||CU.uid!==uid){ _xcUnl=false; if(CU&&CU.uid===uid) toast('⚠️ '+t('err.busy'),4000); return; }
+  }
+  _xcBusy=true;
   try{
     await icalFetchFn({action:'remove',lang:LANG});
     _xcBusy=false;
     if(CU&&CU.uid===uid){ xcPut({chk:Date.now()}); toast(t('xc.unlinked')); xcRerender(); }
   }catch(e){ toast('⚠️ '+userErr(e,'xcal'),4000); }
-  finally{ _xcBusy=false; }
+  finally{ _xcBusy=false; _xcUnl=false; }
 };
 window.xcShow=on=>{
   if(!CU) return;

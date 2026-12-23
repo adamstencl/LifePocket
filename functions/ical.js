@@ -3,14 +3,16 @@
 // Nikdy neloguje adresu ani obsah kalendáře; volající loguje jen počty a kódy chyb.
 'use strict';
 
-const ICAL_HOSTS = new Set(['calendar.google.com', 'outlook.office365.com', 'outlook.live.com']);
+const ICAL_HOSTS = new Set(['calendar.google.com', 'outlook.office365.com', 'outlook.office.com', 'outlook.live.com']);
 const ICLOUD_RE = /^p\d{1,4}-caldav\.icloud\.com$/;
 const ICAL_TIMEOUT_MS = 10000;
 const ICAL_MAX_BYTES = 3 * 1024 * 1024;
 const ICAL_MAX_REDIRECTS = 3;
 const ICAL_PAST_DAYS = 30, ICAL_FUTURE_DAYS = 120;
 const ICAL_MAX_ITEMS = 1500;
-const ICAL_MAX_ITER = 5000;      // ochrana proti FREQ=SECONDLY apod. (na jednu událost)
+const ICAL_MAX_ITER = 5000;      // ochrana proti dlouhým řadám (na jednu událost)
+const ICAL_MAX_RRULE = 3000;     // nejvýš tolik opakovaných událostí se rozbaluje
+const ICAL_BUDGET_MS = 8000;     // časový rozpočet zpracování (pak se vrátí část, truncated)
 const ICAL_TXT_MAX = 200;
 const ICAL_TZ = 'Europe/Prague';
 const DAY_MS = 864e5;
@@ -21,10 +23,17 @@ const icalLib = () => _lib || (_lib = require('node-ical'));
 
 const icalHostOk = h => ICAL_HOSTS.has(h) || ICLOUD_RE.test(h);
 
+// Z vloženého textu první adresa webcal(s)/https (bez neviditelných znaků a koncové interpunkce); jinak celý text
+function pickIcalUrl(raw) {
+  const s = String(raw).replace(/[\u200B\u200C\u200D\u2060\uFEFF]/g, '').trim();
+  const m = s.match(/(?:webcals?|https):\/\/\S+/i);
+  return m ? m[0].replace(/[>"')\].,”’]+$/, '') : s;
+}
+
 // Adresa → {url} nebo {err: 'format' | 'host'}. webcal(s):// = https://; jen https, bez jména/hesla a portu, host přesně z allowlistu
 function normIcalUrl(raw) {
-  if (typeof raw !== 'string') return {err: 'format'};
-  let s = raw.trim();
+  if (typeof raw !== 'string' || raw.length > 10000) return {err: 'format'};
+  let s = pickIcalUrl(raw);
   if (!s || s.length > 2000) return {err: 'format'};
   if (/^webcals?:\/\//i.test(s)) s = 'https://' + s.replace(/^webcals?:\/\//i, '');
   let u;
@@ -134,50 +143,194 @@ const addDayStr = (ds, n) => { const [y, m, d] = ds.split('-').map(Number); cons
 const isCancelled = ev => !!ev && typeof ev.status === 'string' && ev.status.toUpperCase() === 'CANCELLED';
 const validDate = d => d instanceof Date && Number.isFinite(d.getTime());
 
-// Text ICS → výskyty v okně −30 až +120 dní, seřazené, nejvýš 1500.
+// ── Časová pásma: plovoucí časy a neznámé TZID ──
+// node-ical bere čas bez pásma (a pásmo, které nezná) v pásmu procesu = UTC. Proto se text před parsováním upraví:
+// plovoucí čas dostane TZID výchozího pásma (X-WR-TIMEZONE kalendáře, jinak Europe/Prague), Mozilla styl
+// /mozilla.org/…/Europe/Prague → Europe/Prague, neznámé pásmo → výchozí. Windows názvy, posuny a Microsoft
+// pásma s VTIMEZONE zůstanou knihovně.
+function tzValid(tz) {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
+  try { new Intl.DateTimeFormat('en-US', {timeZone: tz}); return true; } catch (e) { return false; }
+}
+const unq = v => String(v).trim().replace(/^"(.*)"$/, '$1');
+// IANA název z TZID nebo X-WR-TIMEZONE (i z konce Mozilla stylu), jinak ''
+function ianaName(raw) {
+  const v = unq(raw);
+  if (/^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/.test(v) && v.includes('/') && tzValid(v)) return v;
+  if (/^(UTC|GMT|Etc\/UTC|Etc\/GMT)$/i.test(v)) return 'Etc/UTC';
+  if (v.startsWith('/')) {
+    const seg = v.split('/').filter(Boolean);
+    for (let k = Math.min(3, seg.length); k >= 2; k--) { const z = seg.slice(-k).join('/'); if (tzValid(z)) return z; }
+  }
+  return '';
+}
+const MS_TZ_RE = /^(tzone:\/\/Microsoft\/|Customized Time Zone|\(no TZ description\))/i;
+const UTC_ZONE_RE = /^(Etc\/)?(UTC|GMT|Zulu|UCT|Universal)$/i;
+
+// Vlastnost na {name, params[], val}; dvojtečka a středník v uvozovkách se nepočítají.
+// last: hodnota za poslední dvojtečkou (datum ji neobsahuje, TZID ano: tzone://…, UTC+02:00)
+function splitProp(l, last) {
+  let q = false, i = 0, at = -1;
+  for (; i < l.length; i++) { const c = l[i]; if (c === '"') q = !q; else if (c === ':' && !q) { at = i; if (!last) break; } }
+  if (at < 0) return null;
+  i = at;
+  const parts = [];
+  let cur = '';
+  q = false;
+  for (const c of l.slice(0, i)) { if (c === '"') q = !q; if (c === ';' && !q) { parts.push(cur); cur = ''; } else cur += c; }
+  parts.push(cur);
+  return {name: parts[0], params: parts.slice(1), val: l.slice(i + 1)};
+}
+
+// Pevný posun (UTC+02:00, GMT-4, „(UTC+02:00) …“) → Etc/GMT∓h; neceločíselný null (nechat knihovně); jinak undefined
+function offZone(v) {
+  const m = v.match(/^\(?(?:UTC|GMT)?\s*([+-])(\d{1,2})(?::?(\d{2}))?\)?/i);
+  if (!m) return undefined;
+  const h = Number(m[2]), mi = Number(m[3] || 0);
+  if (h > 14 || mi >= 60) return undefined;
+  if (mi) return null;
+  return h === 0 ? 'Etc/UTC' : `Etc/GMT${m[1] === '+' ? '-' : '+'}${h}`;
+}
+
+const DT_LINE_RE = /^(DTSTART|DTEND|RECURRENCE-ID|EXDATE|RDATE)[;:]/i;
+const FLOAT_RE = /^\d{8}T\d{6}(,\d{8}T\d{6})*$/;
+// Text ICS → {text, defTz}: rozbalené řádky, upravené TZID jen uvnitř VEVENT (VTIMEZONE se nemění)
+function prepIcs(text) {
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  let defTz = '';
+  const vtz = new Set();
+  for (const l of lines) {
+    if (!defTz && /^X-WR-TIMEZONE[;:]/i.test(l)) { const p = splitProp(l); defTz = p ? ianaName(p.val) : ''; if (!defTz) defTz = '-'; }
+    else if (/^TZID[;:]/i.test(l)) { const p = splitProp(l); if (p) vtz.add(unq(p.val)); }
+  }
+  if (!defTz || defTz === '-') defTz = ICAL_TZ;
+  const ical = icalLib(), cache = new Map();
+  let probes = 0;
+  // Windows název (Romance Standard Time, „(UTC+01:00) Belgrade, …“): zná ho knihovna? Zkouška na malém kalendáři, nejvýš 30
+  const libKnows = raw => {
+    if (probes++ >= 30) return false;
+    try {
+      const d = ical.sync.parseICS(`BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:p\r\nDTSTART;TZID=${raw}:20260115T120000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+      const st = d && d.p && d.p.start;
+      return validDate(st) && tzValid(st.tz);
+    } catch (e) { return false; }
+  };
+  // TZID → nová hodnota, nebo null = nechat knihovně
+  const fixTzid = raw => {
+    if (cache.has(raw)) return cache.get(raw);
+    const v = unq(raw);
+    let r = ianaName(v);
+    if (r) r = r === v ? null : r;
+    else if (MS_TZ_RE.test(v)) r = vtz.has(v) ? null : /^tzone:\/\/Microsoft\/Utc$/i.test(v) ? 'Etc/UTC' : defTz;
+    else if (/\s|,/.test(v) && libKnows(raw)) r = null;
+    else { const o = offZone(v); r = o === undefined ? defTz : o; }
+    cache.set(raw, r);
+    return r;
+  };
+  const stack = [];
+  for (let n = 0; n < lines.length; n++) {
+    const l = lines[n];
+    if (/^BEGIN:/i.test(l)) { stack.push(l.slice(6).trim().toUpperCase()); continue; }
+    if (/^END:/i.test(l)) { stack.pop(); continue; }
+    if (stack[stack.length - 1] !== 'VEVENT' || !DT_LINE_RE.test(l)) continue;
+    const p = splitProp(l, true);
+    if (!p || p.params.some(x => /^VALUE=(DATE|PERIOD)$/i.test(x))) continue;
+    const ti = p.params.findIndex(x => /^TZID=/i.test(x));
+    let tz;
+    if (ti >= 0) {
+      tz = fixTzid(p.params[ti].slice(5));
+      if (tz === null) continue;
+      p.params[ti] = 'TZID=' + tz;
+    } else if (FLOAT_RE.test(p.val.trim())) {
+      p.params.push('TZID=' + defTz);
+    } else continue;
+    lines[n] = [p.name, ...p.params].join(';') + ':' + p.val;
+  }
+  return {text: lines.join('\r\n'), defTz};
+}
+
+const isMidnight = (date, tz) => { const p = zoneParts(date, tz); return p.hour === 0 && p.minute === 0 && p.second === 0; };
+// Den v daném pásmu
+const dayIn = (date, tz) => { const p = zoneParts(date, tz); return `${p.year}-${pad(p.month)}-${pad(p.day)}`; };
+// Pásmo pro posouzení „celý den“: pásmo události, u UTC výchozí pásmo kalendáře
+const zoneOf = (date, defTz) => (date && tzValid(date.tz) && !UTC_ZONE_RE.test(date.tz)) ? date.tz : defTz;
+const freqOf = ev => { try { const o = ev.rrule && ev.rrule.origOptions; return String((o && o.freq) || '').toUpperCase(); } catch (e) { return ''; } };
+
+// Text ICS → výskyty v okně −30 až +120 dní (i probíhající, které začaly dřív), seřazené, nejvýš 1500.
+// Při přebytku mají přednost výskyty od dneška dál, ořízne se nejdřív minulost.
 // Výstup: {id, title, start, end, allDay, location?}; celodenní start/end = YYYY-MM-DD (end = poslední den včetně)
-function parseIcalEvents(text, nowMs = Date.now()) {
+// opts.budgetMs: časový rozpočet (výchozí 8 s), pak se vrátí to, co je hotové (truncated)
+function parseIcalEvents(text, nowMs = Date.now(), opts = {}) {
+  const t0 = Date.now(), budget = Number(opts.budgetMs) > 0 ? Number(opts.budgetMs) : ICAL_BUDGET_MS;
   const ical = icalLib();
-  const data = ical.sync.parseICS(text);
+  const prep = prepIcs(text), defTz = prep.defTz;
+  const data = ical.sync.parseICS(prep.text);
   const from = new Date(nowMs - ICAL_PAST_DAYS * DAY_MS), to = new Date(nowMs + ICAL_FUTURE_DAYS * DAY_MS);
   const out = [];
-  let skipped = 0;
+  let skipped = 0, rrules = 0, cut = false;
   for (const key of Object.keys(data)) {
+    if (Date.now() - t0 > budget) { cut = true; break; }
     const ev = data[key];
     if (!ev || ev.type !== 'VEVENT' || !validDate(ev.start) || isCancelled(ev)) continue;
+    if (ev.rrule) {
+      const f = freqOf(ev);
+      if (f === 'SECONDLY' || f === 'MINUTELY') { skipped++; continue; } // nesmyslné pro kalendář, drahé
+      if (++rrules > ICAL_MAX_RRULE) { skipped++; cut = true; continue; }
+    }
     let inst;
-    try { inst = ical.expandRecurringEvent(ev, {from, to, maxIterations: ICAL_MAX_ITER}); }
+    try { inst = ical.expandRecurringEvent(ev, {from, to, expandOngoing: true, maxIterations: ICAL_MAX_ITER}); }
     catch (e) { skipped++; continue; }
     const uid = icalText(ev.uid || key).slice(0, 120);
+    const cdoEv = ev['MICROSOFT-CDO-ALLDAYEVENT'];
     for (const i of inst) {
       const src = i.event || ev;
       if (isCancelled(src) || !validDate(i.start)) continue;
-      const allDay = !!i.isFullDay;
-      let start, end;
+      const hasEnd = validDate(i.end) && i.end > i.start;
+      let allDay = !!i.isFullDay, start, end;
       if (allDay) {
         start = dayStr(i.start);
         const e = validDate(i.end) ? dayStr(i.end) : '';
         end = e && e > start ? addDayStr(e, -1) : start; // DTEND u celodenních je exkluzivní
       } else {
-        start = pragueIso(i.start);
-        end = validDate(i.end) && i.end > i.start ? pragueIso(i.end) : start;
+        // Outlook: celodenní jako čas 00:00 (X-MICROSOFT-CDO-ALLDAYEVENT nebo začátek i konec o půlnoci)
+        const z = zoneOf(i.start, defTz);
+        const cdo = String(src['MICROSOFT-CDO-ALLDAYEVENT'] || cdoEv || '').toUpperCase() === 'TRUE';
+        const mid = isMidnight(i.start, z), midE = hasEnd && isMidnight(i.end, z);
+        if ((cdo && mid) || (mid && midE)) {
+          allDay = true;
+          start = dayIn(i.start, z);
+          const e = hasEnd ? dayIn(i.end, z) : start;
+          end = midE && e > start ? addDayStr(e, -1) : (e > start ? e : start);
+        } else {
+          start = pragueIso(i.start);
+          end = hasEnd ? pragueIso(i.end) : start;
+        }
       }
       const row = {id: uid + '|' + start, title: icalText(i.summary != null ? i.summary : src.summary), start, end, allDay};
       const loc = icalText(src.location);
       if (loc) row.location = loc;
-      out.push({row, t: i.start.getTime()});
+      out.push({row, t: i.start.getTime(), e: hasEnd ? i.end.getTime() : i.start.getTime()});
     }
-    if (out.length > ICAL_MAX_ITEMS * 4) break; // paměť: dál se nesbírá
+    if (out.length > ICAL_MAX_ITEMS * 4) { cut = true; break; } // paměť: dál se nesbírá
   }
   out.sort((a, b) => a.t - b.t);
-  const seen = new Set(), events = [];
+  const seen = new Set(), all = [];
   for (const o of out) {
     if (seen.has(o.row.id)) continue;
     seen.add(o.row.id);
-    events.push(o.row);
-    if (events.length >= ICAL_MAX_ITEMS) break;
+    all.push(o);
   }
-  return {events, truncated: out.length > events.length, skipped};
+  let keep = all;
+  if (all.length > ICAL_MAX_ITEMS) {
+    // Přednost: co ještě neskončilo před dnešní pražskou půlnocí; z minulosti jen nejnovější
+    const p = zoneParts(new Date(nowMs), ICAL_TZ);
+    const day0 = nowMs - ((p.hour * 60 + p.minute) * 60 + p.second) * 1000 - (nowMs % 1000);
+    const fut = all.filter(o => o.e >= day0), past = all.filter(o => o.e < day0);
+    keep = fut.slice(0, ICAL_MAX_ITEMS);
+    if (keep.length < ICAL_MAX_ITEMS) keep = past.slice(past.length - (ICAL_MAX_ITEMS - keep.length)).concat(keep);
+    keep.sort((a, b) => a.t - b.t);
+  }
+  return {events: keep.map(o => o.row), truncated: cut || all.length > keep.length, skipped};
 }
 
-module.exports = {normIcalUrl, fetchIcalText, parseIcalEvents, pragueIso, icalText, ICAL_MAX_BYTES};
+module.exports = {normIcalUrl, pickIcalUrl, fetchIcalText, parseIcalEvents, prepIcs, pragueIso, icalText, ICAL_MAX_BYTES};
