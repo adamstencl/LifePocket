@@ -3434,6 +3434,69 @@ exports.adminFeedback = onCall({cors: true, region: 'europe-west1', maxInstances
   return {id: path, msg: admStr(x.msg, 2000), v: admStr(x.v, 12), ts: toMillis(x.createdAt), u: admUid(s.ref), images};
 });
 
+// ── Propojený kalendář (5.21): tajný odkaz iCal → události, jen čtení ──
+// Adresa je v users/{uid}/private/ical {url, addedAt} (čte a píše jen vlastník, server přes admin SDK).
+// Ukládá se až po úspěšném stažení. Události server neukládá, vrací je klientovi (cache v zařízení).
+// Limit 40 volání za pražský den v rateLimits/{uid}.ical {date, count} (klient ho jen čte; AI limit je zvlášť).
+// Nikdy nelogovat adresu ani obsah kalendáře, jen počty a kódy chyb.
+const ICAL_DAILY_LIMIT = 40;
+const ICAL_ERR = {notfound: ['not-found', 'err.icalNotFound'], notcal: ['invalid-argument', 'err.icalNotCal'],
+  big: ['invalid-argument', 'err.icalBig'], redirect: ['invalid-argument', 'err.icalHost'], parse: ['invalid-argument', 'err.icalNotCal']};
+exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5, timeoutSeconds: 30, memory: '512MiB'}, async (request) => {
+  const L = reqLang(request);
+  if (!request.auth) throw new HttpsError('unauthenticated', tS(L, 'err.auth'));
+  const uid = request.auth.uid;
+  const data = request.data && typeof request.data === 'object' ? request.data : {};
+  const {normIcalUrl, fetchIcalText, parseIcalEvents} = require('./ical');
+  const ref = db.doc(`users/${uid}/private/ical`);
+  if (data.action === 'remove') {
+    try { await ref.delete(); } catch (e) { console.error('[LP] icalFetch remove:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
+    return {linked: false};
+  }
+  // Nová adresa z klienta, jinak uložená
+  let url, isNew = false;
+  if (typeof data.url === 'string' && data.url.trim()) {
+    const n = normIcalUrl(data.url);
+    if (!n.url) throw new HttpsError('invalid-argument', tS(L, n.err === 'host' ? 'err.icalHost' : 'err.icalUrl'));
+    url = n.url; isNew = true;
+  } else {
+    let snap;
+    try { snap = await ref.get(); } catch (e) { console.error('[LP] icalFetch čtení:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
+    const saved = snap.exists ? (snap.data() || {}).url : null;
+    if (!saved) return {linked: false, events: []}; // nepropojeno: limit se nečerpá
+    const n = normIcalUrl(saved); // klient může dokument přepsat → vždy znovu ověřit
+    if (!n.url) throw new HttpsError('invalid-argument', tS(L, n.err === 'host' ? 'err.icalHost' : 'err.icalUrl'));
+    url = n.url;
+  }
+  // Denní limit (atomicky)
+  const today = pragueDS(new Date());
+  const rateRef = db.doc(`rateLimits/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const rs = await tx.get(rateRef);
+    const ic = rs.exists ? (rs.data() || {}).ical : null;
+    const cnt = ic && typeof ic === 'object' && ic.date === today ? (Number(ic.count) || 0) : 0;
+    if (cnt >= ICAL_DAILY_LIMIT) throw new HttpsError('resource-exhausted', tS(L, 'err.icalLimit', {n: ICAL_DAILY_LIMIT}));
+    tx.set(rateRef, {ical: {date: today, count: cnt + 1}}, {merge: true}); // merge: AI limit a famNotify zůstávají
+  });
+  let res;
+  try {
+    const text = await fetchIcalText(url);
+    res = parseIcalEvents(text, Date.now());
+  } catch (e) {
+    const code = e && e.icalCode ? e.icalCode : 'parse';
+    console.warn(`[LP] icalFetch uid=${uid} chyba: ${code}`);
+    const m = ICAL_ERR[code];
+    if (m) throw new HttpsError(m[0], tS(L, m[1]));
+    throw new HttpsError('unavailable', tS(L, 'err.icalUnavail'));
+  }
+  if (isNew) {
+    try { await ref.set({url, addedAt: FieldValue.serverTimestamp()}); }
+    catch (e) { console.error('[LP] icalFetch uložení:', e.code || e.message); throw new HttpsError('unavailable', tS(L, 'err.icalUnavail')); }
+  }
+  console.log(`[LP] icalFetch uid=${uid} výskytů=${res.events.length}${res.truncated ? ' (zkráceno)' : ''}${res.skipped ? ' přeskočeno=' + res.skipped : ''}`);
+  return {linked: true, events: res.events, truncated: res.truncated, at: Date.now()};
+});
+
 // ── Píchačky: odpracované hodiny (lifepocket.app/pichacky/) ──
 // Samostatná PWA s vlastní kolekcí `pichacky`, s účty a daty LifePocketu nesouvisí. Oprávnění dává číslo + PIN,
 // pak klíč zařízení. Logika, tvar dat a stavové kódy jsou v functions/pichacky.js (jde testovat bez Firebase).

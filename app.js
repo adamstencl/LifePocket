@@ -48,6 +48,7 @@ const deleteAccountFn=callableFn('deleteAccount');
 const rotateGroupCodeFn=callableFn('rotateGroupCode',{timeout:300000});
 const restoreGroupFn=callableFn('restoreGroup',{timeout:120000}); // obnova opuštěné skupiny (4.47)
 const adminOverviewFn=callableFn('adminOverview'),adminFeedbackFn=callableFn('adminFeedback'); // přehled pro správce (4.73)
+const icalFetchFn=callableFn('icalFetch',{timeout:30000}); // propojený kalendář (5.21)
 const VAPID_KEY='BCSH4S7n__eSj1QKSo22lC9Z7HrkMCR5d_pHIjv2qT-1WNYEuWrc_yjDA7KiCvqei6Tux4zWGQDFGdGZOdr6Sn4';
 // Mazání účtu: během něj neběží AI ani zápisy na pozadí (viz sekce ÚČET)
 let _accDeleting=false, _accDeleted=false, _accStopped=false; // _accStopped: listenery zastavené (po chybě obnoví reload)
@@ -68,8 +69,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.20.2';
+const APP_VERSION = '5.21';
 const CHANGELOG = [
+  { v:'5.21', items:[
+    '📅 Propojení s Google Kalendářem, iCloudem nebo Outlookem – události se zobrazí v kalendáři',
+    '🔒 Stačí vložit tajný odkaz iCal (Kalendář → Propojit kalendář). Události jsou jen pro čtení a vidíš je jen ty'
+  ], en:[
+    '📅 Link Google Calendar, iCloud or Outlook – events show up in your calendar',
+    '🔒 Just paste the secret iCal link (Calendar → Link a calendar). Events are read-only and only you can see them'
+  ]},
   { v:'5.20.2', items:[
     '📄 Srozumitelnější zásady ochrany soukromí: nahoře shrnutí, kde jsou data, kdo je vidí a komu se co posílá'
   ], en:[
@@ -2244,7 +2252,7 @@ function claimLocalDataOwner(uid){
   try{
     const owner=localStorage.getItem('lp_owner_uid');
     if(owner&&owner!==uid){
-      LOCAL_PERSONAL_KEYS.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}}); cleanDatedLocalKeys(0);
+      LOCAL_PERSONAL_KEYS.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}}); cleanDatedLocalKeys(0); xcClearLocal();
       localStorage.setItem('lp_fcm_reset','1'); // sdílené zařízení (4.84): push token předchozího účtu zahodit před novým
     }
     if(owner!==uid) localStorage.setItem('lp_owner_uid',uid);
@@ -2257,6 +2265,7 @@ const LOCAL_KEEP_ON_LOGOUT = ['lp_pantry','lp_checklists'];
 function clearLocalPersonalOnLogout(){
   LOCAL_PERSONAL_KEYS.forEach(k=>{ if(LOCAL_KEEP_ON_LOGOUT.includes(k)) return; try{localStorage.removeItem(k);}catch(e){} });
   cleanDatedLocalKeys(0);
+  xcClearLocal(); // propojený kalendář (lp_xcal_{uid}, 5.21)
 }
 // Při odhlášení vyčistí osobní a rodinná data v paměti (localStorage zůstává, patří tomuto zařízení)
 function clearUserSessionState(){
@@ -2271,6 +2280,7 @@ function clearUserSessionState(){
     window.hspClose?.(); // panel připomínky návyku (5.02)
     checklists=[]; recurringShopItems=[]; savedRecipes=[]; foodLogs=[]; healthLogs={}; plannedMeals=[];
     dailyFocus=null; dailyFocusDone=false; tomorrowFocus=null; tkReset(); // úkoly (5.15)
+    xcResetMem(); // propojený kalendář v paměti (5.21)
   }catch(e){}
   try{ shopFreqMine={}; _qsList=[]; _qsPruned.clear(); }catch(e){} // často nakupované (4.45)
   // Lišty zásob a opakování pravidelných nákupů patří odhlášenému účtu (4.78)
@@ -4992,6 +5002,7 @@ function subEvents(){
 
 function renderCal(){
   ctSync(); // karta „Co teď“ na Domů (4.72)
+  setTimeout(xcMaybeRefresh,0); // propojený kalendář (5.21): jen otevřená stránka a cache starší 30 min
   updateGroupFeedBells();
   const lbl=document.getElementById('cal-month-lbl');
   if(!lbl)return;
@@ -5013,11 +5024,12 @@ function renderCal(){
     const isToday=today.getFullYear()===calYear&&today.getMonth()===calMonth&&today.getDate()===day;
     const dayEvs=getEventsForDate(ds);
     const hasEv=dayEvs.length>0;
+    const hasX=xcForDate(ds).length>0; // propojený kalendář (5.21): modrý podklad, 📅 jen bez vlastní události
     // Otevřený úkol = ✅; minulý den s nesplněným úkolem = ✅ s červenou tečkou (jen hotové značku nemají)
     const hasTk=getTasksForDate(ds).some(e=>!e.it.done), tkOver=hasTk&&ds<todayDS;
-    html+=`<div class="cal-cell ${isToday?'today':''} ${hasEv?'has-event':''}${hasTk?' has-task':''}${tkOver?' task-over':''}" onclick="calDayClick('${ds}','${day}')">
+    html+=`<div class="cal-cell ${isToday?'today':''} ${hasEv||hasX?'has-event':''}${hasX?' has-gcal':''}${hasTk?' has-task':''}${tkOver?' task-over':''}" onclick="calDayClick('${ds}','${day}')">
       ${day}
-      ${hasEv||hasTk?`<span class="cal-cell-dot">${hasEv&&dayEvs[0]?esc(getEvIcon(dayEvs[0].type,dayEvs[0])):''}${hasTk?'<span class="cal-cell-tk" aria-hidden="true">✅</span>':''}</span>`:''}
+      ${hasEv||hasX||hasTk?`<span class="cal-cell-dot">${hasEv&&dayEvs[0]?esc(getEvIcon(dayEvs[0].type,dayEvs[0])):hasX?'📅':''}${hasTk?'<span class="cal-cell-tk" aria-hidden="true">✅</span>':''}</span>`:''}
     </div>`;
   }
   // Next month
@@ -5032,6 +5044,7 @@ function renderCal(){
     // Jedna cílová skupina = její název přímo v tlačítku, víc skupin = výběr po klepnutí
     migrBtn.textContent=mg.length===1?t('cal.migrateBtnTo',{n:mn,to:grpLabel(mg[0])}):t('cal.migrateBtn',{n:mn});
   }
+  xcRowRender();
   renderEvList();
 }
 
@@ -5209,6 +5222,224 @@ function renderEvList(){
 
 window.calPrev=()=>{calMonth--;if(calMonth<0){calMonth=11;calYear--;}renderCal();};
 window.calNext=()=>{calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCal();};
+
+// ── PROPOJENÝ KALENDÁŘ (5.21) ────────────────────────
+// Tajný odkaz iCal (Google, iCloud, Outlook) → události jen pro čtení. Adresu drží server v users/{uid}/private/ical
+// (icalFetch ji ověří a stáhne), události jen toto zařízení: localStorage lp_xcal_{uid} {linked, at, chk, hide, items}
+// a paměť; odhlášení je smaže. Do Firestore událostí, notifikací, AI kontextu ani skupin nejdou.
+// Názvy a místa jsou cizí vstup → vždy esc(). Adresu ani obsah nelogovat.
+const XC_PFX='lp_xcal_', XC_TTL=30*60000, XC_CHK=24*3600000, XC_RETRY=5*60000, XC_MAX=1500;
+const XC_DS_RE=/^\d{4}-\d{2}-\d{2}$/;
+let _xc=null, _xcUid='', _xcView=null, _xcBusy=false, _xcFailAt=0;
+function xcSt(){
+  if(!CU) return {};
+  if(_xcUid!==CU.uid){ const o=lsGet(XC_PFX+CU.uid,null); _xc=o&&typeof o==='object'&&!Array.isArray(o)?o:{}; _xcUid=CU.uid; _xcView=null; }
+  return _xc;
+}
+function xcPut(o){ if(!CU) return; _xc=o; _xcUid=CU.uid; _xcView=null; lsSave(XC_PFX+CU.uid,o); }
+function xcResetMem(){ _xc=null; _xcUid=''; _xcView=null; _xcBusy=false; _xcFailAt=0; document.getElementById('m-xcal')?.remove(); document.getElementById('m-xc-ev')?.remove(); }
+// Odhlášení / jiný účet na zařízení: všechny klíče lp_xcal_*
+function xcClearLocal(){
+  xcResetMem();
+  try{ const del=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith(XC_PFX)) del.push(k); } del.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}}); }catch(e){}
+}
+// Položka ze serveru nebo z cache → tvar pro zobrazení: ds/de = první a poslední den (lokálně), ms = začátek; neplatné pryč
+function xcItem(e){
+  if(!e||typeof e!=='object'||typeof e.start!=='string') return null;
+  const allDay=e.allDay===true, end=typeof e.end==='string'?e.end:e.start;
+  let ds, de, ms;
+  if(allDay){
+    if(!XC_DS_RE.test(e.start)) return null;
+    ds=e.start; de=XC_DS_RE.test(end)&&end>=ds?end:ds; ms=new Date(ds+'T00:00:00').getTime();
+  }else{
+    const s=new Date(e.start), en=new Date(end);
+    if(!Number.isFinite(s.getTime())) return null;
+    ms=s.getTime(); ds=toDS(s);
+    de=Number.isFinite(en.getTime())&&en>s?toDS(new Date(en.getTime()-1)):ds;
+    if(de<ds) de=ds;
+  }
+  const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+  return {id:str(e.id,400)||e.start, title:str(e.title,200), location:str(e.location,200), allDay, ds, de, ms, start:e.start, end};
+}
+function xcItems(){
+  const st=xcSt();
+  if(!st.linked||st.hide||!hasMod('calendar')) return [];
+  if(!_xcView) _xcView=(Array.isArray(st.items)?st.items:[]).slice(0,XC_MAX).map(xcItem).filter(Boolean).sort((a,b)=>a.ms-b.ms);
+  return _xcView;
+}
+// Výskyty v daném dni: celodenní první, pak podle času
+function xcForDate(ds){ return xcItems().filter(x=>ds>=x.ds&&ds<=x.de).sort((a,b)=>(b.allDay-a.allDay)||(a.ms-b.ms)); }
+// Čas výskytu: short = jen čas (dnešek na Domů), jinak i datum
+function xcWhen(x,short){
+  const d=s=>new Date(s+'T12:00:00');
+  if(x.allDay){
+    if(short) return t('xc.allDay');
+    return (x.de>x.ds?fmtDate(d(x.ds),'dM')+' – '+fmtDate(d(x.de),'dM'):fmtDate(d(x.ds),'wdmy'))+' · '+t('xc.allDay');
+  }
+  const s=new Date(x.start), e=new Date(x.end), hasE=Number.isFinite(e.getTime())&&e>s;
+  if(short) return fmtTime(s)+(hasE?(x.de>x.ds?' – '+fmtDate(e,'dM')+' '+fmtTime(e):'–'+fmtTime(e)):''); // vícedenní: i datum konce
+  return fmtDate(s,'wdmy')+' · '+fmtTime(s)+(hasE?' – '+(x.de>x.ds?fmtDate(e,'dM')+' ':'')+fmtTime(e):'');
+}
+const xcName=x=>x.title||t('xc.noTitle');
+function xcRowHTML(x){
+  return '<button type="button" class="xc-ev" data-a0="'+esc(x.id)+'" aria-label="'+tH('xc.openAria',{name:xcName(x)})+'" onclick="xcOpenEv(this.dataset.a0)">'
+    +'<span class="xc-ev-ico" aria-hidden="true">📅</span><span class="xc-ev-b"><span class="xc-ev-t">'+esc(xcName(x))+'</span>'
+    +'<span class="xc-ev-s">'+esc(xcWhen(x,true))+(x.location?' · '+esc(x.location):'')+' <span class="gcal-badge">'+tH('xc.tag')+'</span></span></span></button>';
+}
+function xcDashRowHTML(x){
+  return '<div class="dw-ev-row"><div class="dw-ev-ico" aria-hidden="true">📅</div><div style="flex:1;min-width:0">'
+    +'<div class="dw-ev-name">'+esc(xcName(x))+' <span class="gcal-badge">'+tH('xc.tag')+'</span></div>'
+    +'<div class="dw-ev-date">'+esc(xcWhen(x,true))+'</div></div>'
+    +'<span class="dw-ev-badge">'+tH('dash.c.today')+'</span></div>';
+}
+// Řádek pod nadcházejícími událostmi (otevře nastavení propojení)
+function xcRowRender(){
+  const b=document.getElementById('cal-xc-row');
+  if(!b) return;
+  if(!CU){ b.hidden=true; return; }
+  const st=xcSt();
+  b.textContent=t(st.linked?(st.hide?'xc.rowOff':'xc.rowOn'):'xc.row');
+  b.hidden=false;
+}
+// Překreslit vše, co externí události ukazuje
+function xcRerender(){
+  _xcView=null;
+  renderCal();
+  if(document.getElementById('p-dashboard')?.classList.contains('active')) rDash();
+  const dm=document.getElementById('m-day-events'); if(dm&&isDS(dm.dataset.ds)) showDaySheet(dm.dataset.ds);
+  xcSheet(false);
+}
+// Stažení přes server. url = nové propojení. manual: chybu vyhodí volajícímu (hláška), jinak tichá (zůstane cache)
+async function xcRefresh(manual,url){
+  if(!CU) return false;
+  if(_xcBusy){ if(manual) throw Object.assign(new Error(''),{code:'resource-exhausted'}); return false; }
+  _xcBusy=true;
+  const uid=CU.uid;
+  try{
+    const res=await icalFetchFn(url?{url,lang:LANG}:{lang:LANG});
+    if(!CU||CU.uid!==uid) return false;
+    const d=res?.data||{}, cur=xcSt();
+    if(!d.linked){ // odpojeno z jiného zařízení
+      xcPut({chk:Date.now()}); _xcBusy=false; xcRerender();
+      if(manual) toast(t('xc.gone'));
+      return false;
+    }
+    xcPut({linked:true, at:Date.now(), chk:Date.now(), hide:url?false:!!cur.hide, items:Array.isArray(d.events)?d.events.slice(0,XC_MAX):[]});
+    _xcFailAt=0; _xcBusy=false;
+    xcRerender();
+    return true;
+  }catch(e){
+    _xcFailAt=Date.now();
+    if(manual) throw e;
+    return false;
+  }finally{ _xcBusy=false; }
+}
+// Při otevření Kalendáře / Domů: propojeno a cache starší 30 min → stáhnout; offline nebo chyba → cache, bez hlášky.
+// Nepropojeno na tomto zařízení: nejvýš 1× za den jedno čtení, jestli není propojeno odjinud (adresa se nepoužije)
+async function xcMaybeRefresh(){
+  if(!CU||_xcBusy||!hasMod('calendar')||navigator.onLine===false) return;
+  if(!['p-calendar','p-dashboard'].some(id=>document.getElementById(id)?.classList.contains('active'))) return;
+  const st=xcSt(), now=Date.now();
+  if(now-_xcFailAt<XC_RETRY) return;
+  if(st.linked){ if(!st.hide&&now-(Number(st.at)||0)>=XC_TTL) xcRefresh(false); return; }
+  if(now-(Number(st.chk)||0)<XC_CHK) return;
+  _xcBusy=true;
+  const uid=CU.uid;
+  let has=false;
+  try{
+    const s=await getDoc(doc(db,'users',uid,'private','ical'));
+    has=s.exists()&&typeof s.data()?.url==='string';
+    if(CU&&CU.uid===uid&&!has) xcPut({...xcSt(),chk:Date.now()});
+  }catch(e){ _xcFailAt=Date.now(); }
+  finally{ _xcBusy=false; }
+  if(has&&CU&&CU.uid===uid){ xcPut({...xcSt(),linked:true,at:0}); xcRowRender(); xcRefresh(false); }
+}
+// ── Okno nastavení propojení ──
+window.openXcal=()=>{ if(!CU) return; xcSheet(true); setTimeout(()=>document.getElementById('xc-url-inp')?.focus(),100); };
+function xcSheet(open){
+  let m=document.getElementById('m-xcal');
+  if(!m&&!open) return;
+  const st=xcSt(), close=`<button type="button" class="btn-s" onclick="document.getElementById('m-xcal')?.remove()">${tH('common.close')}</button>`;
+  const warn=`<p class="xc-warn">🔒 ${tH('xc.warn')}</p><div class="xc-st" id="xc-st" role="status" aria-live="polite"></div>`;
+  let body, acts;
+  if(!st.linked){
+    const how=(q,b)=>`<details class="xc-how"><summary>${tH(q)}</summary><p>${tH(b)}</p></details>`;
+    const v=document.getElementById('xc-url-inp')?.value||'';
+    body=`<p class="xc-p">${tH('xc.intro')}</p>
+      <div class="fg"><label class="flbl" for="xc-url-inp">${tH('xc.urlLbl')}</label>
+      <input id="xc-url-inp" class="finp" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" value="${esc(v)}" placeholder="${tH('xc.urlPh')}" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();xcLink()}"></div>
+      ${warn}${how('xc.howG','xc.howGb')}${how('xc.howI','xc.howIb')}${how('xc.howO','xc.howOb')}`;
+    acts=close+`<button type="button" class="btn-p" id="xc-link-btn" onclick="xcLink()">${tH('xc.link')}</button>`;
+  }else{
+    const at=Number(st.at)||0, d=new Date(at), n=Array.isArray(st.items)?st.items.length:0;
+    const when=!at?t('xc.onNever'):toDS(d)===toDS()?t('xc.on',{time:fmtTime(d)}):t('xc.onDay',{date:fmtDate(d,'dm'),time:fmtTime(d)});
+    body=`<p class="xc-on">✓ ${esc(when)}</p>${at?`<p class="xc-p">${tH('xc.cnt',{n})}</p>`:''}
+      <div class="togrow"><div class="toginf"><div class="tognm">${tH('xc.show')}</div></div><label class="togswitch"><input type="checkbox" ${st.hide?'':'checked'} aria-label="${tH('xc.show')}" onchange="xcShow(this.checked)"><span class="togsl"></span></label></div>
+      ${warn}`;
+    acts=close+`<button type="button" class="btn-s" id="xc-un-btn" onclick="xcUnlink()">${tH('xc.unlink')}</button><button type="button" class="btn-p" id="xc-ref-btn" onclick="xcRefreshNow()">${tH('xc.refresh')}</button>`;
+  }
+  const html=`<div class="modal"><div class="mtitle">${tH('xc.title')}</div>${body}<div class="macts">${acts}</div></div>`;
+  if(!m){
+    m=document.createElement('div'); m.className='moverlay open'; m.id='m-xcal';
+    m.innerHTML=html; document.body.appendChild(m);
+    m.addEventListener('click',e=>{ if(e.target===m) m.remove(); });
+  }else m.innerHTML=html;
+}
+function xcStatus(msg,err){ const el=document.getElementById('xc-st'); if(!el) return; el.textContent=msg||''; el.classList.toggle('err',!!err); }
+window.xcLink=async()=>{
+  const inp=document.getElementById('xc-url-inp'), v=(inp?.value||'').trim();
+  if(!v){ xcStatus(t('xc.empty'),true); inp?.focus(); return; }
+  const btn=document.getElementById('xc-link-btn');
+  if(btn?.disabled) return;
+  if(btn){ btn.disabled=true; btn.textContent=t('xc.linking'); }
+  xcStatus('');
+  try{ if(await xcRefresh(true,v)) toast(t('xc.linked')); }
+  catch(e){ xcStatus('⚠️ '+userErr(e,'xcal'),true); }
+  finally{ const b=document.getElementById('xc-link-btn'); if(b){ b.disabled=false; b.textContent=t('xc.link'); } }
+};
+// Ruční Aktualizovat: chyba jako toast, události z cache zůstávají
+window.xcRefreshNow=async()=>{
+  const b=document.getElementById('xc-ref-btn');
+  if(b?.disabled) return;
+  if(b) b.disabled=true;
+  try{ if(await xcRefresh(true)) toast(t('xc.refreshed')); }
+  catch(e){ toast('⚠️ '+userErr(e,'xcal'),4000); }
+  finally{ const bb=document.getElementById('xc-ref-btn'); if(bb) bb.disabled=false; }
+};
+// Odpojit: server smaže adresu, appka cache
+window.xcUnlink=async()=>{
+  if(!CU||_xcBusy) return;
+  if(!await lpConfirm(t('xc.unlinkQ'),{danger:true,ok:t('xc.unlink')})) return;
+  _xcBusy=true;
+  const uid=CU.uid;
+  try{
+    await icalFetchFn({action:'remove',lang:LANG});
+    _xcBusy=false;
+    if(CU&&CU.uid===uid){ xcPut({chk:Date.now()}); toast(t('xc.unlinked')); xcRerender(); }
+  }catch(e){ toast('⚠️ '+userErr(e,'xcal'),4000); }
+  finally{ _xcBusy=false; }
+};
+window.xcShow=on=>{
+  if(!CU) return;
+  xcPut({...xcSt(),hide:!on});
+  xcRerender();
+  if(on) xcMaybeRefresh();
+};
+// Detail události: jen čtení (bez úprav, mazání a sdílení)
+window.xcOpenEv=id=>{
+  const x=xcItems().find(i=>i.id===id);
+  if(!x) return;
+  document.getElementById('m-xc-ev')?.remove();
+  const m=document.createElement('div');
+  m.className='moverlay open'; m.id='m-xc-ev';
+  m.innerHTML=`<div class="modal"><div class="mtitle xc-det-t">📅 ${esc(xcName(x))}</div>
+    <div class="xc-det"><div>🕒 ${esc(xcWhen(x,false))}</div>${x.location?`<div>📍 ${esc(x.location)}</div>`:''}
+    <div class="xc-ro"><span class="gcal-badge">${tH('xc.tag')}</span> ${tH('xc.ro')}</div></div>
+    <div class="macts"><button type="button" class="btn-s" onclick="document.getElementById('m-xc-ev')?.remove()">${tH('common.close')}</button></div></div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{ if(e.target===m) m.remove(); });
+  m.querySelector('.btn-s')?.focus({preventScroll:true});
+};
 
 let habitViewMonth = false;
 window.toggleHabitMonth = function() {
@@ -5700,7 +5931,7 @@ window.calDayClick=(ds)=>{
   // Den s událostmi nebo úkoly (5.15) → přehled dne; prázdný den → rovnou formulář události
   if(!isDS(ds)) return;
   _tkDayAdd = '';
-  if(getEventsForDate(ds).length || getTasksForDate(ds).length) {
+  if(getEventsForDate(ds).length || getTasksForDate(ds).length || xcForDate(ds).length) {
     showDaySheet(ds);
   } else {
     evTkHint(true);
@@ -20671,7 +20902,7 @@ function tkMigrateFocus() {
 // ── Den v kalendáři: události + úkoly (náhrada showDayEventsModal) ──
 function showDaySheet(ds) {
   if (!isDS(ds)) return;
-  const dayEvs = getEventsForDate(ds), tks = getTasksForDate(ds), today = toDS();
+  const dayEvs = getEventsForDate(ds), tks = getTasksForDate(ds), today = toDS(), xcs = xcForDate(ds);
   let modal = document.getElementById('m-day-events');
   if (modal && modal.dataset.ds !== ds) { modal.remove(); modal = null; }
   const fresh = !modal;
@@ -20693,6 +20924,7 @@ function showDaySheet(ds) {
   const html = `<div class="modal">
     <div class="mtitle">📅 ${esc(fmtDate(new Date(ds + 'T12:00:00'), 'wdmy'))}</div>
     ${dayEvs.length ? `<div class="tk-sec">${tH('tk.day.events')}</div><div style="margin-bottom:8px">${evHtml}</div>` : ''}
+    ${xcs.length ? `<div class="tk-sec">${tH('xc.sec')}</div><div style="margin-bottom:8px">${xcs.map(xcRowHTML).join('')}</div>` : ''}
     ${tks.length || add ? `<div class="tk-sec">${tH('tk.day.tasks')}</div>` : ''}
     ${tks.map(e => tkRowHTML(e, today, 'day')).join('')}
     ${add ? `<div class="tk-add" style="margin-top:8px"><input id="tk-day-inp" class="finp tk-inp" type="text" maxlength="500" enterkeyhint="done" autocomplete="off" placeholder="${tH('tk.dayPh')}" aria-label="${tH('tk.addAria')}" oninput="tkInput(this)" data-a0="${esc(ds)}" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();tkDayAdd(this.dataset.a0)}"><button type="button" class="tk-addbtn" data-a0="${esc(ds)}" onclick="tkDayAdd(this.dataset.a0)" aria-label="${tH('tk.addAria')}">＋</button></div><div class="tk-prev" id="tk-day-prev" aria-live="polite"></div>` : ''}
@@ -24693,6 +24925,7 @@ window.dwHabitTap=hid=>{
   }
 };
 function rDash(){
+  setTimeout(xcMaybeRefresh,0); // propojený kalendář (5.21)
   const av=curAv();
   const g=prof.gender==='f'||prof.gender==='x'?prof.gender:'m'; // x = neutrální tvary (#x)
   const gr=t('av.'+av.id+'.greet',{name:prof.prezdivka||prof.nickname,g});
@@ -24927,9 +25160,14 @@ function rDash(){
   // ── WIDGET: KALENDÁŘ / UDÁLOSTI ──
   if(mods.includes('calendar')){
     const upcoming=typeof getUpcoming14==='function'?getUpcoming14():[];
-    if(upcoming.length){
+    const xcT=xcForDate(toDS()); // dnešní události z propojeného kalendáře (5.21), jen pro čtení
+    if(upcoming.length||xcT.length){
       const todayDate=new Date(); todayDate.setHours(0,0,0,0);
-      const evRows=upcoming.slice(0,3).map(ev=>{
+      // Pořadí: dnešní vlastní, dnešní propojené, pak další dny
+      const isTd=ev=>dsDiff(toDS(todayDate),toDS(ev._date))===0;
+      const dwList=[...upcoming.filter(isTd),...xcT.map(x=>({_xc:x})),...upcoming.filter(ev=>!isTd(ev))];
+      const evRows=dwList.slice(0,3).map(ev=>{
+        if(ev._xc) return xcDashRowHTML(ev._xc);
         const diff=dsDiff(toDS(todayDate),toDS(ev._date)); // přes kalendářní dny, ne ms (12:00 vs 0:00)
         const diffLbl=diff===0?t('dash.c.today'):diff===1?t('dash.c.tomorrow'):t('dash.c.inDays',{n:diff});
         const isSoon=diff<=2;
@@ -24942,7 +25180,7 @@ function rDash(){
           ${isSoon?`<span class="dw-ev-badge">${diffLbl}</span>`:`<span style="font-size:12px;color:var(--text3)">${diffLbl}</span>`}
         </div>`;
       }).join('');
-      const more=upcoming.length>3?`<div style="font-size:12px;color:var(--text3);text-align:center;margin-top:6px">${tH('dash.c.more',{n:upcoming.length-3})}</div>`:'';
+      const more=dwList.length>3?`<div style="font-size:12px;color:var(--text3);text-align:center;margin-top:6px">${tH('dash.c.more',{n:dwList.length-3})}</div>`:'';
       mw.calendar=`<div class="dw" onclick="sp('calendar')">
         <div class="dw-head">
           <div class="dw-title">${tH('dash.c.title')}</div>
