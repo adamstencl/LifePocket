@@ -339,6 +339,7 @@ function parseIcalEvents(text, nowMs = Date.now(), opts = {}) {
 // Do skupiny jde jen okno −7 až +60 dní, nejvýš 400 položek a pod ~300 KB (zápis při každé změně, čtou všichni členové).
 // Nikdy ne adresa kalendáře; adresy v názvu a místě (odkazy na schůzky) se vynechají. ID výskytu jen jako hash.
 // Soukromé (CLASS:PRIVATE/CONFIDENTIAL): jen čas a busy:true, bez názvu a místa (klient ukáže „Zaneprázdněn“).
+// Volba „jen Zaneprázdněn“ (5.22.1, private/ical.shareBusy): takhle se zapíšou všechny položky (busyItems, v transakci zápisu).
 const SHARE_PAST_DAYS = 7, SHARE_FUTURE_DAYS = 60, SHARE_MAX_ITEMS = 400, SHARE_MAX_BYTES = 300 * 1000;
 const SHARE_GROUPS_MAX = 5;
 const SHARE_REWRITE_MS = 20 * 3600000; // beze změny obsahu se updatedAt obnoví nejvýš 1× za 20 h (úklid starých výřezů)
@@ -372,6 +373,9 @@ const shareId = id => require('crypto').createHash('sha256').update(String(id)).
 // Otisk obsahu výřezu (beze změny se nezapisuje)
 const shareHash = (itemsJson, name, src, truncated) =>
   require('crypto').createHash('sha256').update(JSON.stringify([itemsJson, name, src, !!truncated])).digest('base64url').slice(0, 22);
+
+// Položky výřezu → jen čas a busy:true (bez názvu a místa), ID beze změny
+const busyItems = items => items.map(r => ({id: r.id, title: '', busy: true, start: r.start, end: r.end, allDay: r.allDay === true}));
 
 // Události (výstup parseIcalEvents) → {items, truncated}. Přednost má dnešek a budoucnost, pak nejnovější minulost.
 function icalShareItems(events, nowMs = Date.now()) {
@@ -419,6 +423,7 @@ const savedShareGroups = x => (x && Array.isArray(x.shareGroups) ? x.shareGroups
 // Zápis výřezu do skupin. Každá skupina ve vlastní transakci: zapíše se jen když propojení pořád existuje,
 // skupina je ve shareGroups (souběžné vypnutí vyhraje) a uživatel je v members. Ne-člen → dokument pryč.
 // Beze změny obsahu (hash items+name+src+truncated) a s updatedAt mladším 20 h se nezapisuje (počítá se jako ok, same++).
+// shareBusy v private/ical se čte v téže transakci → souběžná změna volby nikdy nezapíše názvy a místa.
 // Vrací {ok: [gid], dropped: [gid] (ne-člen), failed: n, same: n}. Neloguje nic (volající loguje počty).
 // Zdroj pro štítek u členů („Adam · Google“); z adresy jen název služby, adresa sama nikam nejde
 function icalSrc(url) {
@@ -434,9 +439,11 @@ async function writeIcalShares(db, uid, gids, items, truncated, nowMs = Date.now
   const res = {ok: [], dropped: [], failed: 0, same: 0};
   const srcOk = ['Google', 'iCloud', 'Outlook'].includes(src) ? src : '';
   const itemsJson = JSON.stringify(items);
+  let busyJson = null, busy = null; // až při první skupině s volbou „jen Zaneprázdněn“
   for (const gid of gids) {
     if (!okGid(gid)) continue;
     const fref = db.doc(`families/${gid}`), xref = db.doc(`families/${gid}/xcal/${uid}`);
+    let wasBusy = false; // volba „jen Zaneprázdněn“ podle posledního pokusu transakce
     try {
       const out = await db.runTransaction(async (tx) => {
         const ps = await tx.get(ref);
@@ -447,15 +454,48 @@ async function writeIcalShares(db, uid, gids, items, truncated, nowMs = Date.now
         const m = fs.exists ? ((fs.data() || {}).members || {})[uid] : null;
         if (!m) return 'notMember';
         const name = typeof m.name === 'string' ? m.name.trim().slice(0, 40) : '';
-        const hash = shareHash(itemsJson, name, srcOk, truncated);
+        const onlyBusy = p.shareBusy === true;
+        wasBusy = onlyBusy;
+        if (onlyBusy && !busy) { busy = busyItems(items); busyJson = JSON.stringify(busy); }
+        const hash = shareHash(onlyBusy ? busyJson : itemsJson, name, srcOk, truncated);
         const old = xs.exists ? (xs.data() || {}) : null;
         if (old && old.hash === hash && nowMs - (Number(old.updatedAt) || 0) < SHARE_REWRITE_MS && nowMs >= (Number(old.updatedAt) || 0)) return 'same';
-        tx.set(xref, {uid, name, src: srcOk, updatedAt: nowMs, items, truncated: !!truncated, hash});
+        tx.set(xref, {uid, name, src: srcOk, updatedAt: nowMs, items: onlyBusy ? busy : items, truncated: !!truncated, hash});
         return 'ok';
       });
       if (out === 'ok' || out === 'same') { res.ok.push(gid); if (out === 'same') res.same++; }
       else if (out === 'notMember') { res.dropped.push(gid); await xref.delete(); }
-    } catch (e) { res.failed++; }
+    } catch (e) {
+      res.failed++;
+      // „Jen Zaneprázdněn“ a zápis selhal → starý výřez (mohl mít názvy) raději pryč (5.22.1)
+      if (wasBusy) await xref.delete().catch(() => {});
+    }
+  }
+  return res;
+}
+// Zapnutí „jen Zaneprázdněn“ (5.22.1): stávající výřezy hned převést na busy (bez stažení kalendáře a bez limitu).
+// updatedAt se nemění (úklid po 30 dnech platí dál), hash = jako by je zapsal writeIcalShares. Chyba → výřez smazat.
+// Vrací {masked, removed}. Neloguje nic.
+async function maskIcalShares(db, uid, gids) {
+  const res = {masked: 0, removed: 0};
+  for (const gid of [...new Set(gids)].filter(okGid)) {
+    const xref = db.doc(`families/${gid}/xcal/${uid}`);
+    try {
+      const out = await db.runTransaction(async (tx) => {
+        const xs = await tx.get(xref);
+        if (!xs.exists) return 'none';
+        const x = xs.data() || {};
+        const items = Array.isArray(x.items) ? x.items : [];
+        if (items.every(r => r && r.busy === true && !r.title && !r.location)) return 'none';
+        const busy = busyItems(items.filter(r => r && typeof r.start === 'string'));
+        const name = typeof x.name === 'string' ? x.name : '', src = typeof x.src === 'string' ? x.src : '';
+        tx.update(xref, {items: busy, hash: shareHash(JSON.stringify(busy), name, src, x.truncated)});
+        return 'ok';
+      });
+      if (out === 'ok') res.masked++;
+    } catch (e) {
+      try { await xref.delete(); res.removed++; } catch (e2) { /* další pokus při příštím zápisu */ }
+    }
   }
   return res;
 }
@@ -468,4 +508,4 @@ async function clearIcalShares(db, uid, gids) {
 
 module.exports = {normIcalUrl, pickIcalUrl, fetchIcalText, parseIcalEvents, prepIcs, pragueIso, icalText, ICAL_MAX_BYTES,
   icalShareItems, icalSrc, normShareGroups, savedShareGroups, writeIcalShares, clearIcalShares, SHARE_MAX_ITEMS, SHARE_MAX_BYTES, SHARE_GROUPS_MAX,
-  SHARE_REWRITE_MS, noUrl};
+  SHARE_REWRITE_MS, noUrl, busyItems, maskIcalShares};

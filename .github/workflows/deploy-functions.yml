@@ -46,8 +46,9 @@ jobs:
         run: npm ci
         working-directory: functions
 
+      # Přesná verze (job má klíč servisního účtu → žádná automatická nová verze balíčku); povýšit ručně
       - name: Firebase CLI
-        run: npm install -g firebase-tools@15
+        run: npm install -g firebase-tools@15.40.0
 
       # Klíč servisního účtu jde do dočasného souboru mimo repo (jen pro vlastníka), po běhu se maže
       - name: Přihlášení servisním účtem

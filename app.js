@@ -69,8 +69,17 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.22';
+const APP_VERSION = '5.22.1';
 const CHANGELOG = [
+  { v:'5.22.1', items:[
+    '🔒 Propojený kalendář teď můžeš skupině sdílet i jen jako „Zaneprázdněn“: časy bez názvů a míst',
+    '🩺 Odvolání souhlasu s údaji o zdraví platí i na serveru: připomínky, pitný režim a AI se vypnou',
+    '👥 Po odebrání člena ti nabídnu nový kód skupiny, aby se nemohl vrátit'
+  ], en:[
+    '🔒 You can now share your linked calendar with a group as just “Busy”: times without titles and places',
+    '🩺 Withdrawing consent to health data now applies on the server too: reminders, water tracking and AI turn off',
+    '👥 After removing a member I’ll offer a new group code so they can’t come back'
+  ]},
   { v:'5.22', items:[
     '📅 Propojený kalendář můžeš sdílet se skupinou a jednotlivé události přidat do kalendáře LifePocket'
   ], en:[
@@ -1793,6 +1802,7 @@ async function startSession(u){
 }
 // ── Souhlas se zpracováním údajů o zdraví (5.14.1, čl. 9 odst. 2 písm. a GDPR) ──
 // prof.healthConsent = {v, at}; zapisuje se jen přesným polem (merge), celoprofilový zápis ho vynechá (profNoTokens).
+// 5.22.1: odvolání zapíše i healthConsentRevoked (ISO čas) – podle něj server vypne připomínky, pití, odložení a AI; souhlas ho smaže.
 // Bez souhlasu: obrazovka s-consent místo appky (initApp neběží, data se nenačtou), z ní export, smazání účtu, odhlášení.
 const HC_VER=1;
 function hcOk(){ const h=prof&&prof.healthConsent; return !!(h&&typeof h==='object'&&Number(h.v)>=HC_VER&&h.at); }
@@ -1843,7 +1853,7 @@ window.hcAgree=async()=>{
   const b=document.getElementById('hc-yes'), n=document.getElementById('hc-no');
   _hcBusy=true; if(b){ b.disabled=true; b.textContent=t('hc.saving'); } if(n) n.disabled=true;
   // Offline: jako onboarding nejvýš 4 s na server, zápis se dokončí z fronty; chyba do 4 s = zůstat na obrazovce
-  const pw=setDoc(doc(db,'users',uid,'profile','main'),{healthConsent:hc},{merge:true});
+  const pw=setDoc(doc(db,'users',uid,'profile','main'),{healthConsent:hc,healthConsentRevoked:deleteField()},{merge:true});
   let r;
   try{ r=await Promise.race([pw.then(()=>'ok'),new Promise(res=>setTimeout(()=>res('wait'),4000))]); }
   catch(e){
@@ -1852,7 +1862,7 @@ window.hcAgree=async()=>{
   }
   if(r==='wait') pw.catch(e=>console.warn('[LP] souhlas:',e?.code||e?.name));
   if(CU?.uid!==uid) return;
-  prof.healthConsent=hc; _hcBusy=false;
+  prof.healthConsent=hc; delete prof.healthConsentRevoked; _hcBusy=false;
   initApp();
 };
 window.hcLogout=async()=>{ try{ await logoutNow(); }catch(e){ try{ await signOut(auth); }catch(x){} location.reload(); } };
@@ -1877,7 +1887,7 @@ window.hcRevoke=async()=>{
   if(!(await lpConfirm(t('hc.revokeQ'),{title:t('hc.revokeT'),ok:t('hc.revokeOk'),danger:true}))) return;
   if(!CU) return;
   const uid=CU.uid; _hcBusy=true;
-  const pw=setDoc(doc(db,'users',uid,'profile','main'),{healthConsent:deleteField()},{merge:true});
+  const pw=setDoc(doc(db,'users',uid,'profile','main'),{healthConsent:deleteField(),healthConsentRevoked:new Date().toISOString()},{merge:true});
   try{ const r=await Promise.race([pw.then(()=>'ok'),new Promise(res=>setTimeout(()=>res('wait'),4000))]); if(r==='wait') pw.catch(e=>console.warn('[LP] odvolani souhlasu:',e?.code||e?.name)); }
   catch(e){ _hcBusy=false; toast(t('common.saveFailed',{err:userErr(e,'profil')}),5000); return; }
   if(CU?.uid!==uid) return;
@@ -2331,7 +2341,7 @@ function fd(iso){if(!iso)return'';const d=new Date(iso+'T12:00:00'),df=Math.roun
 // Celoprofilový zápis bez polí, která spravují jiné cesty: tokeny, skupiny (familyId/extraGroupIds/formerGroups
 // – zastaralá kopie z paměti by vrátila starý kód skupiny a člen by ze skupiny „vypadl“) a čtení feedu;
 // waterDay píše jen zápis vody, waterSent (dedup připomínek) jen server
-function profNoTokens(p){const c={...p};delete c.fcmToken;delete c.fcmTokens;delete c.lastSeen;delete c.groupNotifSent;delete c.groupFeedSeen;delete c.familyId;delete c.extraGroupIds;delete c.formerGroups;delete c.removedGroups;delete c.waterDay;delete c.waterSent;delete c.pc;delete c.habitSnz;delete c.healthConsent;return c;}
+function profNoTokens(p){const c={...p};delete c.fcmToken;delete c.fcmTokens;delete c.lastSeen;delete c.groupNotifSent;delete c.groupFeedSeen;delete c.familyId;delete c.extraGroupIds;delete c.formerGroups;delete c.removedGroups;delete c.waterDay;delete c.waterSent;delete c.pc;delete c.habitSnz;delete c.healthConsent;delete c.healthConsentRevoked;return c;}
 function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;').replace(/"/g,'&quot;');}
 // Ořízne a omezí délku jména/názvu při zápisu (render stejně escapuje)
 // Bez high surrogátu na konci (neřezat uprostřed páru)
@@ -5402,7 +5412,7 @@ async function xcRefresh(manual,url){
     }
     const share=Array.isArray(d.shareGroups)?d.shareGroups.filter(okFamilyCode):[];
     if(url&&Array.isArray(cur.share)&&cur.share.length&&!share.length) toast(t('xc.shareReset'),5000); // nový odkaz sdílení vypne
-    xcPut({linked:true, at:Date.now(), chk:Date.now(), hide:url?false:!!cur.hide, trunc:d.truncated===true, items:Array.isArray(d.events)?d.events.slice(0,XC_MAX):[], share});
+    xcPut({linked:true, at:Date.now(), chk:Date.now(), hide:url?false:!!cur.hide, trunc:d.truncated===true, items:Array.isArray(d.events)?d.events.slice(0,XC_MAX):[], share, shareBusy:d.shareBusy===true});
     _xcShGen++; _xcShOk=true; _xcShErr=false; // čerstvý výběr skupin ze serveru
     _xcFailAt=0; _xcBusy=false;
     xcRerender();
@@ -5439,10 +5449,13 @@ async function xcMaybeRefresh(){
 // Sdílení se skupinou (5.22): okno propojení. Výběr skupin (víc najednou), uloží server (ověří členství)
 function xcShareHTML(st){
   const gs=myGroupIds(), ok=_xcShOk, cur=ok&&Array.isArray(st.share)?st.share:[]; // bez čerstvého stavu nic zaškrtnuté
-  const rows=gs.map(g=>`<label class="xc-sh-row"><input type="checkbox" class="xc-sh-cb" value="${esc(g)}" ${cur.includes(g)?'checked':''}${ok?'':' disabled'}> <span>${esc(grpLabel(g))}</span></label>`).join('');
+  const rows=gs.map(g=>`<label class="xc-sh-row"><input type="checkbox" class="xc-sh-cb" value="${esc(g)}" ${cur.includes(g)?'checked':''}${ok?'':' disabled'}> <span>${esc(grpLabel(g))}</span></label>`).join('')
+    // 5.22.1: jen časy bez názvů a míst (uloží server k výběru skupin)
+    +`<label class="xc-sh-row xc-sh-busy"><input type="checkbox" id="xc-sh-busy" ${ok&&st.shareBusy===true?'checked':''}${ok?'':' disabled'}> <span>${tH('xc.share.busy')}</span></label>`;
   const wait=ok?'':_xcShErr?`<p class="xc-p xc-bad">⚠️ ${tH('xc.share.loadErr')} <button type="button" class="btn-s" onclick="xcShareLoad()">${tH('common.retry')}</button></p>`:`<p class="xc-p">${tH('xc.share.loading')}</p>`;
   return `<div class="xc-sh" data-ok="${ok?1:0}"><div class="tk-sec">${tH('xc.share.sec')}</div>
     <p class="xc-p">${tH('xc.share.info')}</p>
+    <p class="xc-warn">⚠️ ${tH('xc.share.others')}</p>
     ${gs.length?wait+rows+`<button type="button" class="btn-s xc-new" id="xc-sh-btn" onclick="xcShareSave()"${ok?'':' disabled'}>${tH('xc.share.save')}</button>`:`<p class="xc-p">${tH('xc.share.none')}</p>`}</div>`;
 }
 // Čerstvý stav sdílení při otevření okna (jen čtení, limit se nečerpá); starší odpověď nepřepíše novější (_xcShGen)
@@ -5455,7 +5468,7 @@ window.xcShareLoad=async()=>{
     if(!CU||CU.uid!==uid||gen!==_xcShGen) return;
     const d=r?.data||{};
     if(d.linked!==true){ xcPut({chk:Date.now()}); xcRerender(); return; } // odpojeno z jiného zařízení
-    xcPut({...xcSt(),share:Array.isArray(d.shareGroups)?d.shareGroups.filter(okFamilyCode):[]});
+    xcPut({...xcSt(),share:Array.isArray(d.shareGroups)?d.shareGroups.filter(okFamilyCode):[],shareBusy:d.shareBusy===true});
     _xcShOk=true;
   }catch(e){
     if(!CU||CU.uid!==uid||gen!==_xcShGen) return;
@@ -5468,21 +5481,30 @@ window.xcShareSave=async()=>{
   const b=document.getElementById('xc-sh-btn');
   if(b?.disabled||!_xcShOk) return;
   const groups=[...document.querySelectorAll('#m-xcal .xc-sh-cb:checked')].map(c=>c.value).filter(g=>myGroupIds().includes(g)).slice(0,GROUP_MAX);
+  const busyOnly=document.getElementById('xc-sh-busy')?.checked===true;
   if(_xcBusy){ toast('⚠️ '+t('err.busy'),4000); return; }
   if(b){ b.disabled=true; b.textContent=t('xc.share.saving'); }
   _xcBusy=true; _xcShGen++; // rozběhnutý status už stav nepřepíše
   const uid=CU.uid;
   try{
-    const res=await icalFetchFn({action:'share',groups,lang:LANG});
+    const res=await icalFetchFn({action:'share',groups,busyOnly,lang:LANG});
     if(!CU||CU.uid!==uid) return;
     const d=res?.data||{};
     if(!d.linked){ xcPut({chk:Date.now()}); _xcBusy=false; xcRerender(); toast(t('xc.gone')); return; }
-    const share=Array.isArray(d.shareGroups)?d.shareGroups.filter(okFamilyCode):[];
-    const st=xcSt();
+    let share=Array.isArray(d.shareGroups)?d.shareGroups.filter(okFamilyCode):[];
+    // Server volbu „jen Zaneprázdněn“ nepotvrdil (starší verze funkcí) → sdílení hned vypnout, ať nejdou názvy a místa
+    if(busyOnly&&share.length&&d.shareBusy!==true){
+      let off=false;
+      try{ await icalFetchFn({action:'share',groups:[],lang:LANG}); share=[]; off=true; }catch(x){ console.warn('[LP] xcal busy vypnuti',x?.code||x?.name); }
+      if(!CU||CU.uid!==uid) return;
+      xcPut({...xcSt(),share}); _xcBusy=false; document.querySelectorAll('#m-xcal .xc-sh-cb,#xc-sh-busy').forEach(c=>c.remove()); xcRerender();
+      toast('⚠️ '+t(off?'xc.share.busyErr':'xc.share.busyOffErr'),off?6000:8000); return;
+    }
+    const st=xcSt(), shareBusy=d.shareBusy===true;
     // Zapnutí stáhlo kalendář znovu → rovnou i vlastní cache
-    xcPut(Array.isArray(d.events)?{...st,linked:true,at:Date.now(),broken:false,trunc:d.truncated===true,items:d.events.slice(0,XC_MAX),share}:{...st,share});
+    xcPut(Array.isArray(d.events)?{...st,linked:true,at:Date.now(),broken:false,trunc:d.truncated===true,items:d.events.slice(0,XC_MAX),share,shareBusy}:{...st,share,shareBusy});
     _xcBusy=false;
-    document.querySelectorAll('#m-xcal .xc-sh-cb').forEach(c=>c.remove()); // překreslit podle serveru, ne podle rozkliknutého
+    document.querySelectorAll('#m-xcal .xc-sh-cb,#xc-sh-busy').forEach(c=>c.remove()); // překreslit podle serveru, ne podle rozkliknutého
     xcRerender();
     toast(d.shareErr?t('xc.share.err'):share.length?t('xc.share.done',{n:share.length}):t('xc.share.off'),d.shareErr?5000:undefined);
   }catch(e){ xcStatus('⚠️ '+userErr(e,'xcal'),true); }
@@ -5527,13 +5549,17 @@ function xcSheet(open){
   }
   const html=`<div class="modal"><div class="mtitle">${tH('xc.title')}</div>${body}<div class="macts">${acts}</div></div>`;
   const shPick=m&&m.querySelector('.xc-sh[data-ok="1"]')?[...m.querySelectorAll('.xc-sh-cb')].map(c=>[c.value,c.checked]):null; // rozpracovaný výběr skupin (jen z čerstvého stavu)
+  const shBusy=shPick?m.querySelector('#xc-sh-busy'):null; // rozpracovaná volba „jen Zaneprázdněn“
   if(!m){
     m=document.createElement('div'); m.className='moverlay open'; m.id='m-xcal';
     m.innerHTML=html; document.body.appendChild(m);
     m.addEventListener('click',e=>{ if(e.target===m) m.remove(); });
   }else{
     m.innerHTML=html;
-    if(shPick&&!document.getElementById('xc-sh-btn')?.disabled) shPick.forEach(([v,c])=>{ const el=[...m.querySelectorAll('.xc-sh-cb')].find(x=>x.value===v); if(el) el.checked=c; });
+    if(shPick&&!document.getElementById('xc-sh-btn')?.disabled){
+      shPick.forEach(([v,c])=>{ const el=[...m.querySelectorAll('.xc-sh-cb')].find(x=>x.value===v); if(el) el.checked=c; });
+      const bb=m.querySelector('#xc-sh-busy'); if(bb&&shBusy) bb.checked=shBusy.checked;
+    }
   }
 }
 // Z vloženého textu první adresa webcal(s)/https bez neviditelných znaků a koncové interpunkce (stejně jako server)
@@ -7364,7 +7390,7 @@ window.finishOnboard=async()=>{
   const tz=deviceTz(); if(tz) prof.tz=tz;
   // Offline (4.75): na potvrzení serveru čekat nejvýš 4 s, zápis se pak dokončí z fronty; chyba do 4 s jde do catch
   prof.healthConsent={v:HC_VER,at:new Date().toISOString()}; // zaškrtnuto v kroku 1 (profNoTokens ho vynechá, proto zvlášť)
-  const pw=setDoc(doc(db,'users',CU.uid,'profile','main'),{...profNoTokens(prof),lastSeen:prof.lastSeen,healthConsent:prof.healthConsent},{merge:true});
+  const pw=setDoc(doc(db,'users',CU.uid,'profile','main'),{...profNoTokens(prof),lastSeen:prof.lastSeen,healthConsent:prof.healthConsent,healthConsentRevoked:deleteField()},{merge:true});
   const pr=await Promise.race([pw.then(()=>'ok'),new Promise(r=>setTimeout(()=>r('wait'),4000))]);
   if(pr==='wait'){ pw.catch(e=>console.warn('[LP] profile (onboarding):',e?.code||e?.name)); setTimeout(()=>toast(t('onb.savePending'),5000),1200); }
   clearLangSync();
@@ -13857,7 +13883,6 @@ window.removeFamilyMember = async (uid, gid) => {
   try {
     // deleteField – merge vnořené mapy by klíč nesmazal. Profil odebraného si uklidí jeho klient sám.
     await updateDoc(doc(db,'families',targetGid), {[`members.${uid}`]: deleteField()});
-    toast(t('grp.rmDone'));
     // Sdílené návyky odebraného ze skupiny pryč (pravidlo to správci povolí); selhání nevadí, čtenáři je filtrují
     getDocs(query(collection(db,'families',targetGid,'shared'), where('ownerUid','==',uid))).then(sn => {
       if(!sn.docs.length) return;
@@ -13866,7 +13891,9 @@ window.removeFamilyMember = async (uid, gid) => {
     chDropMember(targetGid, uid); // jeho příspěvky ve výzvách (sám už je smazat nemůže)
     // Jeho sdílený propojený kalendář (5.22); jinak by ho smazal jeho server při další aktualizaci, čtenáři nečleny ignorují
     deleteDoc(doc(db,'families',targetGid,'xcal',uid)).catch(e => console.warn('[LP] xcal odebraneho', e?.code || e?.name));
-  } catch(e) { toast(t('grp.rmFail')); }
+  } catch(e) { toast(t('grp.rmFail')); return; }
+  // 5.22.1: se starým kódem se odebraný může hned znovu připojit → nabídnout nový kód (rotateGroupCode)
+  if(await lpConfirm(t('grp.rmRotQ'), {title: t('grp.rmDone'), ok: t('grp.rmRotOk'), no: t('grp.rmRotNo')})) openRotateGroupCode(targetGid);
 };
 
 function subscribeExtraGroup(gid) {

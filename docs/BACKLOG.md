@@ -298,3 +298,20 @@
 - Souběh rotace kódu skupiny (rotateGroupCode) a akce share v icalFetch: výběr může dočasně ukazovat na starý kód; při dalším stažení se ne-člen vyřadí.
 - „Přidat do kalendáře LifePocket“ ztrácí čas konce a místo (formulář události nemá pole pro čas konce ani místo; místo jde jen do názvu).
 - Pravidlo families/{id}/xcal/{uid} (jen server zapisuje) čeká na nasazení firestore.rules se souhlasem uživatele; do té doby platí obecné pravidlo pro členy.
+
+## Z kontrol pluginy (2026-12-24)
+Zprávy: bezpečnostní sken, GDPR kontrola, UI review, humanizer (scratchpad session, shrnutí zde).
+- **App Check** pro Cloud Functions (claudeProxy, icalFetch) – nastavení ve Firebase konzoli dělá Adam; pak vynutit na serveru.
+- **AI proxy**: skládat systémový prompt na serveru podle režimu místo přijímání od klienta.
+- **Zákaz návratu odebraného člena v pravidlech** (mapa `banned`) – vyžaduje nasazení firestore.rules se souhlasem. 5.22.1 řeší jen nabídkou nového kódu.
+- **restoreGroup** věří klientskému `formerGroups` – ověřovat proti serverovému záznamu.
+- **CSP + SRI** pro index.html a Firebase SDK.
+- **GitHub Actions**: připnout akce na SHA.
+- **npm audit** závislostí functions; test pravidel v emulátoru.
+- **Prompt injection** z dat členů skupiny v chatu – sledovat, odpověď je jen text.
+- **Píchačky** (samostatně): veřejný strop 200 registrací jde zaplnit bez přihlášení (limit podle IP / App Check, snížit počítadlo při smazání); zamčení přihlášení cizího čísla špatnými PINy.
+- **GDPR dokumenty (Adam)**: DPA Firebase/Anthropic/GitHub/Formspree, ověřit DPF/SCC, záznamy o činnostech zpracování, DPIA (návrhy připraví Claude), region Firestore, postup při úniku dat, pravidlo pro neaktivní účty, export včetně stavu propojení kalendáře, terms.html zmínit propojený kalendář, AI dostává i data ostatních členů – doplnit do zásad.
+- **Právník**: souhlas „bez něj appka nejde" (čl. 7 odst. 4), DPIA, přenos do USA, odpovědnost za kalendářová data třetích osob, formulace odpovědnosti v terms.html.
+- **Texty (humanizer)**: méně pomlček v CHANGELOGu 5.19–5.21, landing „Nákup, který celá rodina vidí hned", „Parťák, který zná tvůj týden" – udělat spolu s novým vzhledem.
+- **Nový vzhled (UI review)**: Domů = časová osa z A + malé iniciály členů z B; Návyky z B; ťukací plochy 44 px, kontrast hotových položek ≥ 4,5:1, rámečky ≥ 3:1, barvy členů oddělené od „hotovo", tlačítko Přidat všude, 7denní pruh rozlišit i tvarem.
+- **Po 5.22.1**: uživatelé, kteří odvolali zdravotní souhlas před 5.22.1, nemají `healthConsentRevoked` (dohledat v konzoli); klient 5.22 ze staré cache zapíše odvolání bez markeru; při odvolání smazat i xcal výřezy a zvážit úklid sdílených položek; claudeProxy fail-closed při chybě čtení profilu; povýšit firebase-tools na 16.x ručně; A2 systémový prompt na serveru / limit délky.

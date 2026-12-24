@@ -12,6 +12,9 @@ const db = getFirestore();
 // ── Claude Proxy ──────────────────────────────────────────────────────────────
 // Volání Claude API ze serveru — klíč nikdy neopustí backend
 const DAILY_LIMIT = 50;
+// Nový účet (5.22.1): prvních 7 dní od založení v Auth nižší denní limit (hromadně zakládané účty nevyčerpají globální strop)
+const NEW_ACCOUNT_MS = 7 * 86400000;
+const NEW_ACCOUNT_LIMIT = 15;
 // Strop vstupu (ochrana nákladů). Chat = systém (~2 000 + paměť 6 000 + kontext 7 000) + 10 zpráv;
 // souhrn paměti posílá celou starší konverzaci v jedné zprávě, proto znaky s rezervou
 const MAX_MESSAGES = 22;          // včetně systémové zprávy
@@ -262,15 +265,27 @@ exports.claudeProxy = onCall({cors: true, region: 'europe-west1', maxInstances: 
   const L = reqLang(request);
   if (!request.auth) throw new HttpsError('unauthenticated', tS(L, 'err.auth'));
   const uid = request.auth.uid;
+  // Klíč a volba modelu souběžně s kontrolami níže (cache v instanci); chyba klíče se ukáže až v kroku 3 jako dřív
+  const keyP = getClaudeKey(L);
+  keyP.catch(() => {}); // bez unhandled rejection, když dotaz skončí dřív (ověření, souhlas, validace)
+  const cfgP = getAiConfig();
+  // Účet z Auth (stáří účtu, ověření e-mailu) a profil (odvolaný zdravotní souhlas) najednou; chyba čtení = jako dřív
+  const [authUser, profSnap] = await Promise.all([
+    getAuth().getUser(uid).catch(e => { console.error('[LP] AI: čtení účtu selhalo:', e.code || e.message); return null; }),
+    db.doc(`users/${uid}/profile/main`).get().catch(e => { console.error('[LP] AI: čtení profilu selhalo:', e.code || e.message); return null; }),
+  ]);
   // Účet s heslem musí mít ověřený e-mail (ochrana proti hromadně zakládaným účtům); Google je ověřený.
   // Token může být až hodinu starý (klient po ověření volá jen reload) → při „neověřeno“ rozhodne Auth
   const tok = request.auth.token || {};
   if (tok.firebase && tok.firebase.sign_in_provider === 'password' && tok.email_verified !== true) {
-    let verified = false;
-    try { verified = (await getAuth().getUser(uid)).emailVerified === true; }
-    catch(e) { console.error('[LP] Kontrola ověření e-mailu selhala:', e.code || e.message); }
-    if (!verified) throw new HttpsError('failed-precondition', tS(L, 'err.aiVerify'));
+    if (!(authUser && authUser.emailVerified === true)) throw new HttpsError('failed-precondition', tS(L, 'err.aiVerify'));
   }
+  // Odvolaný souhlas se zdravotními údaji (5.22.1): kontext chatu je obsahuje → AI se nevolá
+  if (profSnap && profSnap.exists && hcRevoked(profSnap.data())) throw new HttpsError('failed-precondition', tS(L, 'err.aiNoConsent'));
+  // Denní limit: nový účet (do 7 dní od založení) nižší; neznámé datum založení = běžný limit
+  const created = toMillis(authUser && authUser.metadata && authUser.metadata.creationTime);
+  const isNewAccount = created !== null && Date.now() - created < NEW_ACCOUNT_MS;
+  const dailyLimit = isNewAccount ? NEW_ACCOUNT_LIMIT : DAILY_LIMIT;
 
   // 2. Validace vstupu — před odečtem limitu, neplatný dotaz limit nespotřebuje
   // Režim shopParse (diktování nákupu): klient posílá jen text, prompt a schéma skládá server
@@ -278,12 +293,12 @@ exports.claudeProxy = onCall({cors: true, region: 'europe-west1', maxInstances: 
   const input = shopParse ? buildShopParseInput(request.data, L) : validateClaudeInput(request.data, L);
 
   // 3. Claude API klíč a volba modelu (cache v instanci; admin přístup, klient config/** číst nemůže)
-  const claudeKey = await getClaudeKey(L);
-  const aiCfg = await getAiConfig();
+  const claudeKey = await keyP;
+  const aiCfg = await cfgP;
   // Diktování nákupu vždy na Haiku 5.5 z allowlistu (effort a denní strop z config/ai)
   const bodyCfg = shopParse ? {...aiCfg, model: AI_MODEL_HAIKU55} : aiCfg;
 
-  // 4. Rate limiting — max 50 AI volání za den na uživatele + globální denní strop appky
+  // 4. Rate limiting — max 50 (nový účet 15) AI volání za den na uživatele + globální denní strop appky
   // (atomicky v jedné transakci, aby paralelní requesty nemohly limity obejít)
   // Den počítáme v čase Europe/Prague (limit se nuluje o naší půlnoci, ne v UTC)
   const today = pragueDS(new Date());
@@ -294,8 +309,8 @@ exports.claudeProxy = onCall({cors: true, region: 'europe-west1', maxInstances: 
     const gSnap = await tx.get(globalRef);
     const rateData = rateSnap.exists ? rateSnap.data() : {};
     const count = rateData.date === today ? (rateData.count || 0) : 0;
-    if (count >= DAILY_LIMIT) {
-      throw new HttpsError('resource-exhausted', tS(L, 'err.aiLimit', {n: DAILY_LIMIT}));
+    if (count >= dailyLimit) {
+      throw new HttpsError('resource-exhausted', isNewAccount ? tS(L, 'err.aiLimitNew', {n: dailyLimit}) : tS(L, 'err.aiLimit', {n: dailyLimit}));
     }
     const gData = gSnap.exists ? gSnap.data() : {};
     const gCount = gData.date === today ? (Number(gData.count) || 0) : 0;
@@ -394,7 +409,7 @@ exports.claudeProxy = onCall({cors: true, region: 'europe-west1', maxInstances: 
     throw new HttpsError('internal', tS(L, 'err.aiEmpty'));
   }
 
-  const remaining = DAILY_LIMIT - todayCount - 1;
+  const remaining = Math.max(0, dailyLimit - todayCount - 1);
   if (shopParse) {
     // Odpověď zkrácená limitem délky nebo nečitelná → chyba (dotaz proběhl, do limitu se nevrací)
     const items = parsed.stopReason === 'max_tokens' ? null : normShopParseItems(parsed.text);
@@ -496,6 +511,12 @@ async function sendPush(token, title, body, tag = 'lifepocket', options = {}) {
   });
   // Titulek ani text se neloguje (obsahuje jména, názvy návyků apod.)
   console.log('[LP] Push odeslan');
+}
+
+// Odvolaný souhlas se zdravotními údaji (5.22.1): klient při odvolání zapíše healthConsentRevoked a smaže healthConsent.
+// Jen výslovné odvolání; profil bez obou polí (starší účty) = dřívější chování. Platný healthConsent má přednost.
+function hcRevoked(prof) {
+  return !!(prof && prof.healthConsentRevoked && !prof.healthConsent);
 }
 
 // Všechny tokeny uživatele: mapa fcmTokens (zařízení → {token, platform, updatedAt})
@@ -892,6 +913,7 @@ async function waterQuickWrite(uid, at, ml, now = Date.now()) {
     const ps = await tx.get(pref);
     if (!ps.exists) return 'off';
     const prof = ps.data();
+    if (hcRevoked(prof)) return 'off'; // odvolaný zdravotní souhlas (5.22.1)
     const W = prof.water;
     if (!W || typeof W !== 'object' || !Array.isArray(prof.modules) || !prof.modules.includes('water')) return 'off';
     const ds = zoneNow(prof.tz, new Date(at)).today;
@@ -964,6 +986,7 @@ async function habitSnoozeWrite(uid, hid, ds, sn, now = Date.now()) {
     const ps = await tx.get(pref);
     if (!ps.exists) return 'off';
     const prof = ps.data();
+    if (hcRevoked(prof)) return 'off'; // odvolaný zdravotní souhlas (5.22.1)
     const ns = prof.notifSettings || {};
     if (ns.habits === false || (Array.isArray(prof.modules) && !prof.modules.includes('habits'))) return 'off';
     const today = zoneNow(prof.tz, new Date(now)).today;
@@ -1258,6 +1281,9 @@ exports.notifyFamily = onCall({cors: true, region: 'europe-west1', maxInstances:
       const memberSnap = await db.doc(`users/${memberUid}/profile/main`).get();
       if (!memberSnap.exists) continue;
       const memberProf = memberSnap.data();
+      if (hcRevoked(memberProf)) continue; // odvolaný zdravotní souhlas (5.22.1): žádné notifikace
+      // Jen kdo má skupinu v profilu (jako cron, calGroupIds): správce může do members zapsat cizí uid (5.22.1)
+      if (!calGroupIds(memberProf).includes(familyId)) continue;
       if (!collectTokens(memberProf).length) continue;
       // Preference příjemce: nákupy vypnuté nebo noční klid = nic neposílat
       const gp = groupNotifPrefs(memberProf);
@@ -1996,6 +2022,8 @@ exports.sendScheduledNotifications = onSchedule(
         if (!profileSnap.exists) { snzNoProfile.add(uid); return; }
 
         const prof = profileSnap.data();
+        // Odvolaný zdravotní souhlas (5.22.1): žádné připomínky ani čtení dat; odložené připomínky z fronty pryč
+        if (hcRevoked(prof)) { snzNoProfile.add(uid); return; }
         // Bez tokenu nemá smysl nic dalšího číst
         if (!collectTokens(prof).length) return;
         const push = async (title, body, tag, options) => {
@@ -3511,9 +3539,12 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
   if (data.action === 'status') {
     const x = await readSaved();
     const linked = typeof x.url === 'string' && !!x.url;
-    return {linked, addedAt: linked ? (toMillis(x.addedAt) || null) : null, shareGroups: linked ? ical.savedShareGroups(x) : []};
+    return {linked, addedAt: linked ? (toMillis(x.addedAt) || null) : null, shareGroups: linked ? ical.savedShareGroups(x) : [],
+      shareBusy: linked && x.shareBusy === true};
   }
   let want = null;
+  // Volba „jen Zaneprázdněn“ (5.22.1): jen když ji klient poslal (starší klient bez ní volbu nepřepíše)
+  const busyPatch = data.action === 'share' && typeof data.busyOnly === 'boolean' ? {shareBusy: data.busyOnly} : {};
   if (data.action === 'share') {
     want = ical.normShareGroups(data.groups);
     if (!want) throw new HttpsError('invalid-argument', tS(L, 'err.icalShareBad', {n: ical.SHARE_GROUPS_MAX}));
@@ -3533,12 +3564,19 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
     url = n.url;
   }
   const prevShare = ical.savedShareGroups(saved);
+  // Zapnutí „jen Zaneprázdněn“ (5.22.1): nejdřív uložit volbu a převést stávající výřezy (bez stažení a limitu),
+  // ať jsou bez názvů a míst i když stažení níže selže nebo je denní limit vyčerpaný
+  if (busyPatch.shareBusy === true) {
+    try { await ref.update({shareBusy: true}); } catch (e) { throw unavail('sdílení', e); }
+    const mk = await ical.maskIcalShares(db, uid, [...prevShare, ...(want || [])]);
+    if (mk.masked || mk.removed) console.log(`[LP] icalFetch uid=${uid} jen zaneprázdněn: převedeno=${mk.masked} smazáno=${mk.removed}`);
+  }
   // Vypnutí sdílení: limit se nečerpá, nic se nestahuje
   if (want && !want.length) {
-    try { await ref.update({shareGroups: []}); } catch (e) { throw unavail('sdílení', e); }
+    try { await ref.update({shareGroups: [], ...busyPatch}); } catch (e) { throw unavail('sdílení', e); }
     await clearAll(prevShare);
     console.log(`[LP] icalFetch uid=${uid} sdílení vypnuto`);
-    return {linked: true, shareGroups: []};
+    return {linked: true, shareGroups: [], shareBusy: 'shareBusy' in busyPatch ? busyPatch.shareBusy : saved.shareBusy === true};
   }
   // Zapnutí / změna: členství předem (bez čerpání limitu, když není kam sdílet)
   if (want) {
@@ -3584,7 +3622,7 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
   // Uložení výběru skupin; skupiny, které vypadly, hned smazat
   let shareTo = isNew ? [] : prevShare;
   if (want) {
-    try { await ref.update({shareGroups: want}); } catch (e) { throw unavail('sdílení', e); }
+    try { await ref.update({shareGroups: want, ...busyPatch}); } catch (e) { throw unavail('sdílení', e); }
     const gone = prevShare.filter(g => !want.includes(g));
     if (gone.length) await ical.clearIcalShares(db, uid, gone).catch(e => console.error('[LP] icalFetch úklid sdílení:', e.code || e.message));
     shareTo = want;
@@ -3602,7 +3640,8 @@ exports.icalFetch = onCall({cors: true, region: 'europe-west1', maxInstances: 5,
     console.log(`[LP] icalFetch uid=${uid} sdíleno: skupin=${w.ok.length}${w.same ? ' beze změny=' + w.same : ''} položek=${sh.items.length}${w.dropped.length ? ' vyřazeno=' + w.dropped.length : ''}${w.failed ? ' chyb=' + w.failed : ''}`);
   }
   console.log(`[LP] icalFetch uid=${uid} výskytů=${res.events.length}${res.truncated ? ' (zkráceno)' : ''}${res.skipped ? ' přeskočeno=' + res.skipped : ''}`);
-  return {linked: true, events: res.events, truncated: res.truncated, at: Date.now(), shareGroups: shareTo, shareErr};
+  const shareBusy = 'shareBusy' in busyPatch ? busyPatch.shareBusy : (!isNew && saved.shareBusy === true);
+  return {linked: true, events: res.events, truncated: res.truncated, at: Date.now(), shareGroups: shareTo, shareBusy, shareErr};
 });
 
 // ── Píchačky: odpracované hodiny (lifepocket.app/pichacky/) ──
