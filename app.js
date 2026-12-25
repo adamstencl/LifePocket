@@ -69,8 +69,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.23.1';
+const APP_VERSION = '5.24';
 const CHANGELOG = [
+  { v:'5.24', items:[
+    '🕘 V Čistém vzhledu je na Domů nová karta Dnes: celý den na jedné ose s čarou „teď“. V ostatních vzhledech ji zapneš v Upravit Domů',
+    '🤝 V Návycích přibyla karta Společně se společnou výzvou rodiny a přepínač, kde se podíváš na návyky, které sdílí ostatní'
+  ], en:[
+    '🕘 In the Clean look, Home has a new Today card: your whole day on one timeline with a “now” line. In other looks, turn it on in Edit Home',
+    '🤝 Habits now have a Together card with your family’s group challenge, and a switch to view the habits others share'
+  ]},
   { v:'5.23.1', items:[
     '🌗 Opraveno tlačítko pro přepnutí světlého a tmavého režimu'
   ], en:[
@@ -1641,6 +1648,8 @@ let entries=[];
 const _fireSubs = {};
 // onErr (volitelné, 4.77): po zalogování chyby listeneru, např. úklid stavu „načítá se“
 const _subReady = new Set(); // klíče listenerů, které už poslaly první snapshot
+// Karta Dnes (5.24): rozbalená osa, den rozbalení, podpis posledního vykreslení (den + minuta), časovač čáry „teď“; vybraný člen v Návycích
+let _tdOpen=false, _tdDay='', _tdSig='', _tdT=0, _hbMate='';
 function createFireSub(key, ref, opts, callback, onErr) {
   if (!CU) return;
   if (typeof opts === 'function') { onErr = callback; callback = opts; opts = null; }
@@ -2309,6 +2318,9 @@ function clearUserSessionState(){
     window.hspClose?.(); // panel připomínky návyku (5.02)
     checklists=[]; recurringShopItems=[]; savedRecipes=[]; foodLogs=[]; healthLogs={}; plannedMeals=[];
     dailyFocus=null; dailyFocusDone=false; tomorrowFocus=null; tkReset(); // úkoly (5.15)
+    _tdOpen=false; _tdDay=''; tdStop(); _hbMate=''; // karta Dnes a přepínač členů (5.24)
+    ['hb-mates','hb-mate-view','hb-together','habits-shared'].forEach(id=>{ const b=document.getElementById(id); if(b) b.innerHTML=''; });
+    document.getElementById('p-habits')?.classList.remove('hb-mate');
     xcResetMem(); // propojený kalendář v paměti (5.21)
   }catch(e){}
   try{ shopFreqMine={}; _qsList=[]; _qsPruned.clear(); }catch(e){} // často nakupované (4.45)
@@ -3739,7 +3751,9 @@ function chainNewHead(step){
 }
 function renderHabits(){
   ctSync(); // karta „Co teď“ na Domů (4.72)
+  tdRefresh(); // karta Dnes: návyky s časem (5.24)
   renderSharedHabits(); // sekce „Sdíleno ve skupině“ nezávisle na vlastních návycích
+  renderMates(); renderTogether(); // Čistý (5.24): přepínač členů a karta Společně
   archSync(); // otevřený archiv po archivaci/obnovení (4.93)
   if(habitViewMonth){ renderHabitMonth(); return; } // měsíční pohled: snapshot ho nesmí přepsat denním
   const lbl=document.getElementById('habit-day-lbl');
@@ -15038,6 +15052,7 @@ function refreshShareUI() {
 }
 function refreshRxUI(gid) {
   renderSharedHabits();
+  renderMates(); // pohled člena v Čistém (5.24): reakce
   renderSharedGoals();
   refreshGoalShareUI();
   refreshHabitShareUI();
@@ -15504,6 +15519,7 @@ function renderChallengeUI() {
   document.querySelectorAll('[data-ch-slot]').forEach(el => { el.innerHTML = chGroupHTML(el.dataset.gid); });
   const d = document.getElementById('ch-dash');
   if(d) d.innerHTML = chDashHTML();
+  renderTogether(); // karta Společně v Návycích (5.24)
   if(_chSheet && document.getElementById('m-chal')?.classList.contains('open') && !_chSheet.mode) renderChalSheet();
 }
 
@@ -17709,6 +17725,114 @@ function renderSharedHabitsIn() {
   coachSoon(); // jednorázový tip (4.49)
 }
 window.toggleSharedHabits = () => { lsSave('lp_sh_closed', !lsGet('lp_sh_closed', false)); renderSharedHabits(); };
+// ── Čistý (5.24): karta Společně (běžící výzva skupiny) a přepínač členů nad Návyky ──
+// Jen data, která už appka drží (chByGroup, sharedByGroup); nic nového se nezapisuje mimo stávající chDay / chJoin.
+// Série týmu: dny od včerejška zpět, kdy měl den každý účastník přidaný k tomu dni; dnešek, když ho mají všichni
+function tgStreak(c, members, today) {
+  const ps = Object.entries(c.p || {}).filter(([u]) => members[u]).map(([, e]) => ({j: chJoinDs(c, e), d: chPartDays(c, e)}));
+  if(!ps.length) return 0;
+  const all = ds => { const act = ps.filter(p => p.j <= ds); return act.length > 0 && act.every(p => p.d.has(ds)); };
+  let n = 0, ds = addDays(today, -1);
+  while(ds >= c.from && n < CH_MAX_DAYS && all(ds)) { n++; ds = addDays(ds, -1); }
+  return n + (all(today) ? 1 : 0);
+}
+function tgSecHTML(gid, c, first, multi, today) {
+  const members = groupDataOf(gid)?.members || {}, me = CU.uid, hid = 'tg-h-' + esc(gid);
+  const left = chDaysLeft(c, today);
+  const meta = [multi ? groupLabel(gid) : '', today > c.to ? '' : left <= 1 ? t('tog.lastDay') : t('tog.left', {n: left})].filter(Boolean).join(', ');
+  let h = `<section class="tg" aria-labelledby="${hid}"><div class="tg-hd">${first ? `<h2 class="tg-h" id="${hid}">${tH('tog.title')}</h2>` : ''}${meta ? `<span class="tg-meta">${esc(meta)}</span>` : ''}</div>
+    <p class="tg-nm"${first ? '' : ` id="${hid}"`}>${esc(c.title)}</p>`;
+  const joined = !!c.p?.[me] && !!members[me];
+  if(c.kind === 'daily') {
+    const nm = u => u === me ? t('mates.me') : (cutName(members[u]?.name, 40) || t('gf.someone'));
+    const ps = Object.keys(c.p || {}).filter(u => members[u]);
+    ps.sort((a, b) => (a === me ? -1 : b === me ? 1 : nm(a).localeCompare(nm(b), LOCALE)));
+    const isDone = u => chPartDays(c, c.p[u]).has(today);
+    const doneN = ps.filter(isDone).length, st = tgStreak(c, members, today);
+    h += `<p class="tg-st">${tH('tog.today', {done: doneN, n: ps.length})}${st >= 2 ? ' ' + tH('tog.streak', {n: st}) : ''}</p>`;
+    if(ps.length) h += `<ul class="tg-who" aria-label="${tH('tog.whoAria')}">${ps.map(u => {
+      const name = nm(u), d = isDone(u), init = esc(([...String(mbName(gid, u, name) || name)][0] || '?').toUpperCase());
+      return `<li class="tg-p">${d ? `<span class="tg-badge">${mbTagHTML(u, mbName(gid, u, name) || name)}<i aria-hidden="true">✓</i></span>` : `<span class="tg-wait" aria-hidden="true">${init}</span>`}<span class="tg-pn">${esc(name)}</span><span class="tg-ps">${tH(d ? 'tog.done' : 'tog.wait')}</span></li>`;
+    }).join('')}</ul>`;
+    if(joined) {
+      const on = chPartDays(c, c.p[me]).has(today);
+      h += `<button type="button" class="${on ? 'btn-s' : 'btn-p'} tg-btn" aria-pressed="${on}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="tgDay(this.dataset.a0,this.dataset.a1)">${tH(on ? 'tog.marked' : 'tog.mark')}</button>`;
+    } else if(today <= c.to) h += `<button type="button" class="btn-s tg-btn" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="chJoin(this.dataset.a0,this.dataset.a1)">${tH('ch.join')}</button>`;
+  } else {
+    const s = chStats(c, members);
+    h += `<p class="tg-st">${esc(t('tog.sum', {sum: fmtNum(s.sum), goal: fmtNum(s.goal), unit: c.unit}).trim())}</p>${chBarHTML(c, s)}
+      <button type="button" class="btn-s tg-btn" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="openChal(this.dataset.a0)">${tH(joined ? 'ch.contribute' : 'ch.join')}</button>`;
+  }
+  return h + '</section>';
+}
+window.tgDay = (gid, cid) => window.chDay(gid, cid, toDS());
+// Chyba v cizích datech nesmí shodit seznam návyků
+function renderTogether() {
+  try { renderTogetherIn(); }
+  catch(e) { console.warn('[LP] spolecne', e?.name); const b = document.getElementById('hb-together'); if(b) b.innerHTML = ''; }
+}
+function renderTogetherIn() {
+  const box = document.getElementById('hb-together');
+  if(!box) return;
+  const gids = CU && isClean() ? myGroupIds() : [];
+  if(!gids.length) { box.innerHTML = ''; return; }
+  const today = toDS(), multi = gids.length > 1;
+  let h = '', first = true;
+  for(const gid of gids) { const {cur} = chCurrent(gid); if(cur) { h += tgSecHTML(gid, cur, first, multi, today); first = false; } }
+  if(!h) { const g = gids.includes(familyId) ? familyId : gids[0]; h = `<button type="button" class="tg-new" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">${tH('tog.new')}</button>`; }
+  const ae = document.activeElement, fk = ae && box.contains(ae) ? {c: ae.classList.contains('tg-new') ? 'tg-new' : 'tg-btn', a0: ae.dataset?.a0, a1: ae.dataset?.a1} : null;
+  box.innerHTML = h;
+  if(fk) [...box.querySelectorAll('button.' + fk.c)].find(b => b.dataset.a0 === fk.a0 && b.dataset.a1 === fk.a1)?.focus({preventScroll: true});
+}
+// Přepínač členů (jen čtení): členové se sdílenými návyky (zrcadla znají jen dnešek), člen ve víc skupinách jednou
+function hbMateData() {
+  const out = new Map();
+  if(!CU || habitDay !== toDS() || habitViewMonth) return out;
+  for(const gid of myGroupIds()) {
+    const members = groupDataOf(gid)?.members || {};
+    for(const m of sharedByGroup[gid] || []) {
+      if(m.type !== 'h' || m.arch || !m.ownerUid || m.ownerUid === CU.uid || !members[m.ownerUid]) continue;
+      let o = out.get(m.ownerUid);
+      if(!o) { o = {uid: m.ownerUid, gid, name: memberName(gid, m.ownerUid), list: [], sids: new Set()}; out.set(m.ownerUid, o); }
+      if(o.sids.has(m._sid)) continue;
+      o.sids.add(m._sid); o.list.push({gid, m});
+    }
+  }
+  return out;
+}
+function renderMates() {
+  try { renderMatesIn(); }
+  catch(e) {
+    console.warn('[LP] navyky clenu', e?.name); _hbMate = '';
+    ['hb-mates', 'hb-mate-view'].forEach(id => { const b = document.getElementById(id); if(b) b.innerHTML = ''; });
+    document.getElementById('p-habits')?.classList.remove('hb-mate');
+  }
+}
+function renderMatesIn() {
+  const box = document.getElementById('hb-mates'), view = document.getElementById('hb-mate-view'), pg = document.getElementById('p-habits');
+  if(!box || !view || !pg) return;
+  const data = isClean() ? hbMateData() : new Map();
+  const hadFocus = box.contains(document.activeElement);
+  let lost = false;
+  if(_hbMate && !data.has(_hbMate)) { _hbMate = ''; lost = true; } // člen odešel nebo zrušil sdílení
+  pg.classList.toggle('hb-mate', !!_hbMate);
+  if(!data.size) { box.innerHTML = ''; view.innerHTML = ''; return; }
+  const mates = [...data.values()].sort((a, b) => a.name.localeCompare(b.name, LOCALE));
+  const myName = prof?.prezdivka || prof?.nickname || '';
+  const chip = (uid, tag, name) => `<button type="button" class="hb-chip" aria-pressed="${_hbMate === uid}" data-a0="${esc(uid)}" onclick="hbMate(this.dataset.a0)">${tag}<span>${esc(name)}</span></button>`;
+  const fa = hadFocus ? document.activeElement?.dataset?.a0 : null;
+  box.innerHTML = `<div class="hb-mates" role="group" aria-label="${tH('mates.aria')}">${chip('', mbTagHTML(CU.uid, myName || t('mates.me')), t('mates.me'))}${mates.map(o => chip(o.uid, mbTagHTML(o.uid, o.name), o.name)).join('')}</div>`;
+  if(lost || fa != null) [...box.querySelectorAll('.hb-chip')].find(b => b.dataset.a0 === (lost ? '' : fa))?.focus({preventScroll: true});
+  const o = _hbMate ? data.get(_hbMate) : null;
+  if(!o) { view.innerHTML = ''; return; }
+  const list = o.list.slice().sort((a, b) => String(a.m.name || '').localeCompare(String(b.m.name || ''), LOCALE));
+  const ae = document.activeElement, vk = ae && view.contains(ae) && ae.dataset ? {c: ae.classList.contains('rx-c') ? 'rx-c' : '', a0: ae.dataset.a0, a1: ae.dataset.a1, a3: ae.dataset.a3} : null;
+  view.innerHTML = `<h2 class="hb-mt-h" id="hb-mate-h">${tH('mates.title', {name: o.name})}</h2><p class="hb-mt-ro">${tH('mates.ro', {name: o.name, n: list.length})}</p>`
+    + list.map(x => sharedHabitCardHTML(x.gid, x.m)).join('');
+  // Reakce (refreshRxUI): fokus zůstane na stejném tlačítku
+  if(vk) [...view.querySelectorAll('button')].find(b => b.dataset.a0 === vk.a0 && b.dataset.a1 === vk.a1 && b.dataset.a3 === vk.a3 && (vk.c ? b.classList.contains('rx-c') : !b.classList.contains('rx-c')))?.focus({preventScroll: true});
+}
+window.hbMate = uid => { _hbMate = typeof uid === 'string' && uid !== CU?.uid ? uid : ''; renderMates(); };
 // Pořadí sdílených položek: podle člena a názvu (karty neskáčou)
 function shSort(gid) {
   return (a, b) => memberName(gid, a.ownerUid).localeCompare(memberName(gid, b.ownerUid), LOCALE)
@@ -20710,7 +20834,7 @@ function tkCalRefresh() {
   const ds = document.getElementById('m-day-events')?.dataset.ds;
   if (ds) showDaySheet(ds);
 }
-function tkViewsRefresh() { tkDashRefresh(); glDashRefresh(); tkCalRefresh(); }
+function tkViewsRefresh() { tkDashRefresh(); glDashRefresh(); tkCalRefresh(); tdRefresh(); }
 window.tkMore = v => { _tkAllOpen = !!v; tkDashRefresh(); document.getElementById('tk-more')?.focus({preventScroll: true}); };
 window.tkGoList = () => { const id = tkListId(); if (id) activeChecklist = id; window.sp('checklist'); };
 window.tkExample = txt => {
@@ -24501,7 +24625,7 @@ window.sp=id=>{
   if(id==='habits')renderHabits();
   if(id==='water')renderWater();
   if(id==='journal'){renderEntryList();}
-  if(id==='dashboard')rDash();
+  if(id==='dashboard')rDash(); else tdStop(); // mimo Domů bez minutového časovače karty Dnes (5.24)
   if(id==='checklist'){ensureCheckSubs();renderChecklist();}
   if(id==='pets')renderPets();
   if(id==='finance')renderFin();
@@ -24951,7 +25075,8 @@ function simpleModOrder(){
 // 5.13: Pití hned pod Návyky (jen výchozí pořadí, uložené dashLayout zůstává)
 // 5.15: karta Hlavní úkol (focus) nahrazena kartou Úkoly (tasks) na stejném místě
 // 5.18: Cíl dne (goal) na prvním místě, i v uložených rozvrženích (dashMerged ji vloží na začátek)
-const DASH_CARDS=[{id:'goal',em:'🎯'},{id:'habits',em:'🔥'},{id:'water',em:'💧'},{id:'tasks',em:'✅'},{id:'pc',em:'🏅'},{id:'ch',em:'🤝'},
+// 5.24: karta Dnes (today) úplně nahoře; zapnutí drží prof.dashToday (výchozí podle vzhledu), ne dashLayout.hidden
+const DASH_CARDS=[{id:'today',em:'🕘'},{id:'goal',em:'🎯'},{id:'habits',em:'🔥'},{id:'water',em:'💧'},{id:'tasks',em:'✅'},{id:'pc',em:'🏅'},{id:'ch',em:'🤝'},
   {id:'journal',em:'📒'},{id:'goals',em:'🏆'},{id:'calendar',em:'🗓️'},{id:'cooking',em:'👨‍🍳'},{id:'shopping',em:'🧺'},{id:'pets',em:'🐾'},{id:'finance',em:'💰'},
   {id:'mood',em:'😊'},{id:'quote',em:'💬'},{id:'energy',em:'⭐'},{id:'report',em:'📊'},{id:'streaks',em:'🔥'}];
 // Ve výchozím stavu (bez vlastního dashLayout) schované herní karty: energie parťáka a Aktivní série (5.10)
@@ -24965,8 +25090,10 @@ function dashLayout(){
   if(!l||typeof l!=='object') return {order:[], hidden:[...DASH_HID_DEF]}; // výchozí stav (i po Obnovit výchozí)
   // 5.15: uložené focus → tasks na stejné pozici (jen v paměti); schovaný focus se nepřebírá (nová karta se ukáže, Q3)
   const o=dashIdsOk(l.order)?l.order:[], hd=dashIdsOk(l.hidden)?l.hidden:[];
-  return {order:o.includes('tasks')?o.filter(id=>id!=='focus'):o.map(id=>id==='focus'?'tasks':id), hidden:hd.filter(id=>id!=='focus')};
+  return {order:o.includes('tasks')?o.filter(id=>id!=='focus'):o.map(id=>id==='focus'?'tasks':id), hidden:hd.filter(id=>id!=='focus'&&id!=='today')};
 }
+// Karta Dnes (5.24): ruční volba 'on'/'off' platí ve všech vzhledech, jinak zapnutá jen v Čistém
+function tdOn(){ const v=prof?.dashToday; return v==='on'?true:v==='off'?false:isClean(); }
 // Výchozí pořadí; v jednoduchém režimu karty modulů v pořadí lišty (nálada hned za Poznámkami)
 function dashDefault(){
   if(!isSimple()) return DASH_IDS;
@@ -24998,7 +25125,7 @@ function dashEditAvail(){
   return DASH_IDS.filter(id=>{
     switch(id){
       case 'tasks': return tkCardOn();
-      case 'goal': return true;
+      case 'goal': case 'today': return true;
       case 'water': return waterOn();
       case 'pc': return unlD('pc')||pcJoined();
       case 'ch': case 'quote': case 'report': return true;
@@ -25030,7 +25157,7 @@ function dashEditRender(){
   const el=document.getElementById('dl-list'); if(!el) return;
   const hid=new Set(dashLayout().hidden), ids=dashEditIds(), last=ids.length-1;
   el.innerHTML=ids.map((id,i)=>{
-    const em=DASH_CARDS.find(c=>c.id===id).em, nm=t('dash.card.'+id), off=hid.has(id);
+    const em=DASH_CARDS.find(c=>c.id===id).em, nm=t('dash.card.'+id), off=id==='today'?!tdOn():hid.has(id);
     return `<div class="dl-row${off?' off':''}" data-drag-id="${id}">
       <span class="dl-grip" aria-hidden="true">≡</span>
       <span class="dl-nm"><span aria-hidden="true">${em}</span> ${esc(nm)}${off?`<span class="dl-sub">${tH('dash.edit.hidden')}</span>`:''}</span>
@@ -25060,6 +25187,20 @@ window.dashMove=(id,dir)=>{
 };
 window.dashToggle=id=>{
   if(!DASH_IDS.includes(id)) return;
+  if(id==='today'){ // vlastní pole: výchozí stav se liší podle vzhledu
+    if(!CU) return;
+    const prev=prof.dashToday, uid=CU.uid, next=tdOn()?'off':'on';
+    prof.dashToday=next;
+    updateDoc(doc(db,'users',uid,'profile','main'),{dashToday:next}).catch(e=>{
+      toast(t('common.saveFailed',{err:userErr(e,'profil')}));
+      if(CU?.uid!==uid||prof.dashToday!==next) return; // mezitím jiný účet nebo další přepnutí
+      if(prev===undefined) delete prof.dashToday; else prof.dashToday=prev;
+      rDash(); dashEditRender();
+    });
+    rDash(); dashEditRender();
+    document.querySelector(`#dl-list .dl-btn[data-a0="today"][data-tg]`)?.focus();
+    return;
+  }
   const h=new Set(dashLayout().hidden);
   if(h.has(id)) h.delete(id); else h.add(id);
   dashApply(dashMerged(), [...h]);
@@ -25068,8 +25209,8 @@ window.dashToggle=id=>{
 window.dashReset=()=>{
   if(!confirm(t('dash.edit.resetQ'))) return;
   clearTimeout(_dashT); _dashUid='';
-  delete prof.dashLayout;
-  if(CU) updateDoc(doc(db,'users',CU.uid,'profile','main'),{dashLayout:deleteField()}).catch(e=>toast(t('common.saveFailed',{err:userErr(e,'profil')})));
+  delete prof.dashLayout; delete prof.dashToday;
+  if(CU) updateDoc(doc(db,'users',CU.uid,'profile','main'),{dashLayout:deleteField(),dashToday:deleteField()}).catch(e=>toast(t('common.saveFailed',{err:userErr(e,'profil')})));
   rDash(); dashEditRender();
   toast(t('dash.edit.resetOk'));
 };
@@ -25173,6 +25314,196 @@ window.dwHabitTap=hid=>{
     [...document.querySelectorAll('#dw-habits .dw-hbtn')].find(b=>b.dataset.a0===hid)?.focus({preventScroll:true});
   }
 };
+// ── KARTA DNES (5.24): celý den na jedné ose (události, úkoly a návyky s časem) + blok Kdykoli dnes ──
+// Jen data, která appka už má v paměti (žádné dotazy navíc). Propojený kalendář jen ke čtení, do AI ani notifikací nejde.
+const tdPad=n=>String(n).padStart(2,'0');
+const tdHM=hm=>{ const [h,m]=String(hm).split(':'); return (+h)+':'+m; }; // 08:15 → 8:15
+const tdDHM=d=>d.getHours()+':'+tdPad(d.getMinutes());
+const tdNowHM=()=>{ const d=new Date(); return tdPad(d.getHours())+':'+tdPad(d.getMinutes()); };
+const tdSig=()=>toDS()+'|'+tdNowHM();
+// Vlastní událost nemá konec: proběhlá hodinu po začátku
+function tdPlus60(hm){ const [h,m]=hm.split(':').map(Number), x=h*60+m+60; return x>=1440?'24:00':tdPad(Math.floor(x/60))+':'+tdPad(x%60); }
+const TD_KO={ev:0,xc:0,task:1,habit:2}; // při stejném čase: událost, úkol, návyk
+// Čárová ikona v Čistém, emoji v ostatních vzhledech
+const tdIc=(n,em)=>icLpc(n)+`<span class="td-em" aria-hidden="true">${em}</span>`;
+function tdItems(today){
+  const now=tdNowHM(), nowMs=Date.now(), timed=[], any=[], mods=prof?.modules||[];
+  const multi=myGroupIds().length>1; // název skupiny jen při víc skupinách
+  let checkN=0, doneN=0;
+  const ready=(!tkDataOn()||_subReady.has('checklist'))&&(!mods.includes('habits')||(_subReady.has('habits')&&_subReady.has('habitLogs')));
+  if(mods.includes('calendar')){
+    for(const ev of getEventsForDate(today)){
+      if(!ev||!ev.name) continue;
+      const g=ev.shared&&ev.groupId&&groupDataOf(ev.groupId)?ev.groupId:'';
+      const by=g&&ev.addedBy&&ev.addedBy!==CU?.uid?mbName(g,ev.addedBy,''):'';
+      const it={kind:'ev',id:ev.id||'',name:ev.name,by,byUid:by?ev.addedBy:'',meta:multi&&g?grpName(g):''};
+      if(okEvTime(ev.time)&&!ev.dateEnd&&ev.repeat!=='yes'){ it.t=ev.time; it.past=tdPlus60(ev.time)<=now; timed.push(it); }
+      else any.push(it);
+    }
+    for(const x of xcForDate(today)){
+      const it={kind:'xc',x,name:xcName(x)};
+      if(!x.allDay&&x.ds===today){
+        const s=new Date(x.start), e=new Date(x.end), hasE=Number.isFinite(e.getTime())&&e>s;
+        it.t=tdPad(s.getHours())+':'+tdPad(s.getMinutes());
+        it.past=(hasE?e.getTime():s.getTime()+3600000)<=nowMs;
+        it.when=tdDHM(s)+(hasE?(x.de>x.ds?' – '+fmtDate(e,'dM')+' '+tdDHM(e):'–'+tdDHM(e)):'');
+        timed.push(it);
+      } else any.push(it);
+    }
+  }
+  if(tkDataOn()&&_subReady.has('checklist')){
+    const tl=(tkAll().byDay.get(today)||[]).slice().sort((a,b)=>(b.it.star?1:0)-(a.it.star?1:0));
+    for(const e of tl){
+      const done=!!e.it.done; checkN++; if(done) doneN++;
+      const it={kind:'task',e,name:e.it.text,done};
+      if(e.dueT){ it.t=e.dueT; it.past=e.dueT<now; timed.push(it); } else any.push(it);
+    }
+  }
+  if(mods.includes('habits')){
+    for(const h of habitsDue(today)){
+      if(!TP_RE.test(h.reminderTime||'')||isHabitPausedOn(h,today)) continue;
+      const count=h.type==='count', goal=Number(h.goal)||1, val=count?Number(hLog(h.id+'_'+today)?.value)||0:0;
+      const done=count?val>=goal:hDone(h.id,today);
+      checkN++; if(done) doneN++;
+      timed.push({kind:'habit',h,name:h.name,t:h.reminderTime,past:h.reminderTime<now,done,count,val,goal});
+    }
+  }
+  timed.sort((a,b)=>a.t.localeCompare(b.t)||TD_KO[a.kind]-TD_KO[b.kind]);
+  any.sort((a,b)=>(a.kind==='task'?1:0)-(b.kind==='task'?1:0)); // celodenní události před úkoly bez času
+  if(mods.includes('shopping')){ // seznam, který už je načtený (bez nového odběru)
+    const gid=shopHomeGid()||shopGid(), n=shopPendingOf(gid);
+    if(n) any.unshift({kind:'shop',gid:gid||'',n,names:shopItemsOf(gid).filter(i=>!i.done&&i.name).map(i=>String(i.name))});
+  }
+  return {timed,any,checkN,doneN,ready,now};
+}
+function tdRowHTML(it,inTl){
+  const nm=String(it.name||''), tm=it.t?tdHM(it.t):'', pastA=it.past?', '+t('td.pastAria'):'';
+  const li=b=>`<li class="td-it${it.past?' past':''}${it.done?' done':''}"><span class="td-t" aria-hidden="true">${tm}</span><span class="td-n" aria-hidden="true"></span>${b}</li>`;
+  const lab=tm?t('td.itemAria',{name:nm,time:tm}):nm;
+  if(it.kind==='task'||it.kind==='habit'){
+    let a0, a1='', fn, role=` role="checkbox" aria-checked="${!!it.done}"`, cb='td-cb', mark=it.done?'✓':'', note='', extra='', aria=lab;
+    if(it.kind==='task'){
+      const {e}=it; a0=e.l; a1=e.it.id; fn='tkToggle(this.dataset.a0,this.dataset.a1)';
+      const rem=!it.done&&prof?.taskRem&&typeof prof.taskRem==='object'&&prof.taskRem[e.it.id];
+      if(rem) extra+=`<span class="td-rem" aria-hidden="true">${tdIc('bell','🔔')}</span>`;
+      if(e.gid){ extra+=`<span class="tk-grp" aria-hidden="true">${esc(grpEmoji(e.gid))}</span>`; aria+=', '+grpName(e.gid); }
+    } else {
+      a0=it.h.id; fn='tdHabit(this.dataset.a0)'; cb+=' round';
+      if(it.count){
+        const v={val:fmtNum(it.val),goal:fmtNum(it.goal)};
+        role=''; // klepnutí přidá 1 (zaškrtávátko by lhalo)
+        note=`<span class="td-note" aria-hidden="true">${tH('td.val',v)}</span>`;
+        if(it.done) aria=lab+', '+t('td.val',v);
+        else { cb+=' plus'; mark='+'; aria=t('td.countAria',{name:nm,time:tm,...v}); }
+      }
+    }
+    const btn=`<button type="button" class="td-row"${role} data-a0="${esc(a0)}"${a1?` data-a1="${esc(a1)}"`:''} aria-label="${esc(aria+pastA)}" onclick="${fn}"><span class="${cb}" aria-hidden="true">${mark}</span><span class="td-tt">${esc(nm)}</span>${note}${extra}</button>`;
+    return inTl?li(btn):`<div class="td-ai${it.done?' done':''}">${btn}</div>`;
+  }
+  let a0, a1='', fn, tag='', meta='', aria=[lab], ic=tdIc('calendar','📅');
+  if(it.kind==='shop'){
+    const shown=it.names.slice(0,3), rest=it.n-shown.length;
+    meta=esc(rest>0?t('td.shopList',{list:shown.join(', '),n:rest}):shown.join(', '));
+    return `<button type="button" class="td-ev td-shop" data-a0="${esc(it.gid)}" onclick="tdShop(this.dataset.a0)"><span class="td-ev-top"><span class="td-ev-t">${tdIc('cart','🛒')}<span class="td-evn">${tH('td.shop',{n:it.n})}</span></span></span>${meta?`<span class="td-meta"><span class="td-ml">${meta}</span></span>`:''}</button>`;
+  }
+  if(it.kind==='ev'){
+    a0=toDS(); a1=it.id; fn='calDayClick(this.dataset.a0)';
+    if(it.by){ tag=mbTagHTML(it.byUid,it.by); aria.push(t('td.byAria',{name:it.by})); }
+    if(it.meta) meta=esc(it.meta);
+  } else {
+    const x=it.x, m=[];
+    a0=x.id; fn='xcOpenEv(this.dataset.a0)';
+    if(it.when) m.push(it.when);
+    if(x.m){ tag=mbTagHTML(x.muid,x.who); aria.push(t('td.calOfAria',{name:x.who})); if(x.src) m.push(x.src); }
+    else { m.push(t('td.readOnly')); aria.push(t('td.readOnly')); }
+    meta=tdIc('lock','🔒')+`<span class="td-ml">${esc(m.join(', '))}</span>`;
+  }
+  const b=`<button type="button" class="td-ev" data-a0="${esc(a0)}"${a1?` data-a1="${esc(a1)}"`:''} aria-label="${esc(aria.join(', ')+pastA)}" onclick="${fn}"><span class="td-ev-top"><span class="td-ev-t">${ic}<span class="td-evn">${esc(nm)}</span></span>${tag}</span>${meta?`<span class="td-meta">${meta}</span>`:''}</button>`;
+  return inTl?li(b):b;
+}
+function tdDashInner(){
+  const today=toDS();
+  if(_tdDay!==today){ _tdDay=today; _tdOpen=false; } // nový den = sbalená osa
+  _tdSig=tdSig();
+  const D=tdItems(today);
+  const go=hasMod('calendar')?`<button type="button" class="td-go" aria-label="${tH('td.open')}" onclick="sp('calendar')">${tdIc('arrow','→')}</button>`:'';
+  let h=`<div class="dw-head td-hd"><h2 class="dw-title" id="td-h">${tH('dash.card.today')}</h2>${D.ready&&D.checkN?`<span class="td-cnt">${tH('td.cnt',{done:D.doneN,n:D.checkN})}</span>`:''}${go}</div>`;
+  if(!D.ready) return h+`<p class="td-empty">${tH('tk.loading')}</p>`;
+  if(!D.timed.length&&!D.any.length){
+    const b=(tkCardOn()?`<button type="button" class="btn-s" onclick="tdAddTask()">${tH('td.addTask')}</button>`:'')
+      +(hasMod('calendar')?`<button type="button" class="btn-s" data-a0="${today}" onclick="addEventForDay(this.dataset.a0)">${tH('td.addEv')}</button>`:'');
+    return h+`<p class="td-empty">${tH('td.empty')}</p>`+(b?`<div class="td-empty-acts">${b}</div>`:'');
+  }
+  const T=D.timed;
+  if(T.length){
+    let ni=T.findIndex(x=>x.t>D.now); if(ni<0) ni=T.length; // čára „teď“ před první budoucí položkou
+    let from=0, to=T.length;
+    if(T.length>8&&!_tdOpen){ // sbaleno: 2 proběhlé + 5 budoucích, krátkou stranu doplní druhá (celkem 7)
+      let b=Math.min(2,ni), a=Math.min(5,T.length-ni);
+      if(a<5) b=Math.min(ni,7-a);
+      if(b<2) a=Math.min(T.length-ni,7-b);
+      from=ni-b; to=ni+a;
+    }
+    const nw=tdHM(D.now);
+    const nowLi=`<li class="td-now"><span class="td-t" aria-hidden="true">${nw}</span><span class="td-n" aria-hidden="true"></span><span class="td-ln" aria-hidden="true">${tH('td.now')}</span><span class="sr-only">${tH('td.nowAria',{time:nw})}</span></li>`;
+    let rows='';
+    for(let i=from;i<to;i++){ if(i===ni) rows+=nowLi; rows+=tdRowHTML(T[i],true); }
+    if(ni>=to) rows+=nowLi;
+    h+=`<ol class="td-tl" aria-label="${tH('td.tlAria')}">${rows}</ol>`;
+    if(T.length>8) h+=`<button type="button" class="td-more" id="td-more" aria-expanded="${_tdOpen}" onclick="tdMore(${!_tdOpen})">${_tdOpen?tH('td.less'):tH('td.more',{n:T.length})}</button>`;
+    if(T.every(x=>x.past)&&D.doneN===D.checkN) h+=`<p class="td-empty td-alldone">${tH('td.allDone')}</p>`;
+  }
+  if(D.any.length){
+    const A=D.any.slice(0,4), rest=D.any.length-A.length;
+    h+=`<div class="td-any${T.length?'':' first'}" role="group" aria-labelledby="td-any-h"><h3 id="td-any-h">${tH('td.anytime')}</h3>${A.map(x=>tdRowHTML(x,false)).join('')}`
+      +(rest?`<button type="button" class="td-more" id="td-anymore" onclick="tkGoList()">${tH('dash.h.more',{n:rest})}</button>`:'')+`</div>`;
+  }
+  return h;
+}
+function tdDashHTML(){ return `<section class="dw td-card" id="dw-today" role="region" aria-labelledby="td-h" style="cursor:default">${tdDashInner()}</section>`; }
+// Překreslí jen kartu; fokus zůstane na stejném prvku (třída + data-a0 + data-a1, nebo id)
+function tdRefresh(){
+  const el=document.getElementById('dw-today'); if(!el||!document.getElementById('p-dashboard')?.classList.contains('active')) return; // mimo Domů překreslí rDash při návratu
+  const ae=document.activeElement, had=!!ae&&ae!==el&&el.contains(ae);
+  const fk=had?(ae.id?{id:ae.id}:{c:ae.className,a0:ae.dataset?.a0,a1:ae.dataset?.a1}):null;
+  el.innerHTML=tdDashInner();
+  if(fk&&!el.contains(document.activeElement)){
+    const b=fk.id?document.getElementById(fk.id):[...el.querySelectorAll('button')].find(x=>x.className===fk.c&&x.dataset.a0===fk.a0&&x.dataset.a1===fk.a1);
+    if(b&&el.contains(b)) b.focus({preventScroll:true});
+  }
+}
+// Čára „teď“: jeden časovač na začátek další minuty, jen na viditelném Domů; mimo Domů a na pozadí se zruší
+function tdStop(){ clearTimeout(_tdT); _tdT=0; }
+function tdArm(){ tdStop(); const d=new Date(); _tdT=setTimeout(tdTick,(60-d.getSeconds())*1000-d.getMilliseconds()+200); }
+function tdTick(){
+  tdStop();
+  if(!CU||document.visibilityState!=='visible'||!document.getElementById('dw-today')||!document.getElementById('p-dashboard')?.classList.contains('active')) return;
+  if(tdSig()!==_tdSig) tdRefresh();
+  tdArm();
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') tdTick(); else tdStop(); });
+window.tdMore=v=>{ _tdOpen=!!v; tdRefresh(); document.getElementById('td-more')?.focus({preventScroll:true}); };
+window.tdShop=gid=>{ window.setShopView(gid||''); window.sp('shopping'); }; // '' = osobní nákup
+// Prázdný den: pole karty Úkoly, když je na Domů; jinak seznam Úkoly
+window.tdAddTask=()=>{ if(document.getElementById('tk-inp')) window.tkFocusInput(); else window.tkGoList(); };
+// Návyk na ose: ano/ne stejně jako karta Návyky (dwHabitTap), počítaný +1; splněný počítaný otevře Návyky
+window.tdHabit=hid=>{
+  const td=toDS(), h=habits.find(x=>x.id===hid);
+  if(!CU||!h||h.archived) return;
+  if(h.type==='count'){
+    const goal=Number(h.goal)||1, cur=Number(hLog(hid+'_'+td)?.value)||0;
+    if(cur>=goal||isHabitPausedOn(h,td)){ window.sp('habits'); return; }
+    if(Date.now()<_dwHLock) return;
+    _dwHLock=Date.now()+400;
+    quickOnce('td-h-'+hid,()=>window.adjustHabit(hid,td,1,goal));
+    // Paměť je změněná hned (putHabitLog): překreslit celé Domů (karta Návyky taky), jako dwHRedraw
+    if(document.getElementById('p-dashboard')?.classList.contains('active')) rDash(); else tdRefresh();
+  } else {
+    window.dwHabitTap(hid);
+    tdRefresh();
+  }
+  [...document.querySelectorAll('#dw-today .td-row')].find(b=>b.dataset.a0===hid&&!b.dataset.a1)?.focus({preventScroll:true});
+};
 function rDash(){
   setTimeout(xcMaybeRefresh,0); // propojený kalendář (5.21)
   const av=curAv();
@@ -25249,6 +25580,7 @@ function rDash(){
   let html=ydCardHTML(); // Doplň včerejšek (5.09): nahoře, i v jednoduchém režimu (mimo sloty)
   if(!slots){
   // Pevné pásmo nahoře: karta Začínáme (nováček), nabídky a novinky, týdenní souhrn
+  if(tdOn()){ if(tkDataOn()) tkEnsureSubs(); mw.today='<div id="td-dash">'+tdDashHTML()+'</div>'; } // Dnes (5.24), obal překreslí tdRefresh
   if(tkCardOn()&&!dHid.has('tasks')){ tkEnsureSubs(); mw.tasks=tkDashHTML(); } // Úkoly (5.15) místo Hlavního úkolu
   if(glCardOn()&&!dHid.has('goal')){ tkEnsureSubs(); mw.goal='<div id="gl-dash">'+glDashHTML()+'</div>'; } // Cíl dne (5.18), obal překreslí glDashRefresh
   mw.water=waterWidgetHTML();
@@ -25583,7 +25915,7 @@ function rDash(){
   // Karty v uloženém (nebo výchozím) pořadí; všechny schované → nápověda, jak je vrátit
   const dOrd=dashOrder(Object.keys(mw).filter(id=>mw[id])); // prázdné karty (vypnutý modul) nepočítat
   html+=dOrd.map(id=>mw[id]).join('');
-  if(!dOrd.length&&dEd.length&&dEd.every(id=>dHid.has(id))) html+=`<div class="dw" style="cursor:default"><div class="dw-empty">${tH('dash.edit.allHidden')}</div></div>`;
+  if(!dOrd.length&&dEd.length&&dEd.every(id=>id==='today'?!tdOn():dHid.has(id))) html+=`<div class="dw" style="cursor:default"><div class="dw-empty">${tH('dash.edit.allHidden')}</div></div>`;
   } // konec mimo jednoduchý režim
 
   // ── Pokud žádné moduly (bez focus widgetu) — ukáž nápovědu ──
@@ -25617,6 +25949,7 @@ function rDash(){
   }
   dashBannerDay0(); // den 0 (5.13): „Začni tady 👇“ / „Jsi ve skupině …“ v bublině parťáka
   dashShieldNote(); // ohlídaná série (5.14)
+  if(document.getElementById('dw-today')) tdArm(); else tdStop(); // čára „teď“ (5.24)
 }
 // Pozvaný člen v den připojení (5.13): hlavní skupina, kterou nezaložil, a účet založený dnes
 function dashJoinedDay0(){
@@ -27472,6 +27805,7 @@ function mbTagHTML(uid,name,ariaKey){
 function shopEditing(list){ const a=document.activeElement; return !!(a&&list.contains(a)&&a.closest('.shop-item')&&/^(INPUT|SELECT)$/.test(a.tagName)); }
 function renderShop(){
   ctSync(); // karta „Co teď“ na Domů (4.72)
+  tdRefresh(); // karta Dnes: řádek nákupu (5.24)
   const list=document.getElementById('shop-list');
   const empty=document.getElementById('shop-empty');
   if(!list||!empty)return;

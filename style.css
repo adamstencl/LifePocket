@@ -3963,3 +3963,101 @@ html.style-modern.style-clean .shop-item-fav[aria-pressed="true"] .ic{fill:curre
 .xc-sh-row{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;color:var(--text);cursor:pointer}
 .xc-sh-row input{width:20px;height:20px;flex-shrink:0}
 .xc-sh-busy{border-top:1px solid var(--border);margin-top:6px;padding-top:4px}
+
+/* ── Karta Dnes na Domů (5.24): osa dne s čarou „teď“ + Kdykoli dnes. Obecná verze (Domácí, Moderní – jen po ručním zapnutí) ── */
+.td-card.dw{padding:6px 0 4px}
+.td-hd{display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;min-height:48px;margin:0}
+.td-hd .dw-title{margin:0}
+.td-cnt{margin-left:auto;font-size:14px;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.td-go,.td-row,.td-ev,.td-more{background:none;border:0;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.td-go{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:12px;color:var(--text2)}
+.td-tl{position:relative;list-style:none;margin:0;padding:0}
+.td-tl::before{content:"";position:absolute;left:calc(20px + 3.1em);top:10px;bottom:10px;width:2px;background:var(--border)}
+.td-it,.td-now{display:grid;grid-template-columns:3.1em 18px minmax(0,1fr);align-items:center;padding-left:12px}
+.td-t{font-size:14px;color:var(--text2);font-variant-numeric:tabular-nums}
+.td-n{width:10px;height:10px;border-radius:50%;justify-self:center;position:relative;z-index:1;background:var(--card);border:2px solid var(--text3);box-sizing:border-box}
+.td-it.past .td-n{background:var(--text3)}
+.td-row{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:4px 12px 4px 8px;border-radius:12px;text-align:left}
+.td-tt{flex:1;min-width:0;font-size:16px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.td-note{flex:none;font-size:14px;color:var(--text2);font-variant-numeric:tabular-nums}
+.td-rem{flex:none;color:var(--text2);display:inline-flex}
+.td-cb{width:24px;height:24px;border-radius:6px;border:2px solid var(--text3);background:var(--card);flex:none;display:flex;align-items:center;justify-content:center;color:var(--on-accent,#fff);font-size:14px;font-weight:700;box-sizing:border-box}
+.td-cb.round{border-radius:50%}
+.td-cb.plus{border-color:var(--accent);color:var(--accent-text,var(--accent));font-size:18px}
+.td-it.done .td-cb,.td-any .done .td-cb{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+.td-it.past .td-tt,.td-it.past .td-evn{color:var(--text2)}
+.done .td-tt{color:var(--text2);text-decoration:line-through;text-decoration-thickness:1.5px}
+.td-ev{display:flex;flex-direction:column;justify-content:center;gap:1px;width:calc(100% - 12px);margin:3px 12px 3px 6px;min-height:48px;padding:6px 10px;border-radius:12px;background:var(--card2);text-align:left;box-sizing:border-box}
+.td-ev-top{display:flex;align-items:center;gap:8px;min-width:0}
+.td-ev-t{flex:1;min-width:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px}
+.td-evn{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.td-ev-t .ic{width:16px;height:16px;color:var(--text2);flex:none}
+.td-meta{font-size:14px;color:var(--text2);display:flex;align-items:center;gap:4px;min-width:0}
+.td-ml{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-meta .ic{width:14px;height:14px;flex:none}
+.td-now{height:30px}
+.td-now .td-t{color:var(--accent-text,var(--accent));font-weight:600}
+.td-now .td-n{width:12px;height:12px;border-color:var(--accent);background:var(--accent)}
+.td-ln{display:flex;align-items:center;gap:8px;padding-right:16px;font-size:14px;font-weight:600;color:var(--accent-text,var(--accent))}
+.td-ln::before{content:"";flex:1;height:2px;background:var(--accent)}
+.td-more{display:flex;align-items:center;justify-content:center;width:calc(100% - 24px);margin:2px 12px 0;min-height:44px;border-radius:12px;color:var(--accent-text,var(--accent));font-size:15px;font-weight:600}
+.td-any .td-more{width:100%;margin:2px 0 0}
+.td-any{margin:8px 12px 0;padding-top:10px;border-top:1px solid var(--border)}
+.td-any.first{margin-top:0;padding-top:0;border-top:0}
+.td-any h3{font-size:15px;font-weight:600;color:var(--text2);margin:0;padding:0 4px 4px}
+.td-any .td-row{padding-left:4px}
+.td-any .td-ev{width:100%;margin:3px 0}
+.td-empty{padding:4px 16px 12px;margin:0;font-size:15px;color:var(--text2)}
+.td-alldone{padding-top:8px}
+.td-empty-acts{display:flex;gap:8px;padding:0 16px 12px}
+.td-empty-acts .btn-s{min-height:44px;flex:1}
+.td-em{flex:none}
+.td-ev-t .td-em{font-size:15px}
+
+/* ── Čistý (5.24): karta Dnes podle makety směru D ── */
+html.style-modern.style-clean .td-em{display:none}
+html.style-modern.style-clean .td-tl::before{background:var(--border2)}
+html.style-modern.style-clean .td-n,html.style-modern.style-clean .td-cb{border-color:var(--control)}
+html.style-modern.style-clean .td-it.past .td-n{background:var(--control)}
+html.style-modern.style-clean .td-it.done .td-cb,html.style-modern.style-clean .td-any .done .td-cb{border-color:var(--accent)}
+html.style-modern.style-clean .td-cb.plus{border-color:var(--accent)}
+html.style-modern.style-clean .td-ev{background:var(--bg)}
+html.style-modern.style-clean .td-any{border-top-color:var(--border2)}
+html.style-modern.style-clean .td-any.first{border-top:0}
+html.style-modern.style-clean .td-hd .dw-title{font-size:18px}
+html.style-modern.style-clean .td-go .ic{width:20px;height:20px}
+html.style-modern.style-clean .td-row:hover,html.style-modern.style-clean .td-go:hover,html.style-modern.style-clean .td-more:hover{background:var(--card2)}
+html.style-modern.style-clean .td-ev:hover{background:var(--card2)}
+html.style-modern.style-clean .td-rem .ic{width:16px;height:16px}
+
+/* ── Čistý (5.24): Návyky – přepínač členů a karta Společně ── */
+html.style-modern.style-clean .hb-mates{display:flex;gap:6px;margin:12px 0 0;overflow-x:auto;scrollbar-width:none;padding:2px}
+html.style-modern.style-clean .hb-mates::-webkit-scrollbar{display:none}
+html.style-modern.style-clean .hb-chip{height:44px;padding:0 14px 0 8px;border-radius:22px;border:1.5px solid var(--control);background:var(--bg);display:flex;align-items:center;gap:7px;font:500 14px var(--m-f);color:var(--text);flex:none;cursor:pointer}
+html.style-modern.style-clean .hb-chip[aria-pressed="true"]{border:2px solid var(--accent);background:var(--accent-soft);font-weight:600}
+html.style-modern.style-clean .hb-chip .lp-mb{width:24px;height:24px;border-radius:7px;font-size:13px}
+html.style-modern.style-clean .hb-mt-h{font-size:18px;font-weight:600;margin:16px 0 0}
+html.style-modern.style-clean .hb-mt-ro{font-size:15px;color:var(--text2);margin:4px 0 12px}
+html.style-modern.style-clean #hb-together:empty,html.style-modern.style-clean #hb-mates:empty,html.style-modern.style-clean #hb-mate-view:empty{display:none}
+html.style-modern.style-clean #hb-together{margin-bottom:16px}
+html.style-modern.style-clean .tg{margin:16px 0 0;padding:14px 16px 16px;border-radius:16px;background:var(--card)}
+html.style-modern.style-clean .tg-hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+html.style-modern.style-clean .tg-h{font-size:18px;font-weight:600;margin:0}
+html.style-modern.style-clean .tg-meta,html.style-modern.style-clean .tg-ps{font-size:14px;color:var(--text2)}
+html.style-modern.style-clean .tg-nm{font-size:16px;font-weight:600;margin:10px 0 0;overflow-wrap:anywhere}
+html.style-modern.style-clean .tg-st{font-size:15px;margin:2px 0 0;font-variant-numeric:tabular-nums}
+html.style-modern.style-clean .tg-who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 4px;margin:14px 0 0;padding:0;list-style:none}
+html.style-modern.style-clean .tg-p{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;text-align:center;min-width:0}
+html.style-modern.style-clean .tg-pn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.style-modern.style-clean .tg-ps{font-size:12px}
+html.style-modern.style-clean .tg-badge{position:relative;display:inline-flex}
+html.style-modern.style-clean .tg-badge .lp-mb{width:36px;height:36px;border-radius:9px;font-size:15px}
+html.style-modern.style-clean .tg-badge i{position:absolute;right:-5px;bottom:-5px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent);border:2px solid var(--card);display:flex;align-items:center;justify-content:center;font-size:10px;font-style:normal;box-sizing:border-box}
+html.style-modern.style-clean .tg-wait{width:36px;height:36px;border-radius:9px;border:2px dashed var(--control);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:var(--text);box-sizing:border-box}
+html.style-modern.style-clean .tg-btn{width:100%;min-height:48px;margin-top:14px}
+html.style-modern.style-clean .tg .ch-bar{margin-top:10px}
+html.style-modern.style-clean .tg-new{display:flex;align-items:center;width:100%;min-height:48px;margin:12px 0 0;padding:0 16px;border-radius:12px;border:0;background:var(--card);color:var(--accent);font:600 15px var(--m-f);text-align:left;cursor:pointer}
+html.style-modern.style-clean #p-habits.hb-mate #habits-list,html.style-modern.style-clean #p-habits.hb-mate .hb-filter,html.style-modern.style-clean #p-habits.hb-mate #add-habit-toggle,html.style-modern.style-clean #p-habits.hb-mate #add-habit-wrap,
+html.style-modern.style-clean #p-habits.hb-mate #habits-archive-toggle,html.style-modern.style-clean #p-habits.hb-mate .hb-legend,html.style-modern.style-clean #p-habits.hb-mate #hb-together,
+html.style-modern.style-clean #p-habits.hb-mate #habits-archived,html.style-modern.style-clean #p-habits.hb-mate #habits-empty{display:none!important}
+html.style-modern.style-clean #habits-shared{display:none}
