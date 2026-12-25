@@ -69,8 +69,17 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.22.1';
+const APP_VERSION = '5.23';
 const CHANGELOG = [
+  { v:'5.23', items:[
+    '✨ Nový vzhled Čistý: světlý, klidný, s jedním modrým akcentem, čitelným písmem a většími tlačítky. Najdeš ho v Nastavení → Vzhled a jazyk, Domácí i Moderní zůstávají',
+    '👥 V Čistém vzhledu vidíš u položek sdíleného nákupu iniciálu toho, kdo je přidal',
+    '✏️ Srozumitelnější texty na úvodní stránce'
+  ], en:[
+    '✨ New Clean style: light, calm, with a single blue accent, a readable font and larger buttons. Find it in Settings → Appearance and language, Cozy and Modern stay',
+    '👥 In the Clean style, items on a shared shopping list show the initial of whoever added them',
+    '✏️ Clearer wording on the welcome page'
+  ]},
   { v:'5.22.1', items:[
     '🔒 Propojený kalendář teď můžeš skupině sdílet i jen jako „Zaneprázdněn“: časy bez názvů a míst',
     '🩺 Odvolání souhlasu s údaji o zdraví platí i na serveru: připomínky, pitný režim a AI se vypnou',
@@ -7688,19 +7697,22 @@ const THEMES = {
 // Styl Moderní (5.20): jen tmavá (dark-gold) a světlá (sunshine) varianta, oranžová se v něm zobrazí jako světlá.
 // lp_theme drží volbu uživatele beze změny, takže po návratu do Domácího zůstane i oranžová.
 const MODERN_TC = { 'dark-gold':'#0a0b0d', 'sunshine':'#f5f6f8' };
+// Čistý (5.23) staví na Moderním (html.style-modern.style-clean): stejné ikony a dvě barvy, jiné tokeny, výchozí světlý
+const CLEAN_TC = { 'dark-gold':'#0F0F12', 'sunshine':'#FFFFFF' };
 const isModern = () => document.documentElement.classList.contains('style-modern');
+const isClean = () => document.documentElement.classList.contains('style-clean');
 const effTheme = id => (isModern() && id === 'tangerine') ? 'sunshine' : id;
 // Čárová ikona ze spritu v index.html (jen styl Moderní)
 const icSvg = n => '<svg class="ic" aria-hidden="true" focusable="false"><use href="#i-' + n + '"/></svg>';
 
 // noSave: výchozí téma se neukládá (5.20), ať po přepnutí stylu platí výchozí téma nového stylu
 window.setTheme = (id, silent, noSave) => {
-  if (!Object.prototype.hasOwnProperty.call(THEMES, id)) id = isModern() ? 'dark-gold' : 'sunshine';
+  if (!Object.prototype.hasOwnProperty.call(THEMES, id)) id = isModern() && !isClean() ? 'dark-gold' : 'sunshine';
   if (!noSave) try { localStorage.setItem('lp_theme', id); } catch (e) {} // soukromý režim / zablokované úložiště
   const eff = effTheme(id), mod = isModern();
   document.documentElement.setAttribute('data-theme', eff);
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.content = mod ? MODERN_TC[eff] : THEMES[id].tc;
+  if (tc) tc.content = mod ? (isClean() ? CLEAN_TC : MODERN_TC)[eff] : THEMES[id].tc;
   const btn = document.getElementById('theme-toggle-btn');
   if (btn) { if (mod) btn.innerHTML = icSvg(eff === 'dark-gold' ? 'moon' : 'sun'); else btn.textContent = THEMES[id].emoji; }
   // Zvýrazni aktivní kartu
@@ -7724,18 +7736,22 @@ function loadTheme() {
   let saved = null;
   try { saved = localStorage.getItem('lp_theme'); } catch (e) {}
   // silent — bez toastu při startu; bez uložené volby výchozí podle stylu (Moderní začíná tmavý)
-  window.setTheme(saved || (isModern() ? 'dark-gold' : 'sunshine'), true, !saved);
+  window.setTheme(saved || (isModern() && !isClean() ? 'dark-gold' : 'sunshine'), true, !saved);
 }
 
-// ── STYL VZHLEDU (5.20): Domácí (bez třídy) / Moderní (html.style-modern) ──
+// ── STYL VZHLEDU (5.20): Domácí (bez třídy) / Moderní (html.style-modern) / Čistý (5.23, html.style-modern.style-clean) ──
 // Zařízení: lp_style (nastaví ho už inline skript v <head> před vykreslením); účet: profile.style (zapisuje jen volba v Nastavení
 // a nový účet). Profil bez style = účet z doby před 5.20 → Domácí, ať se stávajícím uživatelům vzhled nezmění.
 const MODERN_FONT_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap';
-const curStyle = () => isModern() ? 'modern' : 'home';
-function ensureModernFont() {
-  if (document.getElementById('lp-font-modern')) return;
+const CLEAN_FONT_URL = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap';
+const STYLE_IDS = ['home', 'modern', 'clean'];
+const curStyle = () => isClean() ? 'clean' : isModern() ? 'modern' : 'home';
+// Písmo se stahuje jen pro zvolený styl (ostatní vzhledy nezpomalí)
+function ensureStyleFont(id) {
+  const fid = id === 'clean' ? 'lp-font-clean' : 'lp-font-modern';
+  if (document.getElementById(fid)) return;
   const l = document.createElement('link');
-  l.id = 'lp-font-modern'; l.rel = 'stylesheet'; l.href = MODERN_FONT_URL;
+  l.id = fid; l.rel = 'stylesheet'; l.href = id === 'clean' ? CLEAN_FONT_URL : MODERN_FONT_URL;
   document.head.appendChild(l);
 }
 function renderStyleCards() {
@@ -7744,11 +7760,12 @@ function renderStyleCards() {
 }
 // opts.silent = bez toastu, opts.local = jen zařízení (hodnota přišla z profilu)
 function applyStyle(id, opts = {}) {
-  if (id !== 'home' && id !== 'modern') return;
+  if (!STYLE_IDS.includes(id)) return;
   try { localStorage.setItem('lp_style', id); } catch (e) {}
   const changed = id !== curStyle();
-  document.documentElement.classList.toggle('style-modern', id === 'modern');
-  if (id === 'modern') ensureModernFont();
+  document.documentElement.classList.toggle('style-modern', id !== 'home');
+  document.documentElement.classList.toggle('style-clean', id === 'clean');
+  if (id !== 'home') ensureStyleFont(id);
   if (changed) {
     loadTheme(); // barvy hlavičky, ikona přepínače, theme-color podle stylu
     const pe = document.getElementById('pass-eye-btn'); if (pe) passEyeSet(pe);
@@ -7759,13 +7776,13 @@ function applyStyle(id, opts = {}) {
     prof.style = id;
     setDoc(doc(db,'users',CU.uid,'profile','main'), {style:id}, {merge:true}).catch(e => console.warn('[LP] styl profilu:', e?.code||e?.name));
   }
-  if (!opts.silent && changed) toast(t(id === 'modern' ? 'set.style.toastModern' : 'set.style.toastHome'));
+  if (!opts.silent && changed) toast(t(id === 'clean' ? 'set.style.toastClean' : id === 'modern' ? 'set.style.toastModern' : 'set.style.toastHome'));
 }
 window.setStyle = id => applyStyle(id);
 // Po načtení profilu: uložený styl účtu, nebo Domácí u účtu z doby před 5.20
 function syncProfileStyle() {
   const st = prof?.style;
-  applyStyle(st === 'home' || st === 'modern' ? st : 'home', {silent:true, local:true});
+  applyStyle(STYLE_IDS.includes(st) ? st : 'home', {silent:true, local:true});
 }
 // Aplikuj téma hned při startu, ať i login obrazovka respektuje uložený vzhled
 // (modul běží až po parsování DOM, meta theme-color i #toast už existují)
@@ -17694,7 +17711,7 @@ function shOwnerCards(gid, list, card) {
     if(m.ownerUid !== lastOwner) {
       lastOwner = m.ownerUid;
       const av = lookupOr(MEMBER_AV, groupDataOf(gid)?.members?.[m.ownerUid]?.avatar, '👤');
-      html += `<div class="shc-owner"><span aria-hidden="true">${av}</span> ${esc(memberName(gid, m.ownerUid))}</div>`;
+      html += `<div class="shc-owner"><span class="shc-av" aria-hidden="true">${av}</span>${mbTagHTML(m.ownerUid, mbName(gid, m.ownerUid, ''))} ${esc(memberName(gid, m.ownerUid))}</div>`;
     }
     html += card(gid, m);
   }
@@ -24290,11 +24307,15 @@ function buildNav(){
   // Více (4.72): parťák a Nastavení, tvoje moduly mimo lištu, vypnuté moduly po kategoriích (zapnutí přímo z panelu)
   const off=MORE_CATS.flatMap(c=>c.mods).filter(id=>hasUI.includes(id)&&!(prof.modules||[]).includes(id));
   _bnMore=more;
-  if(bni) bni.innerHTML=primary.map(p=>`<button class="bnbtn" id="bn-${p.id}" data-a0="${esc(p.id)}"${p.aria?` aria-label="${esc(p.aria)}"`:''} onclick="sp(this.dataset.a0)"><span class="bn-em" aria-hidden="true">${p.emoji}</span><span class="bn-lbl">${esc(p.label)}</span></button>`).join('')+(more.length||off.length?`<button class="bnbtn" id="bn-more" onclick="togBnMore()"><span class="bn-em" aria-hidden="true">⋯</span><span class="bn-lbl">${tH('nav.more')}</span></button>`:'');
+  if(bni) bni.innerHTML=primary.map(p=>`<button class="bnbtn${bnIc(p.id)?' bn-has-ic':''}" id="bn-${p.id}" data-a0="${esc(p.id)}"${p.aria?` aria-label="${esc(p.aria)}"`:''} onclick="sp(this.dataset.a0)"><span class="bn-em" aria-hidden="true">${p.emoji}</span>${bnIc(p.id)}<span class="bn-lbl">${esc(p.label)}</span></button>`).join('')+(more.length||off.length?`<button class="bnbtn bn-has-ic" id="bn-more" onclick="togBnMore()"><span class="bn-em" aria-hidden="true">⋯</span>${bnIc('more')}<span class="bn-lbl">${tH('nav.more')}</span></button>`:'');
   renderBnMore();
   renderNavPick();
   const cur=document.querySelector('.page.active')?.id?.slice(2); if(cur) markBn(cur); // přestavba lišty (změna modulů)
 }
+// Čistý (5.23): čárová ikona v liště místo emoji (třída lpc = jen Čistý; bez ikony zůstane emoji)
+const BN_IC={dashboard:'home',habits:'habit',shopping:'bag',calendar:'calendar',journal:'pen',cooking:'utensils',mealplan:'utensils',goals:'target',
+  avatar:'chat',checklist:'tasks',pets:'paw',finance:'wallet',water:'drop',settings:'gear',more:'more'};
+function bnIc(id){ const n=lookupOr(BN_IC,id,''); return n?`<span class="bn-ic lpc" aria-hidden="true">${icSvg(n)}</span>`:''; }
 // ── Upravitelná spodní lišta (5.10) ── prof.navMods: pole id (max. 3) mezi Domů a Více; chybí = výchozí pořadí,
 // [] = jen Domů a Více. Vypnutý modul z výběru vypadne; když nezbude nic z neprázdného výběru, platí výchozí.
 const NAV_MAX=3;
@@ -24362,7 +24383,7 @@ const bnmOffTile=m=>`<button type="button" class="bn-more-item bnm-off" data-a0=
 // Sekce Nastavení pro hledání: [id prvku, klíč názvu, další klíče k prohledání]
 const SET_FIND=[['set-sec-profile','set.profile.title',['set.profile.name','set.profile.changeAv']],['set-sec-mods','set.mods.title',['set.nav.title','set.mods.dash']],
   ['set-sec-notif','set.notif.title',['set.notif.which','set.notif.yday','set.notif.weekly','set.notif.grpT']],['setgrp-gn','set.notif.grpT',['gn.quiet']],
-  ['set-sec-groups','set.groups.title',['set.groups.joinCode']],['set-sec-look','set.look.title',['set.style.title','set.style.home','set.style.modern','set.theme.dark','set.theme.light','set.theme.orange']],
+  ['set-sec-groups','set.groups.title',['set.groups.joinCode']],['set-sec-look','set.look.title',['set.style.title','set.style.home','set.style.modern','set.style.clean','set.theme.dark','set.theme.light','set.theme.orange']],
   ['set-lang-t','set.lang.title',[]],['set-sec-simple','set.simple.title',[]],['set-game','set.adv.t',['set.adv.d']],['set-sec-tour','set.tour.title',[]],
   ['set-sec-share','set.share.title',[]],['set-sec-contact','set.contact.title',[]],['set-account','set.account.title',['set.account.export','set.account.delete']],
   ['set-sec-logout','set.logout.title',['set.logout.btn']]];
@@ -27424,6 +27445,20 @@ function subShop(){
 // ── SHOPPING ──────────────────────────────────────────
 // 4.93: rozepsané pole v položce (množství, kategorie) překreslení nesmaže – snapshot od jiného člena počká na opuštění pole
 let _shopDeferred=false;
+// Štítek člena (Čistý, 5.23): iniciála v barvě m1–m6 podle uid; jen když autor položky je známý (sdílený seznam)
+// Jméno pro štítek: vlastní položka = moje jméno, jinak aktuální jméno člena skupiny, nakonec jméno uložené u položky
+function mbName(gid,uid,fb){
+  if(uid&&uid===CU?.uid) return prof?.prezdivka||prof?.nickname||fb||'';
+  return cutName(groupDataOf(gid)?.members?.[uid]?.name,40)||fb||'';
+}
+// Čárová ikona jen pro Čistý (lpc), emoji vedle ní CSS v Čistém schová
+const icLpc=n=>`<span class="ic-lpc lpc" aria-hidden="true">${icSvg(n)}</span>`;
+function mbTagHTML(uid,name,ariaKey){
+  const nm=String(name||'').trim(); if(!uid||!nm) return '';
+  let h=0; for(const c of String(uid)) h=(h*31+c.charCodeAt(0))>>>0;
+  const a=ariaKey?`role="img" aria-label="${tH(ariaKey,{name:nm})}"`:'aria-hidden="true"'; // bez klíče: jméno je hned vedle
+  return `<span class="lp-mb lp-m${1+h%6} lpc" ${a}>${esc([...nm][0].toUpperCase())}</span>`;
+}
 function shopEditing(list){ const a=document.activeElement; return !!(a&&list.contains(a)&&a.closest('.shop-item')&&/^(INPUT|SELECT)$/.test(a.tagName)); }
 function renderShop(){
   ctSync(); // karta „Co teď“ na Domů (4.72)
@@ -27507,10 +27542,11 @@ function renderShop(){
         <div class="shop-item ${i.done?'done':''}" data-sid="${esc(i.id)}" data-a0="${esc(i.id)}" data-done="${i.done?1:0}" onclick="shopRowTap(event,this)">
           <div class="shop-check ${i.done?'done':''}" role="button" tabindex="0" aria-pressed="${!!i.done}" aria-label="${tH('shop.checkAria',{name:i.name})}" data-a0="${esc(i.id)}" onclick="toggleShopItem(this.dataset.a0,${i.done})">${i.done?'✓':''}</div>
           <span class="shop-item-name">${esc(i.name)}</span>
-          <button type="button" class="shop-item-qty${i.qty?'':' empty'}" data-a0="${esc(i.id)}" data-a1="${esc(i.qty||'')}" onclick="editShopQty(this.dataset.a0,this.dataset.a1,this)" aria-label="${i.qty?tH('shop.qtyAria',{name:i.name,qty:i.qty}):tH('shop.qtyAddAria',{name:i.name})}">${i.qty?esc(i.qty):tH('shop.qtyAdd')}</button>
-          <button type="button" class="shop-item-cat" data-id="${esc(i.id)}" data-a0="${esc(i.id)}" data-a1="${esc(i.category||'Ostatní')}" onclick="editShopCat(this.dataset.a0,this.dataset.a1)" title="${tH('shop.catEdit')}" aria-label="${tH('shop.catEditAria',{name:i.name,cat:catLabel(i.category||'Ostatní')})}"><span aria-hidden="true">✏️</span></button>
+          <span class="shop-meta"><button type="button" class="shop-item-qty${i.qty?'':' empty'}" data-a0="${esc(i.id)}" data-a1="${esc(i.qty||'')}" onclick="editShopQty(this.dataset.a0,this.dataset.a1,this)" aria-label="${i.qty?tH('shop.qtyAria',{name:i.name,qty:i.qty}):tH('shop.qtyAddAria',{name:i.name})}">${i.qty?esc(i.qty):tH('shop.qtyAdd')}</button>
+          ${isShared?mbTagHTML(i.addedBy,mbName(gid,i.addedBy,i.addedByName),'shop.byAria'):''}</span>
+          <button type="button" class="shop-item-cat" data-id="${esc(i.id)}" data-a0="${esc(i.id)}" data-a1="${esc(i.category||'Ostatní')}" onclick="editShopCat(this.dataset.a0,this.dataset.a1)" title="${tH('shop.catEdit')}" aria-label="${tH('shop.catEditAria',{name:i.name,cat:catLabel(i.category||'Ostatní')})}"><span class="shop-em" aria-hidden="true">✏️</span>${icLpc('pen')}</button>
           ${i.fromRecipe?`<span class="shop-from-recipe">🍳 ${esc(i.fromRecipe)}</span>`:''}
-          <button class="shop-item-fav" data-a0="${esc(i.name)}" data-a1="${esc(i.category||'Ostatní')}" onclick="toggleFavShopItem(this.dataset.a0,this.dataset.a1)" title="${tH('shop.favAdd')}" aria-label="${tH('shop.favAdd')}" aria-pressed="${isFavShopItem(i.name)}">${isFavShopItem(i.name)?'⭐':'☆'}</button>
+          <button class="shop-item-fav" data-a0="${esc(i.name)}" data-a1="${esc(i.category||'Ostatní')}" onclick="toggleFavShopItem(this.dataset.a0,this.dataset.a1)" title="${tH('shop.favAdd')}" aria-label="${tH('shop.favAdd')}" aria-pressed="${isFavShopItem(i.name)}"><span class="shop-em">${isFavShopItem(i.name)?'⭐':'☆'}</span>${icLpc('star')}</button>
           <button class="shop-item-del" data-a0="${esc(i.id)}" aria-label="${tH('a11y.delName',{name:i.name})}" onclick="delShopItem(this.dataset.a0)">×</button>
         </div>`).join('')}
     </div>`;

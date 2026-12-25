@@ -3631,6 +3631,303 @@ html.style-modern .err{border-radius:8px}
   html.style-modern .lp-hero::after,html.style-modern .lpm-tag .lpm-dot{animation:none}
   html.style-modern .btn-p,html.style-modern #auth-panel input{transition:none}
 }
+/* ═════════════════════════════════════════════════════════════════════
+   STYL ČISTÝ (5.23) – html.style-modern.style-clean, návrh „směr D“ (bílá, jeden modrý akcent, IBM Plex Sans)
+   Staví na Moderním (ikony, dvě barvy, písmo přes --m-f); Domácí ani Moderní se nemění, vše je pod html.style-modern.style-clean.
+   Prvky s třídou .lpc jsou vidět jen v Čistém.
+   ═════════════════════════════════════════════════════════════════════ */
+html:not(.style-clean) .lpc{display:none!important}
+html.style-modern.style-clean{
+  --m-f:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --m-mono:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --radius:12px;--radius-lg:16px;--radius-sm:6px;--r-sm:6px;--r:12px;--r-lg:16px;
+  --m1:#0F6E6B;--m2:#A3306A;--m3:#835600;--m4:#3A7529;--m5:#B0381F;--m6:#7440A0;
+  --bn-h:calc(62px + max(8px, env(safe-area-inset-bottom)));
+}
+/* Světlý (sunshine; oranžová se přepne na světlou stejně jako v Moderním) */
+html.style-modern.style-clean:not([data-theme="dark-gold"]){
+  color-scheme:light;
+  --bg:#FFFFFF;--m-bg2:#FFFFFF;--card:#F2F4F7;--card2:#E8ECF1;--card3:#DDE2E9;
+  --border:#E1E5EA;--border2:#C9CFD8;--control:#6B7584;
+  --accent:#1F4FA8;--accent2:#1F4FA8;--accent-text:#1F4FA8;--accent-soft:#E6EDF9;--on-accent:#FFFFFF;--focus:#1F4FA8;
+  --text:#16202B;--text1:#16202B;--text2:#4A5462;--text3:#535D6B;
+  --green:#22703F;--red:#B42318;--blue:#1F4FA8;--on-green:#FFFFFF;
+  --shadow:0 1px 2px rgba(22,32,43,.06);--shadow-lg:0 12px 32px rgba(22,32,43,.14);
+  --wk-miss-bg:rgba(180,35,24,.06);
+  --m-grid:transparent;--m-soft:#E6EDF9;--m-line:rgba(31,79,168,.35);--m-glow:0 0 0 1px #1F4FA8;--m-ok-soft:rgba(34,112,63,.10);
+}
+html.style-modern.style-clean[data-theme="dark-gold"]{
+  color-scheme:dark;
+  --bg:#0F0F12;--m-bg2:#0F0F12;--card:#1A1B21;--card2:#24252D;--card3:#2C2E37;
+  --border:#2C2E37;--border2:#3A3D48;--control:#8E96A4;
+  --accent:#8DB0F2;--accent2:#8DB0F2;--accent-text:#8DB0F2;--accent-soft:#1C2740;--on-accent:#0F0F12;--focus:#8DB0F2;
+  --text:#EDEFF3;--text1:#EDEFF3;--text2:#A8AFBB;--text3:#A0A7B4;
+  --green:#5CC68A;--red:#F08A80;--blue:#8DB0F2;--on-green:#0F0F12;
+  --shadow:0 1px 0 rgba(0,0,0,.3);--shadow-lg:0 12px 32px rgba(0,0,0,.5);
+  --wk-miss-bg:rgba(240,138,128,.10);
+  --m-grid:transparent;--m-soft:#1C2740;--m-line:rgba(141,176,242,.4);--m-glow:0 0 0 1px #8DB0F2;--m-ok-soft:rgba(92,198,138,.12);
+}
+/* Písmo a základ: Plex všude, čísla tabulková, žádné verzálky */
+html.style-modern.style-clean body{background:var(--bg);font-feature-settings:normal;line-height:1.35}
+html.style-modern.style-clean body .lpm-num{font-family:var(--m-f)!important;letter-spacing:0}
+html.style-modern.style-clean [style*="text-transform:uppercase"]{text-transform:none!important;letter-spacing:0!important}
+html.style-modern.style-clean :focus-visible{outline:3px solid var(--focus)!important;outline-offset:2px!important}
+html.style-modern.style-clean .hdr{background:var(--bg);border-bottom:1px solid var(--border)}
+html.style-modern.style-clean .hlogo{font-weight:600;letter-spacing:-.01em}
+html.style-modern.style-clean .ptitle{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
+html.style-modern.style-clean .gh>div>span[style*="font-size:26px"]{display:none}
+html.style-modern.style-clean .dgreet,html.style-modern.style-clean .stitle,html.style-modern.style-clean .mtitle{font-weight:600;letter-spacing:-.01em}
+/* Spodní lišta: čárová ikona v pilulce, popisek 12 px, aktivní = měkký akcent + text akcentem */
+html.style-modern.style-clean .bottom-nav{background:var(--bg);border-top:1px solid var(--border);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:6px 4px max(8px,env(safe-area-inset-bottom))}
+html.style-modern.style-clean .bnbtn{color:var(--text2);gap:3px;min-height:56px;border-radius:12px}
+html.style-modern.style-clean .bnbtn.bn-has-ic>.bn-em{display:none}
+html.style-modern.style-clean .bn-ic{width:56px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;transition:background .15s}
+html.style-modern.style-clean .bn-ic .ic{width:24px;height:24px;stroke-width:1.75}
+html.style-modern.style-clean .bnbtn .bn-lbl{font-size:12px;font-weight:500;line-height:1.2}
+html.style-modern.style-clean .bnbtn.active{color:var(--accent)}
+html.style-modern.style-clean .bnbtn.active .bn-lbl{font-weight:600}
+html.style-modern.style-clean .bnbtn.active .bn-em{transform:none}
+html.style-modern.style-clean .bnbtn.active .bn-ic{background:var(--accent-soft)}
+html.style-modern.style-clean .bn-more-item{background:var(--card);border:0;border-radius:12px}
+html.style-modern.style-clean .bn-more-lbl{font-weight:500}
+/* Tlačítka, pole, okna */
+html.style-modern.style-clean .btn-p,html.style-modern.style-clean .qchat,html.style-modern.style-clean .btn-send{background:var(--accent);color:var(--on-accent);border-radius:12px}
+html.style-modern.style-clean .btn-p{font-weight:600;letter-spacing:0;min-height:48px}
+html.style-modern.style-clean .btn-p:hover:not(:disabled){box-shadow:none;filter:brightness(1.08)}
+html.style-modern.style-clean .btn-s{background:var(--bg);border:1px solid var(--control);color:var(--text);border-radius:12px}
+html.style-modern.style-clean .finp{background:var(--bg);border:2px solid var(--control);border-radius:12px;font-size:16px;min-height:48px}
+html.style-modern.style-clean .finp:focus{border-color:var(--accent)}
+html.style-modern.style-clean .finp::placeholder{color:var(--text2)}
+html.style-modern.style-clean .card{border-radius:16px}
+html.style-modern.style-clean .modal{border:0;border-radius:16px}
+html.style-modern.style-clean .setsec,html.style-modern.style-clean .dw{background:var(--card);border:0;border-radius:16px}
+html.style-modern.style-clean .toast{background:var(--text);color:var(--bg);border:0;border-radius:12px}
+html.style-modern.style-clean .cook-tabs{background:var(--card);border:0;border-radius:12px}
+html.style-modern.style-clean .cook-tab{color:var(--text2);font-size:15px;font-weight:500}
+html.style-modern.style-clean .cook-tab.active{background:var(--bg);color:var(--accent);font-weight:600;box-shadow:0 1px 2px rgba(22,32,43,.1)}
+/* Štítek člena: zaoblený čtverec s bílou iniciálou (barva = čí, akcent = hotovo; nikdy se nemíchají) */
+html.style-modern.style-clean .lp-mb{width:22px;height:22px;border-radius:6px;color:#fff;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:1}
+html.style-modern.style-clean .lp-m1{background:var(--m1)}html.style-modern.style-clean .lp-m2{background:var(--m2)}html.style-modern.style-clean .lp-m3{background:var(--m3)}
+html.style-modern.style-clean .lp-m4{background:var(--m4)}html.style-modern.style-clean .lp-m5{background:var(--m5)}html.style-modern.style-clean .lp-m6{background:var(--m6)}
+
+/* ── Domů ── */
+html.style-modern.style-clean .d-header{display:flex;flex-direction:column-reverse;gap:2px;margin-bottom:16px}
+html.style-modern.style-clean .dgreet{font-size:26px;line-height:1.15;margin:0}
+html.style-modern.style-clean .dgreet span{color:inherit!important}
+html.style-modern.style-clean .d-date-lbl{font-size:14px;color:var(--text2);font-weight:400;margin:0}
+html.style-modern.style-clean .avbanner{background:var(--card);border:0;border-radius:16px;box-shadow:none}
+html.style-modern.style-clean .avbanner:hover{background:var(--card2);transform:none}
+html.style-modern.style-clean .avbanner .avtxt,html.style-modern.style-clean .avbanner .avtxt::before,html.style-modern.style-clean .avbanner .avtxt::after{background:var(--bg);border-color:var(--border)}
+html.style-modern.style-clean .dw-head{margin-bottom:6px}
+html.style-modern.style-clean .dw-title{font-size:18px;font-weight:600;color:var(--text);text-transform:none;letter-spacing:0}
+html.style-modern.style-clean .dw-arrow{color:var(--text2)}
+html.style-modern.style-clean .dw-pbar{background:var(--border)}
+html.style-modern.style-clean .dw-pbar-fill{background:var(--accent)!important}
+html.style-modern.style-clean .dw-habit-row,html.style-modern.style-clean .dw-shop-row,html.style-modern.style-clean .dw-ev-row,html.style-modern.style-clean .dw-goal-row{border-bottom:1px solid var(--border)}
+html.style-modern.style-clean .dw-habit-row{min-height:48px;padding:2px 0}
+html.style-modern.style-clean .dw-hcheck{width:24px;height:24px;border:2px solid var(--control);background:var(--bg)}
+html.style-modern.style-clean .dw-hcheck.done{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+html.style-modern.style-clean .dw-hcheck.part{border-color:var(--accent);background:linear-gradient(90deg,var(--accent) 50%,var(--bg) 50%)}
+html.style-modern.style-clean .dw-hbtn:hover .dw-hcheck:not(.done){border-color:var(--accent)}
+html.style-modern.style-clean .dw-hname{font-size:16px}
+html.style-modern.style-clean .dw-hval,html.style-modern.style-clean .dw-ev-date{font-size:14px;color:var(--text2)}
+html.style-modern.style-clean .dw-hfire{color:var(--text2)!important;font-weight:500!important;font-size:14px}
+html.style-modern.style-clean .dw-shop-row{min-height:44px}
+html.style-modern.style-clean .dw-shop-done{color:var(--text2)}
+html.style-modern.style-clean .dw-empty{color:var(--text2);font-style:normal}
+html.style-modern.style-clean .dw-big{font-size:26px;font-weight:600;color:var(--text)}
+html.style-modern.style-clean .dw-mini{background:var(--card);border:0;border-radius:16px}
+html.style-modern.style-clean .dw-mini-num{font-size:22px;font-weight:600;color:var(--text)}
+html.style-modern.style-clean .dw-pill{background:var(--bg);border:1px solid var(--border)}
+/* Úkoly (Domů, Kalendář): čtverec 24 px, ťuká se na 44 px */
+html.style-modern.style-clean .tk-row{min-height:48px}
+html.style-modern.style-clean .tk-box{width:24px;height:24px;border:2px solid var(--control);border-radius:6px;background:var(--bg)}
+html.style-modern.style-clean .tk-row.done .tk-box{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+html.style-modern.style-clean .tk-txt{font-size:16px}
+html.style-modern.style-clean .tk-row.done .tk-txt{color:var(--text2);text-decoration-thickness:1.5px}
+html.style-modern.style-clean .tk-meta{font-size:14px}
+
+/* ── Návyky: řádky místo karet, kruh 44 px, 7 dní tvarem ── */
+html.style-modern.style-clean .habit-group{border:0;border-radius:0;margin-bottom:8px}
+html.style-modern.style-clean .habit-group .habit-group-header{background:none;border-left:0;padding:12px 0 6px}
+html.style-modern.style-clean .habit-group-header:hover{background:none}
+html.style-modern.style-clean .habit-group-title{font-size:18px;font-weight:600}
+html.style-modern.style-clean .habit-group-count{background:none;border:0;color:var(--text2);font-size:14px;padding:0}
+html.style-modern.style-clean .habit-group-body,html.style-modern.style-clean[data-theme] .habit-group-body{background:none;padding:0}
+html.style-modern.style-clean .habit-card,html.style-modern.style-clean .habit-card.done,html.style-modern.style-clean .habit-card.hb-failed,html.style-modern.style-clean .habit-card.hb-parted{background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:12px 0;margin:0}
+html.style-modern.style-clean .habit-card:hover{border-color:var(--border)}
+html.style-modern.style-clean .habit-card-top{min-height:48px}
+html.style-modern.style-clean .habit-name,html.style-modern.style-clean .habit-card.done .habit-name{font-size:16px;font-weight:500;color:var(--text)}
+html.style-modern.style-clean .habit-streak,html.style-modern.style-clean .habit-card.done .habit-streak{font-size:14px;color:var(--text2)}
+html.style-modern.style-clean .streak-badge{background:none!important;border:0!important;box-shadow:none!important;color:var(--text2)!important;padding:0;font-size:14px;font-weight:500;animation:none}
+html.style-modern.style-clean .habit-check{width:44px;height:44px;border:2px solid var(--control);background:var(--bg);font-size:18px;font-weight:700;color:var(--on-accent)}
+html.style-modern.style-clean .habit-card .habit-check::after{inset:0}
+html.style-modern.style-clean .habit-check:hover{border-color:var(--accent)}
+html.style-modern.style-clean .habit-check.done{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+html.style-modern.style-clean .habit-check.failed{background:var(--red);border-color:var(--red);color:var(--bg)}
+html.style-modern.style-clean .habit-card .cnt-btn{width:36px;height:36px;border-radius:50%;border:2px solid var(--accent);background:var(--bg);color:var(--accent);font-size:18px}
+html.style-modern.style-clean .habit-card .cnt-btn::after{inset:-4px}
+html.style-modern.style-clean .habit-card .cnt-btn:hover{background:var(--accent);color:var(--on-accent)}
+html.style-modern.style-clean .hb-skip>span,html.style-modern.style-clean .hb-fail>span{border-color:var(--border2);color:var(--text2)}
+html.style-modern.style-clean .hb-part>span{border-color:var(--accent);color:var(--accent)}
+html.style-modern.style-clean .hb-part.on>span{background:var(--accent);border-color:var(--accent)}
+html.style-modern.style-clean .hws{gap:6px;height:12px;margin:6px 0 2px}
+html.style-modern.style-clean .hws-d{width:12px;height:12px;font-size:12px}
+html.style-modern.style-clean .hws-done{background:var(--accent)}
+html.style-modern.style-clean .hws-part{border:1.5px solid var(--accent);background:linear-gradient(90deg,var(--accent) 50%,transparent 50%)}
+html.style-modern.style-clean .hws-empty{border:1.5px solid var(--control)}
+html.style-modern.style-clean .hws-off::before{width:4px;height:4px;background:var(--control)}
+html.style-modern.style-clean .hws-fut{border:1.5px dashed var(--border2)}
+html.style-modern.style-clean .hws-today{outline:1.5px solid var(--text);outline-offset:1.5px}
+html.style-modern.style-clean .hb-legend{display:flex;flex-wrap:wrap;gap:8px 18px;padding:14px 0 4px;font-size:14px;color:var(--text2)}
+html.style-modern.style-clean .hb-legend>span{display:inline-flex;align-items:center;gap:6px}
+html.style-modern.style-clean .hb-legend .hws-d{display:inline-block;flex:none}
+html.style-modern.style-clean #habits-list:not(:has(.hws-d))+.hb-legend{display:none}
+html.style-modern.style-clean .shc{background:var(--card);border:0;border-radius:16px}
+html.style-modern.style-clean .shc-owner{font-size:15px;color:var(--text)}
+html.style-modern.style-clean .shc-owner .shc-av{display:none}
+html.style-modern.style-clean .shc-week{gap:6px}
+html.style-modern.style-clean .shc-week i{width:12px;height:12px;border-radius:50%;background:none;border:1.5px solid var(--control);box-sizing:border-box}
+html.style-modern.style-clean .shc-week i.on{background:var(--accent);border-color:var(--accent)}
+html.style-modern.style-clean .shc-week i.off{opacity:1;border:0;background:radial-gradient(circle,var(--control) 2px,transparent 2.5px)}
+
+/* ── Nákup: rychlé přidání nahoře, řádky s čtvercem 24 px, ťuká se na celý řádek ── */
+html.style-modern.style-clean .shop-add-row{gap:8px;align-items:flex-start}
+html.style-modern.style-clean .shop-add-row .finp{min-height:48px}
+html.style-modern.style-clean .shop-add-row .btn-p{min-height:48px;padding:0 18px!important}
+html.style-modern.style-clean .shop-mic{width:48px;height:48px;min-width:48px;border-radius:12px;border:2px solid var(--control);background:var(--bg)}
+html.style-modern.style-clean .shop-category{margin-bottom:8px}
+html.style-modern.style-clean .shop-cat-label{font-size:15px;font-weight:600;color:var(--text2);text-transform:none;letter-spacing:0;margin:0;padding:12px 0 2px}
+html.style-modern.style-clean .shop-item{background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;margin:0;padding:2px 0;min-height:48px}
+html.style-modern.style-clean .shop-item.done{opacity:1}
+html.style-modern.style-clean .shop-item-name{font-size:16px}
+html.style-modern.style-clean .shop-item.done .shop-item-name{color:var(--text2);text-decoration:line-through;text-decoration-thickness:1.5px}
+html.style-modern.style-clean .shop-check{color:var(--on-accent);font-size:14px;font-weight:700}
+html.style-modern.style-clean .shop-check::before{left:10px;top:10px;width:24px;height:24px;box-sizing:border-box;border:2px solid var(--control);border-radius:6px;background:var(--bg)}
+html.style-modern.style-clean .shop-check.done::before{background:var(--accent);border-color:var(--accent)}
+html.style-modern.style-clean .shop-item-qty{border:0;background:none;color:var(--text2);font-size:14px;font-weight:400;padding:0 6px}
+/* prázdné množství jen jako „+“ (popis nese aria-label), ať dlouhý název nezalomí na tři řádky */
+html.style-modern.style-clean .shop-item-qty.empty{font-size:0;border:0;padding:0}
+html.style-modern.style-clean .shop-item-qty.empty::before{content:"+";font-size:20px;line-height:1;color:var(--text2)}
+html.style-modern.style-clean .shop-item-del{color:var(--text2)}
+html.style-modern.style-clean .shop-item .lp-mb{margin:0 2px}
+html.style-modern.style-clean #shop-progress-bar{background:var(--accent)!important}
+html.style-modern.style-clean .quick-chip-wrap{background:var(--bg);border:1px solid var(--control)}
+html.style-modern.style-clean .shop-clear-link{color:var(--text2)}
+
+/* ── Úvodní stránka a přihlášení ── */
+html.style-modern.style-clean .lpm-stage,html.style-modern.style-clean .lpm-tag,html.style-modern.style-clean #lp-landing::before{display:none}
+html.style-modern.style-clean .lp-hero::after{content:none}
+html.style-modern.style-clean .lp-brand{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:0}
+html.style-modern.style-clean .lpm-logo{width:30px;height:30px;padding:6px;box-sizing:border-box;border-radius:8px;background:var(--accent);color:var(--on-accent);stroke-width:2.2}
+html.style-modern.style-clean .lp-brand .logo-name{font-size:17px;font-weight:600;letter-spacing:0}
+html.style-modern.style-clean .lpm-top-btn{color:var(--accent);font-weight:600}
+html.style-modern.style-clean #lp-landing,html.style-modern.style-clean #auth-panel{padding:24px 20px 0}
+html.style-modern.style-clean .lp-hero{font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:10px 0 10px}
+html.style-modern.style-clean .lp-sub{font-size:16px;line-height:1.5;color:var(--text2)}
+html.style-modern.style-clean .lp-ctas .btn-p,html.style-modern.style-clean .lp-ctas .btn-s{min-height:52px;border-radius:12px;font-size:16px}
+html.style-modern.style-clean .lp-ctas .btn-s{border-color:var(--control)}
+html.style-modern.style-clean .lp-trust{font:400 14px/1.4 var(--m-f)!important;text-transform:none;letter-spacing:0;color:var(--text2)}
+html.style-modern.style-clean .lpc-peek{margin:24px 0 0;padding:6px 0;border-radius:16px;background:var(--card)}
+html.style-modern.style-clean .lpc-pk{display:grid;grid-template-columns:50px 1fr auto;align-items:center;gap:8px;min-height:40px;padding:0 14px;font-size:15px;color:var(--text)}
+html.style-modern.style-clean .lpc-t{font-size:13px;color:var(--text2);font-variant-numeric:tabular-nums}
+html.style-modern.style-clean .lpc-pk-now{min-height:24px}
+html.style-modern.style-clean .lpc-pk-now .lpc-t{color:var(--accent);font-weight:600}
+html.style-modern.style-clean .lpc-ln{grid-column:2/4;height:2px;background:var(--accent)}
+html.style-modern.style-clean .lpc-tt{display:flex;align-items:center;gap:10px;min-width:0}
+html.style-modern.style-clean .lpc-tt>.ic{width:18px;height:18px;color:var(--text2);stroke-width:2}
+html.style-modern.style-clean .lpc-cb{width:20px;height:20px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--accent)}
+html.style-modern.style-clean .lpc-cb .ic{width:12px;height:12px;color:var(--on-accent);stroke-width:3.2}
+html.style-modern.style-clean .lpc-pk-done .lpc-nm{color:var(--text2);text-decoration:line-through}
+html.style-modern.style-clean .lpc-mbs{display:flex;gap:4px}
+html.style-modern.style-clean .lp-sec{margin:32px 0 14px;font:600 18px/1.3 var(--m-f)!important;text-transform:none;letter-spacing:0;color:var(--text)}
+html.style-modern.style-clean .lp-sec::before{content:none}
+html.style-modern.style-clean .lp-benefits{display:flex;flex-direction:column;gap:20px;background:none;border:0;border-radius:0;overflow:visible}
+html.style-modern.style-clean .lp-benefit{padding:0;gap:14px;align-items:flex-start}
+html.style-modern.style-clean .lp-benefit+.lp-benefit{border-top:0}
+html.style-modern.style-clean .lpm-bico{width:40px;height:40px;border:0;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
+html.style-modern.style-clean .lpm-bico .ic{width:22px;height:22px;stroke-width:1.8}
+html.style-modern.style-clean .lp-b-t{font-size:16px;font-weight:600}
+html.style-modern.style-clean .lp-b-d{font-size:14px;line-height:1.45;margin-top:2px}
+html.style-modern.style-clean .lp-mods{background:var(--border);border:0;border-radius:16px}
+html.style-modern.style-clean .lp-mods li{background:var(--card);color:var(--text)}
+html.style-modern.style-clean .lp-promise{font-size:14px;color:var(--text2)}
+html.style-modern.style-clean .lp-legal{font-size:14px;color:var(--text2)}
+html.style-modern.style-clean .lp-legal a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--text2)}
+html.style-modern.style-clean .lp-invite,html.style-modern.style-clean .lp-verified{background:var(--card);border:0;border-radius:12px}
+html.style-modern.style-clean #auth-mode-lbl{font-weight:600!important;letter-spacing:-.01em!important}
+html.style-modern.style-clean .google-btn{min-height:52px;background:var(--text);color:var(--bg);border:0;border-radius:12px;font-size:16px;font-weight:600}
+html.style-modern.style-clean .google-btn:hover{border:0;filter:brightness(1.15)}
+html.style-modern.style-clean .google-btn svg{background:#fff;border-radius:50%;padding:3px;box-sizing:content-box}
+html.style-modern.style-clean #auth-panel input{min-height:48px!important;border-radius:12px!important;background:var(--bg)!important;border:2px solid var(--control)!important}
+html.style-modern.style-clean #auth-panel input:focus{border-color:var(--accent)!important;box-shadow:none}
+html.style-modern.style-clean #auth-panel .btn-p{min-height:52px}
+html.style-modern.style-clean .lp-link{color:var(--accent)}
+html.style-modern.style-clean .privacy,html.style-modern.style-clean .lp-age{color:var(--text2)}
+
+/* ── Nastavení → Vzhled: karta Čistý (náhled barvami návrhu, i v ostatních stylech) ── */
+.style-card--clean{grid-column:1/-1;background:#FFFFFF;border-color:#C9CFD8;border-radius:12px}
+.style-card--clean .style-card-nm{font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;font-weight:600;color:#1F4FA8}
+.style-card--clean .style-card-ds{font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:12px;color:#4A5462}
+.style-card-pv{display:flex;align-items:center;gap:6px;width:100%;margin-top:4px}
+.style-card-pv i{flex:none;width:14px;height:14px;border-radius:4px}
+.style-card-pv .sc-cb{background:#1F4FA8}
+.style-card-pv .sc-ln{flex:1;min-width:20px;height:6px;border-radius:3px;background:#E1E5EA}
+.style-card-pv .sc-m1{background:#0F6E6B}
+.style-card-pv .sc-m2{background:#A3306A}
+html.style-modern body .style-card--clean .style-card-nm,html.style-modern body .style-card--clean .style-card-ds{font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif!important}
+html.style-modern.style-clean .style-card[aria-checked="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+html.style-modern.style-clean .theme-card{border-radius:12px!important}
+html.style-modern.style-clean .theme-card[data-t="dark-gold"]{background:#0F0F12!important;border-color:#2C2E37!important}
+html.style-modern.style-clean .theme-card[data-t="dark-gold"] div:nth-child(2){color:#8DB0F2!important}
+html.style-modern.style-clean .theme-card[data-t="sunshine"]{background:#FFFFFF!important;border-color:#C9CFD8!important}
+html.style-modern.style-clean .theme-card[data-t="sunshine"] div:nth-child(2){color:#1F4FA8!important}
+@media(prefers-reduced-motion:reduce){html.style-modern.style-clean .bn-ic{transition:none}}
+
+/* ── 5.23 kolo 2 ── */
+/* text na červené: tmavý Čistý má světle červenou, bílý text by měl 2,4:1 */
+html.style-modern.style-clean{--on-red:#FFFFFF}
+html.style-modern.style-clean[data-theme="dark-gold"]{--on-red:#0F0F12}
+html.style-modern.style-clean [style*="background:var(--red)"]{color:var(--on-red)!important}
+html.style-modern.style-clean .vstop,html.style-modern.style-clean .htd-dot.failed,html.style-modern.style-clean .gf-count,html.style-modern.style-clean .dw-hcheck.failed,html.style-modern.style-clean .hb-fail.on>span,html.style-modern.style-clean .shop-mic.rec{color:var(--on-red)}
+html.style-modern.style-clean .habit-check.failed{color:var(--on-red)}
+/* hlavička a další malé cíle: aspoň 44 px */
+html.style-modern.style-clean #theme-toggle-btn{width:44px!important;height:44px!important}
+html.style-modern.style-clean .upill{min-height:44px;min-width:44px}
+html.style-modern.style-clean .tk-chip{min-height:44px;border-radius:22px}
+html.style-modern.style-clean .tk-chip button{width:44px;height:44px}
+html.style-modern.style-clean .cal-fchip{min-height:44px;padding:0 14px;display:inline-flex;align-items:center}
+html.style-modern.style-clean .gn-note-link{min-height:44px}
+html.style-modern.style-clean .btn-sv{min-height:44px}
+html.style-modern.style-clean .setinp,html.style-modern.style-clean .j-search{min-height:44px}
+html.style-modern.style-clean .setsec label:has(>input[type="checkbox"]){min-height:44px}
+html.style-modern.style-clean .setsec input[type="checkbox"]{width:22px!important;height:22px!important;flex:none}
+html.style-modern.style-clean .cal-cell.other-month{opacity:1;color:var(--control)}
+html.style-modern.style-clean #p-calendar *{text-transform:none!important;letter-spacing:normal!important}
+/* fokus programově přesunutý na nadpis (tabindex=-1) bez rámečku */
+html.style-modern.style-clean [tabindex="-1"]:focus-visible{outline:none!important}
+html.style-modern.style-clean .dw-title{display:block;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* Nákup: množství a štítek pod názvem (název se nezalamuje do úzkého sloupce) */
+.shop-meta{display:contents}
+html.style-modern.style-clean .shop-item{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto auto;gap:0 4px;align-items:center;padding:6px 0}
+html.style-modern.style-clean .shop-item>.shop-check{grid-column:1;grid-row:1/4}
+html.style-modern.style-clean .shop-item>.shop-item-name{grid-column:2;grid-row:1;min-width:0;overflow-wrap:anywhere}
+html.style-modern.style-clean .shop-item>.shop-meta{grid-column:2;grid-row:2;display:flex;align-items:center;gap:6px;min-width:0}
+html.style-modern.style-clean .shop-item>.shop-from-recipe{grid-column:2;grid-row:3;justify-self:start}
+html.style-modern.style-clean .shop-item>.shop-item-cat,html.style-modern.style-clean .shop-item>select{grid-column:3;grid-row:1/4}
+html.style-modern.style-clean .shop-item>.shop-item-fav{grid-column:4;grid-row:1/4}
+html.style-modern.style-clean .shop-item>.shop-item-del{grid-column:5;grid-row:1/4}
+html.style-modern.style-clean .shop-meta .shop-item-qty{min-height:44px;min-width:44px;margin:-8px 0;padding:0;display:inline-flex;align-items:center;justify-content:flex-start}
+html.style-modern.style-clean .cal-fchip-cnt{opacity:1}
+html.style-modern.style-clean .shop-meta .shop-item-qty.empty{font-size:13px;border:0;padding:0}
+html.style-modern.style-clean .shop-meta .shop-item-qty.empty::before{content:none}
+html.style-modern.style-clean .shop-meta .lp-mb{margin:0}
+/* ✏️ a ☆ jako čárové ikony */
+html.style-modern.style-clean .shop-em{display:none}
+html.style-modern.style-clean .ic-lpc{display:inline-flex}
+html.style-modern.style-clean .shop-item-cat,html.style-modern.style-clean .shop-item-fav{opacity:1;color:var(--text2)}
+html.style-modern.style-clean .ic-lpc .ic{width:20px;height:20px}
+html.style-modern.style-clean .shop-item-fav[aria-pressed="true"] .ic{fill:currentColor;color:var(--accent)}
 /* Propojený kalendář (5.21): řádek v Kalendáři, okno propojení, externí události (modrá jako .has-gcal) */
 .xc-row{display:block;width:100%;margin-top:10px;min-height:44px;padding:8px 12px;background:none;border:1px dashed var(--border2);border-radius:10px;color:var(--text2);font-family:inherit;font-size:14px;text-align:left;cursor:pointer}
 .xc-row:hover{border-color:#4285f4;color:var(--text)}
