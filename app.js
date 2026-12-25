@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.23';
+const APP_VERSION = '5.23.1';
 const CHANGELOG = [
+  { v:'5.23.1', items:[
+    '🌗 Opraveno tlačítko pro přepnutí světlého a tmavého režimu'
+  ], en:[
+    '🌗 Fixed the button for switching between light and dark mode'
+  ]},
   { v:'5.23', items:[
     '✨ Nový vzhled Čistý: světlý, klidný, s jedním modrým akcentem, čitelným písmem a většími tlačítky. Najdeš ho v Nastavení → Vzhled a jazyk, Domácí i Moderní zůstávají',
     '👥 V Čistém vzhledu vidíš u položek sdíleného nákupu iniciálu toho, kdo je přidal',
@@ -7702,8 +7707,13 @@ const CLEAN_TC = { 'dark-gold':'#0F0F12', 'sunshine':'#FFFFFF' };
 const isModern = () => document.documentElement.classList.contains('style-modern');
 const isClean = () => document.documentElement.classList.contains('style-clean');
 const effTheme = id => (isModern() && id === 'tangerine') ? 'sunshine' : id;
-// Čárová ikona ze spritu v index.html (jen styl Moderní)
-const icSvg = n => '<svg class="ic" aria-hidden="true" focusable="false"><use href="#i-' + n + '"/></svg>';
+// Čárová ikona ze spritu v index.html (jen styl Moderní); atributy kresby = pojistka bez CSS (stará style.css z cache)
+const IC_ATTR = ' fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
+const icSvg = n => '<svg class="ic"' + IC_ATTR + '><use href="#i-' + n + '" xlink:href="#i-' + n + '"/></svg>';
+// Přepínač tématu (5.23.1): kresba přímo v tlačítku (bez <use> a spritu), viewBox a velikost v atributech – ikona je vidět vždy
+const THEME_IC = { sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>' };
+const themeIcSvg = n => '<svg class="ic" viewBox="0 0 24 24" width="18" height="18"' + IC_ATTR + '>' + THEME_IC[n] + '</svg>';
 
 // noSave: výchozí téma se neukládá (5.20), ať po přepnutí stylu platí výchozí téma nového stylu
 window.setTheme = (id, silent, noSave) => {
@@ -7714,7 +7724,7 @@ window.setTheme = (id, silent, noSave) => {
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.content = mod ? (isClean() ? CLEAN_TC : MODERN_TC)[eff] : THEMES[id].tc;
   const btn = document.getElementById('theme-toggle-btn');
-  if (btn) { if (mod) btn.innerHTML = icSvg(eff === 'dark-gold' ? 'moon' : 'sun'); else btn.textContent = THEMES[id].emoji; }
+  if (btn) { if (mod) btn.innerHTML = themeIcSvg(eff === 'dark-gold' ? 'moon' : 'sun'); else btn.textContent = THEMES[id].emoji; }
   // Zvýrazni aktivní kartu
   document.querySelectorAll('.theme-card').forEach(c => {
     c.style.outline = c.dataset.t === eff ? '3px solid ' + (mod ? 'var(--accent)' : THEMES[id].accent) : 'none';
