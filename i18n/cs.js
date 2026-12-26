@@ -2524,6 +2524,11 @@ export default {
   'wt.of': 'z {goal} · {pct} %',
   'wt.left': 'Zbývá {v}',
   'wt.leftCups': '≈ {n}× {em} {v}',
+  // Čistý (5.27): bez „·“, „≈“ a emoji; předložka podle čísla (ze 2 l, z 1,5 l)
+  'dash.h.streakClean': { one: '{n} den v řadě', few: '{n} dny v řadě', other: '{n} dní v řadě' },
+  'wt.ofClean': 'z {goal}, {pct} %',
+  'wt.ofCleanZe': 'ze {goal}, {pct} %',
+  'wt.leftCupsClean': { one: 'to je asi {n} hrnek po {v}', few: 'to jsou asi {n} hrnky po {v}', other: 'to je asi {n} hrnků po {v}' },
   'wt.doneShort': '✓ Dnešní cíl splněn',
   'wt.goalDone': '💧 Hotovo! Dnešní cíl máš splněný.',
   'wt.extra': '+{v} navíc',

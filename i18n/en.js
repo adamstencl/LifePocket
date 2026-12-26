@@ -2489,6 +2489,11 @@ export default {
   'wt.of': 'of {goal} · {pct}%',
   'wt.left': '{v} to go',
   'wt.leftCups': '≈ {n}× {em} {v}',
+  // Clean style (5.27)
+  'dash.h.streakClean': { one: '{n} day in a row', other: '{n} days in a row' },
+  'wt.ofClean': 'of {goal}, {pct}%',
+  'wt.ofCleanZe': 'of {goal}, {pct}%',
+  'wt.leftCupsClean': { one: 'about {n} cup of {v}', other: 'about {n} cups of {v}' },
   'wt.doneShort': '✓ Today’s goal reached',
   'wt.goalDone': '💧 Done! Today’s goal is reached.',
   'wt.extra': '+{v} extra',
