@@ -69,8 +69,19 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.24';
+const APP_VERSION = '5.25';
 const CHANGELOG = [
+  { v:'5.25', items:[
+    '🛒 Ve sdíleném nákupu u položky vybereš, kdo ji koupí (✏️ u položky). Nad seznamem pak filtr Moje, Nepřiřazené a jednotliví členové',
+    '🍳 Jídelníček do nákupu sčítá: když už mouku v seznamu máš, množství se přičte (1 kg + 300 g = 1,3 kg) místo druhé položky',
+    '✅ Nový checklist můžeš založit z předlohy (balení na dovolenou, oslava, dárky, víkend na chatě) a tlačítkem Začít znovu ho celý odškrtneš zpátky',
+    '🔒 Nová stránka o cookies (žádné nepoužíváme) a v zásadách doplněno, jak je to s údaji dětí a kdy přesně se data smažou'
+  ], en:[
+    '🛒 In a shared shopping list you can choose who buys an item (✏️ on the item). Above the list, filter by Mine, Unassigned or each member',
+    '🍳 Meal plan to shopping now adds up: if flour is already on the list, the amount is added (1 kg + 300 g = 1.3 kg) instead of a second item',
+    '✅ Start a new checklist from a template (holiday packing, party, gifts, weekend at the cabin) and untick it all with Start over',
+    '🔒 A new page about cookies (we use none), and the privacy policy now explains children’s data and exactly when data is deleted'
+  ]},
   { v:'5.24', items:[
     '🕘 V Čistém vzhledu je na Domů nová karta Dnes: celý den na jedné ose s čarou „teď“. V ostatních vzhledech ji zapneš v Upravit Domů',
     '🤝 V Návycích přibyla karta Společně se společnou výzvou rodiny a přepínač, kde se podíváš na návyky, které sdílí ostatní'
@@ -19205,29 +19216,35 @@ window.mealplanToShopping = async () => {
 
   let foundRecipes = [];
   const toAdd = [], recIt = []; // recIt: výchozí množství a porce receptu ke každé položce (přepočet v okně)
+  const mst = {upd: new Map(), touched: new Set()}; // 5.25: stejné suroviny se sčítají (i s nekoupenými v seznamu)
 
   for(const mealName of mealNames) {
     const recipe = mpRecipeFor(mealName);
     if(recipe && recipe.ingredients?.length && !foundRecipes.find(r=>r.id===recipe.id)) {
       foundRecipes.push(recipe);
-      // Bez duplicit proti nekoupeným i proti surovinám z předchozích receptů (4.83)
+      // Bez duplicit proti nekoupeným i proti surovinám z předchozích receptů (4.83), množství se sečte (5.25)
       const rp = Number(recipe.portions) || 4; // jako recipeScale
-      for(const e of shopRecipeEntries(recipe.ingredients, [...shopActive, ...toAdd], recipe.name).out) {
-        if(winP) { recIt.push({q0: e.qty, rp}); e.qty = mpiRecQty(e.qty, winP, rp); }
-        toAdd.push(e);
-      }
+      const re = shopRecipeEntries(recipe.ingredients, [...shopActive, ...toAdd], recipe.name, winP ? winP / rp : 1, null, mst); // = mpiRecQty
+      re.out.forEach((e, i) => { if(winP) recIt.push({q0: re.q0[i], rp}); toAdd.push(e); });
     }
   }
+  // Sečtené množství u položky z dávky se při změně porcí v okně nepřepočítá (přepsalo by součet)
+  if(winP) toAdd.forEach((e, i) => { if(mst.touched.has(e)) recIt[i].fixed = true; });
+  const upd = [...mst.upd.values()];
   // Jedna dávka bez čekání na server (offline se zapíše vše), autor u položek skupiny
-  const addedCount = toAdd.length, firstAdded = toAdd[0]?.name || '', recRefs = winP ? [] : null;
-  if(addedCount) { _mpShopBusy = true; shopBusyUntil(shopBatchAdd(shopFid, toAdd, recRefs), document.querySelector('[onclick="mealplanToShopping()"]'), () => { _mpShopBusy = false; }); }
+  const addedCount = toAdd.length + upd.length, firstAdded = toAdd[0]?.name || '', recRefs = winP ? [] : null;
+  const mergedName = shopItemsOf(shopFid).find(i => i.id === upd[0]?.id)?.name || '';
+  // Toast: „Přidáno N, sečteno M“ (5.25), bez sčítání jako dřív
+  const toShopMsg = () => upd.length ? t('mp.toShopMerged', {n: toAdd.length, m: upd.length, rec: tN('pl.recipesGen', foundRecipes.length)}) : tN('mp.toShop', addedCount, {rec: tN('pl.recipesGen', foundRecipes.length)});
+  if(addedCount) { _mpShopBusy = true; shopBusyUntil(shopBatchAdd(shopFid, toAdd, recRefs, upd), document.querySelector('[onclick="mealplanToShopping()"]'), () => { _mpShopBusy = false; }); }
   if(recRefs) recRefs.forEach((r, i) => { recIt[i].ref = r; });
   // Aktivita jednou za celou dávku (počet místo 20 volání)
-  if(isSharedShop && addedCount) logGroupActivity(shopFid, 'shop', 'add', firstAdded, addedCount);
+  if(isSharedShop && toAdd.length) logGroupActivity(shopFid, 'shop', 'add', firstAdded, toAdd.length);
+  if(isSharedShop && upd.length) logGroupActivity(shopFid, 'shop', 'edit', mergedName, upd.length); // sečtená množství = úprava
 
   // Jídla bez receptu (5.03): suroviny z cache nebo jedním dotazem na AI, před přidáním náhled
   if(withoutRecipe.length) {
-    if(addedCount) toast(tN('mp.toShop', addedCount, {rec: tN('pl.recipesGen', foundRecipes.length)}) + shopToSfx(shopFid));
+    if(addedCount) toast(toShopMsg() + shopToSfx(shopFid));
     mpiStart(withoutRecipe, shopFid, toAdd.map(i => shopKey(i.name)), {portions: winP, rec: recIt.filter(x => x.ref), past: pastDays.length});
     return;
   }
@@ -19235,7 +19252,7 @@ window.mealplanToShopping = async () => {
   if(!addedCount && foundRecipes.some(r => r.ingredients?.length)) {
     toast(t('mp.allInShop') + restSfx);
   } else if(addedCount > 0 || foundRecipes.length > 0) {
-    toast(tN('mp.toShop', addedCount, {rec: tN('pl.recipesGen', foundRecipes.length)}) + (addedCount ? shopToSfx(shopFid) : '') + restSfx);
+    toast(toShopMsg() + (addedCount ? shopToSfx(shopFid) : '') + restSfx);
     sp('shopping');
   } else {
     toast(t('mp.allInShop') + restSfx);
@@ -19561,6 +19578,7 @@ function mpiRecRescale(st) {
   if(!st?.rec?.length || st.portions === st.recP || !CU || st.uid !== CU.uid) return 0;
   let n = 0;
   for(const x of st.rec) {
+    if(x.fixed) continue; // sečtené s jiným receptem (5.25)
     const q = mpiRecQty(x.q0, st.portions, x.rp);
     if(q === mpiRecQty(x.q0, st.recP, x.rp)) continue; // bez čísla na začátku („podle chuti“) se nemění
     updateDoc(x.ref, {qty: q}).catch(e => { if(e?.code !== 'not-found') console.warn('[LP] mpi rec qty:', e?.code || e?.name); });
@@ -20169,7 +20187,7 @@ function renderChecklist() {
         ${canShare ? `<button type="button" class="cl-share-btn" data-a0="${esc(list.id)}" onclick="toggleChecklistShare(this.dataset.a0)" style="background:${shGid?'rgba(76,217,100,.15)':'none'};border:1px solid ${shGid?'var(--green)':'var(--border)'};border-radius:8px;padding:3px 9px;font-size:12px;color:${shGid?'var(--green)':'var(--text3)'};cursor:pointer;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${shGid?tH('cl.unshare'):tH('cl.shareFam')}" aria-label="${shGid?tH('cl.unshareAria', {name: grpName(shGid)}):tH('cl.shareFam')}">${shGid?'✓ '+esc(grpLabel(shGid)):tH('cl.private')}</button>` : ''}
         ${(isFamilyList ? clCanDelGroup(base) : checklists.length > 1) ? `<button data-a0="${esc(base.id)}" onclick="deleteChecklist(this.dataset.a0)" style="background:none;border:none;color:var(--text3);font-size:16px;cursor:pointer;padding:0 4px;line-height:1" title="${tH('cl.delList')}">🗑️</button>` : ''}
       </div>
-      ${done > 0 ? `<button class="cl-clear-done${done > 30 ? ' cl-clear-many' : ''}" onclick="clearDoneChecklistItems()">${tH('cl.clearDone')}${done > 30 ? ` (${done})` : ''}</button>` : ''}
+      ${done > 0 ? `<div class="cl-done-acts"><button class="cl-clear-done${done > 30 ? ' cl-clear-many' : ''}" onclick="clearDoneChecklistItems()">${tH('cl.clearDone')}${done > 30 ? ` (${done})` : ''}</button><button type="button" class="cl-clear-done cl-restart" onclick="restartChecklist()">${tH('cl.restart')}</button></div>` : ''}
     </div>
     <div class="cl-add-row">
       <div class="cl-inp-wrap">
@@ -20429,12 +20447,63 @@ window.clearDoneChecklistItems = function() {
   renderChecklist();
 };
 
-window.addChecklist = async function() {
-  const name = await lpPrompt(t('cl.newPrompt'), {ok: t('cl.create'), ph: t('cl.newPh'), max: 60}); // 5.10: okno místo prompt()
-  if (!name?.trim() || !CU) return;
-  const newList = {id: genId(), name: cutName(name.trim(), 60), items: [], shared: false, createdAt: Date.now()};
+// „Začít znovu“ (5.25): všechny položky zase nesplněné (opakované seznamy: balení, víkend na chatě); s potvrzením
+window.restartChecklist = async function() {
+  const list0 = clEditFind(activeChecklist);
+  if (!list0 || !(list0.items || []).some(i => i.done)) return;
+  const lid = list0.id;
+  if (!(await lpConfirm(t('cl.restartQ', {name: cutName(list0.name || '', 40)}), {ok: t('cl.restart')}))) return;
+  const list = clEditFind(lid); // seznam mohl mezitím zmizet (snapshot)
+  if (!list) return;
+  const pm = {};
+  list.items.forEach(i => { if (i.done) pm[i.id] = {done: false, doneAt: undefined}; });
+  clSave(list, clOps.setMany(pm)).catch(clSaveErr);
+  toast(t('cl.restarted'));
+  renderChecklist();
+};
+
+// Předlohy nového seznamu (5.25): název a položky podle jazyka v době založení (pak běžný seznam)
+const CL_TPLS = [['🧳', 'cl.tpl.trip', 'cl.tpl.tripI'], ['🎉', 'cl.tpl.party', 'cl.tpl.partyI'], ['🎁', 'cl.tpl.gifts', 'cl.tpl.giftsI'], ['🏡', 'cl.tpl.cabin', 'cl.tpl.cabinI']];
+function clTplItems(k) { return t(k).split('|').map(x => x.trim()).filter(Boolean).slice(0, 30); }
+function clCreate(name, texts) {
+  if (!CU || !String(name || '').trim()) return;
+  const newList = {id: genId(), name: cutName(String(name).trim(), 60), items: (texts || []).map(x => ({id: genId(), text: cutName(x, 500), done: false})), shared: false, createdAt: Date.now()};
   activeChecklist = newList.id;
   saveChecklistDoc(newList).catch(clSaveErr);
+}
+// Okno nového seznamu: vlastní název, nebo předloha (dřív jen lpPrompt); stejné id jako lpAsk → Zpět a Esc zavřou
+window.addChecklist = function() {
+  if (!CU) return;
+  document.getElementById('lp-ask')?._cancel?.();
+  const ov = document.createElement('div');
+  ov.id = 'lp-ask'; ov.className = 'di-ov';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cl-new-t');
+  ov.innerHTML = `<div class="modal di-card lp-ask cl-new">
+    <div class="mtitle di-title" id="cl-new-t">${tH('cl.newTitle')}</div>
+    <label class="lp-ask-m" for="lp-ask-inp">${tH('cl.newPrompt')}</label>
+    <input class="finp lp-ask-inp" id="lp-ask-inp" type="text" maxlength="60" autocomplete="off" placeholder="${tH('cl.newPh')}">
+    <div class="macts"><button type="button" class="btn-s" data-v="0">${tH('common.cancel')}</button><button type="button" class="btn-p" data-v="1">${tH('cl.create')}</button></div>
+    <div class="cl-tpl-h" id="cl-tpl-h">${tH('cl.tplH')}</div>
+    <div class="cl-tpls" role="group" aria-labelledby="cl-tpl-h">${CL_TPLS.map(([em, nk, ik], i) => `<button type="button" class="cl-tpl" data-t="${i}"><span class="cl-tpl-em" aria-hidden="true">${em}</span><span class="cl-tpl-b"><span class="cl-tpl-n">${tH(nk)}</span><span class="cl-tpl-c">${tNH('cl.tplN', clTplItems(ik).length)}</span></span></button>`).join('')}</div>
+  </div>`;
+  const prev = document.activeElement;
+  const inp = () => ov.querySelector('#lp-ask-inp');
+  const done = () => { if (!ov.isConnected) return; ov.remove(); try { if (prev?.isConnected) prev.focus({preventScroll: true}); } catch(e) {} };
+  const ok = () => { const v = (inp()?.value || '').trim(); if (!v) { inp()?.focus(); return; } done(); clCreate(v); };
+  ov._cancel = done;
+  ov.addEventListener('click', e => {
+    const tp = e.target.closest('[data-t]');
+    if (tp) { if (!ov.isConnected) return; const x = CL_TPLS[+tp.dataset.t]; if (x) { done(); clCreate(t(x[1]), clTplItems(x[2])); } return; }
+    const b = e.target.closest('[data-v]');
+    if (b) { if (b.dataset.v === '1') ok(); else done(); }
+    else if (e.target === ov) done();
+  });
+  ov.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); }
+    else if (e.key === 'Enter' && e.target.id === 'lp-ask-inp' && !e.isComposing) { e.preventDefault(); ok(); }
+  });
+  document.body.appendChild(ov);
+  inp()?.focus();
 };
 
 window.deleteChecklist = async function(id) {
@@ -27711,32 +27780,94 @@ function shopTargetReady(fid){
 // 4.83: hromadné přidání jednou dávkou bez await → offline se zapíšou všechny položky (dřív jen první).
 // Vrací promise, která se splní po zápisu (chyba = toast).
 // refs (volitelné pole) = reference zapsaných položek ve stejném pořadí (5.05: přepočet porcí receptů)
-function shopBatchAdd(fid, list, refs=null){
+// upd (5.25, volitelné) = sečtená množství u položek už v seznamu [{id, qty, mergedFrom}]: každá zvlášť, mimo dávku
+// (položku mezitím smazanou jiný člen → selže jen ona, nové položky se zapíšou)
+function shopBatchAdd(fid, list, refs=null, upd=null){
   const col=shopCol(fid), ws=[];
   for(let i=0;i<list.length;i+=400){
     const b=writeBatch(db);
     list.slice(i,i+400).forEach(d=>{ const r=doc(col); if(refs) refs.push(r); b.set(r,{...d,...shopBy(fid)}); });
     ws.push(b.commit().catch(e=>toast(t('common.saveFailed',{err:userErr(e)}))));
   }
+  (upd||[]).forEach(u=>{
+    const patch={qty:u.qty}; if(u.mergedFrom?.length) patch.mergedFrom=u.mergedFrom;
+    ws.push(updateDoc(doc(col,u.id),patch).catch(e=>{ if(e?.code!=='not-found') toast(t('common.saveFailed',{err:userErr(e)})); }));
+  });
   return Promise.all(ws);
 }
 // Je položka už mezi nekoupenými (podle shopKey)
 function shopHasOpen(items, name){ const k=shopKey(name); return !!k&&items.some(i=>i&&!i.done&&shopKey(i.name)===k); }
+// ── SČÍTÁNÍ MNOŽSTVÍ (5.25) ── čisté funkce (testovatelné v node): „1 kg“ + „300 g“ → „1,3 kg“, „2 ks“ + „3“ → „5 ks“,
+// jiná jednotka jen při shodném zápisu („2 lžíce“ + „1 lžíce“), jinak připojit („2 balení + 300 g“)
+// Jednotka → [druh, násobek základní jednotky, kanonický zápis]; m = hmotnost (g), v = objem (ml), c = kusy
+const SHOP_QTY_U = {g:['m',1,'g'], gram:['m',1,'g'], gramy:['m',1,'g'], gramu:['m',1,'g'], grams:['m',1,'g'],
+  dkg:['m',10,'dkg'], deka:['m',10,'dkg'], deko:['m',10,'dkg'], kg:['m',1000,'kg'], kilo:['m',1000,'kg'], kila:['m',1000,'kg'],
+  kilogram:['m',1000,'kg'], kilogramy:['m',1000,'kg'], kilogramu:['m',1000,'kg'],
+  ml:['v',1,'ml'], cl:['v',10,'cl'], dl:['v',100,'dl'], l:['v',1000,'l'], litr:['v',1000,'l'], litry:['v',1000,'l'], litru:['v',1000,'l'],
+  '':['c',1,''], ks:['c',1,'ks'], kus:['c',1,'ks'], kusy:['c',1,'ks'], kusu:['c',1,'ks'], pcs:['c',1,'pcs'], pc:['c',1,'pcs'], x:['c',1,''], '×':['c',1,'']};
+// Množství → {n, k: druh, f: násobek, u: kanonická jednotka}; bez čísla na začátku („podle chuti“) null
+function shopQtyParse(q){
+  const s=String(q??'').replace(/\s+/g,' ').trim();
+  if(!s) return null;
+  let m=s.match(/^(\d{1,2})\s*[x×]\s*(\S.*)$/u); // „2× 0,5 l“ = 1 l
+  if(m && Number(m[1])>0){ const r=shopQtyParse(m[2]); if(r && r.k!=='c') return {...r, n:Math.round(r.n*Number(m[1])*1000)/1000}; }
+  m=s.match(new RegExp('^'+SHOP_NUM_RE+'\\s*([\\p{L}×][\\p{L}]*)?\\.?$','u'));
+  if(!m) return null;
+  const n=shopNum(m[1]);
+  if(!(n>0)) return null;
+  const raw=String(m[2]||'').toLowerCase(), u=lookupOr(SHOP_QTY_U, raw.normalize('NFD').replace(/[\u0300-\u036f]/g,''), null); // „gramů“ = „gramu“
+  return u ? {n, k:u[0], f:u[1], u:u[2]} : {n, k:'o:'+raw, f:1, u:raw}; // jiná jednotka: sčítá se jen se stejnou
+}
+function shopQtyNum(n, lang){ const s=String(Math.round(n*1000)/1000); return lang==='en'?s:s.replace('.',','); }
+// a = množství v seznamu, b = přidávané; víc částí „1 kg + 2 lžíce“ → b se přičte ke shodné části
+function shopQtyMerge(a, b, lang){
+  const A=String(a??'').trim(), B=String(b??'').trim();
+  if(!B) return A;
+  if(!A) return B;
+  const pb=shopQtyParse(B), parts=A.split(' + ');
+  if(pb) for(let i=0;i<parts.length;i++){
+    const pa=shopQtyParse(parts[i]);
+    if(!pa || pa.k!==pb.k) continue;
+    let n, u;
+    if(pa.k==='c'){ n=pa.n+pb.n; u=pa.u||pb.u; }
+    else if(pa.u===pb.u && pa.u!=='g' && pa.u!=='ml'){ n=pa.n+pb.n; u=pa.u; } // dkg, kg, dl, l, jiné: ve stejné jednotce
+    else { const base=pa.n*pa.f+pb.n*pb.f; const big=base>=1000; n=big?base/1000:base; u=pa.k==='m'?(big?'kg':'g'):(big?'l':'ml'); }
+    parts[i]=shopQtyNum(n, lang)+(u?' '+u:'');
+    return parts.join(' + ');
+  }
+  return A+' + '+B;
+}
 // Suroviny receptu → položky nákupu: bez duplicit mezi nekoupenými i v receptu; scale = násobek porcí, skip(idx) = vynechat
-function shopRecipeEntries(ings, listItems, recipeName, scale=1, skip=null){
-  const seen=new Set((listItems||[]).filter(i=>i&&!i.done).map(i=>shopKey(i.name)));
-  const out=[]; let skipped=0;
+// st (5.25, jídelníček) = sčítání: {upd: Map id→{id, qty, mergedFrom}, touched: Set} sdílené přes víc receptů.
+// Stejná nekoupená položka → množství se přičte (nová položka v dávce rovnou, položka v seznamu přes st.upd);
+// recept, který už k položce jednou přičtený je (fromRecipe / mergedFrom), se nepřičte znovu (opakované „Do nákupu“).
+// Bez st jako dřív: duplicita se přeskočí. q0 = množství bez přepočtu porcí (ke každé položce out).
+function shopRecipeEntries(ings, listItems, recipeName, scale=1, skip=null, st=null){
+  const byKey=new Map();
+  (listItems||[]).forEach(i=>{ if(i&&!i.done){ const k=shopKey(i.name); if(k&&!byKey.has(k)) byKey.set(k,i); } });
+  const out=[], q0=[], rn=cutName(recipeName,80); let skipped=0, merged=0;
   (Array.isArray(ings)?ings:[]).forEach((raw,idx)=>{
     if(skip&&skip(idx)) return;
     const ing=typeof raw==='string'?{name:raw}:(raw||{});
     const name=typeof ing.name==='string'?cutName(ing.name,80):'', k=shopKey(name);
     if(!name||!k) return;
-    if(seen.has(k)){ skipped++; return; }
-    seen.add(k);
-    out.push({name, qty:cutName(String(scaleQty(ing.qty,scale)||''),30), category:shopCatOf(ing.category),
-      done:false, fromRecipe:cutName(recipeName,80), createdAt:new Date().toISOString()});
+    const qty=cutName(String(scaleQty(ing.qty,scale)||''),30), tg=byKey.get(k);
+    if(tg){
+      if(!st){ skipped++; return; }
+      const cur=tg.id ? (st.upd.get(tg.id)||{id:tg.id, qty:String(tg.qty||''), mergedFrom:Array.isArray(tg.mergedFrom)?tg.mergedFrom.slice(0,10):[]}) : tg;
+      const from=[cur.fromRecipe||tg.fromRecipe, ...(Array.isArray(cur.mergedFrom)?cur.mergedFrom:[])];
+      const nq=qty?shopQtyMerge(cur.qty, qty, LANG):'';
+      // součet delší než 30 znaků se neořezává: jako dřív přeskočit (bez zápisu receptu do mergedFrom)
+      if(!qty || (rn && from.includes(rn)) || nq===String(cur.qty||'') || nq.length>30){ skipped++; return; }
+      cur.qty=nq;
+      if(rn) cur.mergedFrom=[...(Array.isArray(cur.mergedFrom)?cur.mergedFrom:[]), rn].slice(-10);
+      if(tg.id) st.upd.set(tg.id, cur); else st.touched.add(tg);
+      merged++; return;
+    }
+    const e={name, qty, category:shopCatOf(ing.category), done:false, fromRecipe:rn, createdAt:new Date().toISOString()};
+    out.push(e); q0.push(cutName(String(scaleQty(ing.qty,1)||''),30)); byKey.set(k,e);
   });
-  return {out, skipped};
+  return {out, skipped, merged, q0};
 }
 
 let shopItems=[];
@@ -27802,6 +27933,53 @@ function mbTagHTML(uid,name,ariaKey){
   const a=ariaKey?`role="img" aria-label="${tH(ariaKey,{name:nm})}"`:'aria-hidden="true"'; // bez klíče: jméno je hned vedle
   return `<span class="lp-mb lp-m${1+h%6} lpc" ${a}>${esc([...nm][0].toUpperCase())}</span>`;
 }
+// ── KDO KOUPÍ (5.25) ── volitelné assignee (uid) + assigneeName u položky nákupu skupiny; starší klienti pole ignorují
+// Filtr nad seznamem jen v paměti (podle skupiny): '' = všichni, 'me' = přiřazené mně, 'none' = nepřiřazené, jinak uid člena
+let _shopWho = {g: '', v: ''};
+function shopMembers(gid){
+  const m = groupDataOf(gid)?.members || {};
+  return Object.keys(m).filter(u => m[u] && typeof m[u] === 'object').map(u => ({uid: u, name: mbName(gid, u, '') || t('grp.member')}));
+}
+function shopWhoName(gid, uid, fb){ return uid === CU?.uid ? t('shop.who.me') : (mbName(gid, uid, cutName(fb, 40)) || t('grp.member')); }
+// Nepřiřazené = bez assignee, nebo ten člen už ve skupině není (součet čipů pak sedí s Všichni)
+function shopWhoMatch(i, v, mem){ return v === 'none' ? (!i.assignee || !(mem || []).some(m => m.uid === i.assignee)) : (v === 'me' ? i.assignee === CU?.uid : i.assignee === v); }
+// Platná volba filtru pro zobrazenou skupinu (jiná skupina, odešlý člen → Všichni)
+function shopWhoCur(gid){
+  if(_shopWho.g !== gid) _shopWho = {g: gid || '', v: ''};
+  const v = _shopWho.v, mem = shopMembers(gid);
+  if(mem.length < 2 || (v && v !== 'me' && v !== 'none' && !mem.some(m => m.uid === v))) _shopWho.v = '';
+  return _shopWho.v;
+}
+window.setShopWho = v => { _shopWho = {g: shopGid() || '', v: typeof v === 'string' ? v : ''}; renderShop(); };
+// Čipy filtru: jen ve skupině s víc členy, když je aspoň jedna položka přiřazená (nebo je filtr zapnutý)
+function renderShopWho(gid, items, cur){
+  const w = document.getElementById('shop-who');
+  if(!w) return;
+  const mates = gid ? shopMembers(gid) : [];
+  const show = !!gid && mates.length > 1 && (!!cur || items.some(i => i.assignee));
+  let html = '';
+  if(show){
+    const open = items.filter(i => !i.done); // počty jen nekoupených u všech čipů (seznam ukazuje i koupené, jako Všichni)
+    const cnt = v => v ? open.filter(i => shopWhoMatch(i, v, mates)).length : open.length;
+    const chip = (v, lbl, tag) => '<button type="button" class="shop-who-chip'+(v===cur?' sel':'')+'" data-a0="'+esc(v)+'" aria-pressed="'+(v===cur)+'" onclick="setShopWho(this.dataset.a0)">'
+      + (tag || '') + '<span class="shop-who-l">'+esc(lbl)+'</span> <span class="shop-who-n">'+cnt(v)+'</span></button>';
+    html = '<div class="shop-who-row" role="group" aria-label="'+tH('shop.who.filterAria')+'">'
+      + chip('', t('shop.who.all')) + chip('me', t('shop.who.mine')) + chip('none', t('shop.who.none'))
+      + mates.filter(m => m.uid !== CU?.uid).sort((a, b) => a.name.localeCompare(b.name)).map(m => chip(m.uid, m.name, mbTagHTML(m.uid, m.name))).join('')
+      + '</div>';
+  }
+  w.hidden = !html;
+  if(w.innerHTML !== html) w.innerHTML = html;
+}
+// Štítek „koupí …“ u položky (klepnutí = úprava položky); v Čistém košík + iniciála v řádku pod názvem (cls 'lpc'),
+// v Domácím a Moderním 🛒 + jméno pod názvem uvnitř .shop-item-name (cls 'shop-buy--sub', Čistý ho schová)
+function shopBuyHTML(gid, i, cls){
+  if(!i.assignee) return '';
+  const nm = shopWhoName(gid, i.assignee, i.assigneeName);
+  return '<button type="button" class="shop-buy '+cls+'" data-a0="'+esc(i.id)+'" onclick="openShopItemEdit(this.dataset.a0)" aria-label="'+tH('shop.who.buyAria',{name:nm, item:i.name})+'">'
+    + '<span class="shop-em" aria-hidden="true">🛒</span>'+icLpc('cart')+mbTagHTML(i.assignee, mbName(gid, i.assignee, cutName(i.assigneeName, 40)))
+    + '<span class="shop-buy-n">'+esc(nm)+'</span></button>';
+}
 function shopEditing(list){ const a=document.activeElement; return !!(a&&list.contains(a)&&a.closest('.shop-item')&&/^(INPUT|SELECT)$/.test(a.tagName)); }
 function renderShop(){
   ctSync(); // karta „Co teď“ na Domů (4.72)
@@ -27819,6 +27997,8 @@ function renderShop(){
   if(gid) subscribeGroupShop(gid); // seznam skupiny se načte při prvním zobrazení
   renderShopViewToggle(gid);
   const activeItems = activeShopItems();
+  const who = isShared ? shopWhoCur(gid) : '';
+  renderShopWho(gid, activeItems, who); // Kdo koupí (5.25)
   renderInviteHint('shop'); // i u prázdného seznamu
 
   // „Přesunout do skupiny“ — jen v osobním seznamu, když některá skupina sdílí nákupy
@@ -27865,7 +28045,8 @@ function renderShop(){
   // Group by category
   // Object.create(null): kategorie jako 'constructor' by jinak rozbila render
   const cats=Object.create(null);
-  activeItems.forEach(i=>{
+  const whoMem = who ? shopMembers(gid) : null;
+  (who ? activeItems.filter(i => shopWhoMatch(i, who, whoMem)) : activeItems).forEach(i=>{
     const c=i.category||'Ostatní';
     if(!cats[c])cats[c]=[];
     cats[c].push(i);
@@ -27885,16 +28066,16 @@ function renderShop(){
       ${items.map(i=>`
         <div class="shop-item ${i.done?'done':''}" data-sid="${esc(i.id)}" data-a0="${esc(i.id)}" data-done="${i.done?1:0}" onclick="shopRowTap(event,this)">
           <div class="shop-check ${i.done?'done':''}" role="button" tabindex="0" aria-pressed="${!!i.done}" aria-label="${tH('shop.checkAria',{name:i.name})}" data-a0="${esc(i.id)}" onclick="toggleShopItem(this.dataset.a0,${i.done})">${i.done?'✓':''}</div>
-          <span class="shop-item-name">${esc(i.name)}</span>
+          <span class="shop-item-name">${esc(i.name)}${isShared?shopBuyHTML(gid,i,'shop-buy--sub'):''}</span>
           <span class="shop-meta"><button type="button" class="shop-item-qty${i.qty?'':' empty'}" data-a0="${esc(i.id)}" data-a1="${esc(i.qty||'')}" onclick="editShopQty(this.dataset.a0,this.dataset.a1,this)" aria-label="${i.qty?tH('shop.qtyAria',{name:i.name,qty:i.qty}):tH('shop.qtyAddAria',{name:i.name})}">${i.qty?esc(i.qty):tH('shop.qtyAdd')}</button>
-          ${isShared?mbTagHTML(i.addedBy,mbName(gid,i.addedBy,i.addedByName),'shop.byAria'):''}</span>
-          <button type="button" class="shop-item-cat" data-id="${esc(i.id)}" data-a0="${esc(i.id)}" data-a1="${esc(i.category||'Ostatní')}" onclick="editShopCat(this.dataset.a0,this.dataset.a1)" title="${tH('shop.catEdit')}" aria-label="${tH('shop.catEditAria',{name:i.name,cat:catLabel(i.category||'Ostatní')})}"><span class="shop-em" aria-hidden="true">✏️</span>${icLpc('pen')}</button>
+          ${isShared?mbTagHTML(i.addedBy,mbName(gid,i.addedBy,i.addedByName),'shop.byAria')+shopBuyHTML(gid,i,'lpc'):''}</span>
+          <button type="button" class="shop-item-cat" data-id="${esc(i.id)}" data-a0="${esc(i.id)}" data-a1="${esc(i.category||'Ostatní')}" onclick="${isShared?'openShopItemEdit(this.dataset.a0)':'editShopCat(this.dataset.a0,this.dataset.a1)'}" title="${tH(isShared?'shop.who.editT':'shop.catEdit')}" aria-label="${isShared?tH('shop.who.editAria',{name:i.name}):tH('shop.catEditAria',{name:i.name,cat:catLabel(i.category||'Ostatní')})}"${isShared?' aria-haspopup="dialog"':''}><span class="shop-em" aria-hidden="true">✏️</span>${icLpc('pen')}</button>
           ${i.fromRecipe?`<span class="shop-from-recipe">🍳 ${esc(i.fromRecipe)}</span>`:''}
           <button class="shop-item-fav" data-a0="${esc(i.name)}" data-a1="${esc(i.category||'Ostatní')}" onclick="toggleFavShopItem(this.dataset.a0,this.dataset.a1)" title="${tH('shop.favAdd')}" aria-label="${tH('shop.favAdd')}" aria-pressed="${isFavShopItem(i.name)}"><span class="shop-em">${isFavShopItem(i.name)?'⭐':'☆'}</span>${icLpc('star')}</button>
           <button class="shop-item-del" data-a0="${esc(i.id)}" aria-label="${tH('a11y.delName',{name:i.name})}" onclick="delShopItem(this.dataset.a0)">×</button>
         </div>`).join('')}
     </div>`;
-  }).join('');
+  }).join('') || `<p class="shop-who-empty">${tH('shop.who.empty')}</p>`; // filtr Kdo koupí bez položek
   scrollAnchorRestore(anchor);
 }
 
@@ -27963,6 +28144,68 @@ window.editShopCat=(id, currentCat)=>{
   };
   sel.addEventListener('change',save);
   sel.addEventListener('blur',()=>{ save(); renderShop(); });
+};
+
+// Úprava položky sdíleného nákupu (5.25): kategorie a Kdo koupí v jednom okně (osobní seznam má dál jen výběr kategorie)
+window.openShopItemEdit = id => {
+  const gid = shopGid();
+  const it = gid && shopGrpItems(gid).find(i => i.id === id);
+  if(!it) return;
+  document.getElementById('m-shopedit')?.remove();
+  const cur = it.assignee || '', me = CU?.uid || '';
+  const rows = [{uid: '', name: t('shop.who.anyone')}, ...shopMembers(gid).filter(m => m.uid === me).map(m => ({uid: m.uid, name: t('shop.who.meName', {name: m.name})})),
+    ...shopMembers(gid).filter(m => m.uid !== me).sort((a, b) => a.name.localeCompare(b.name))];
+  if(cur && !rows.some(r => r.uid === cur)) rows.push({uid: cur, name: shopWhoName(gid, cur, it.assigneeName)}); // člen mezitím odešel
+  const cat = it.category || SHOP_CATS[SHOP_CATS.length-1];
+  const m = document.createElement('div');
+  m.id = 'm-shopedit'; m.className = 'moverlay open';
+  m.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="shopedit-t" style="max-width:420px">'
+    + '<div class="mtitle" id="shopedit-t">'+esc(it.name)+'</div>'
+    + '<label class="flbl" for="shopedit-cat">'+tH('shop.who.cat')+'</label>'
+    + '<select class="finp shop-edit-cat" id="shopedit-cat" data-a0="'+esc(id)+'" onchange="shopItemSetCat(this.dataset.a0,this.value)">'
+    + [...SHOP_CATS, ...(SHOP_CATS.includes(cat) ? [] : [cat])].map(c => '<option value="'+esc(c)+'"'+(c===cat?' selected':'')+'>'+esc(catLabel(c))+'</option>').join('')
+    + '</select>'
+    + '<div class="flbl shop-edit-h" id="shopedit-who">'+tH('shop.who.title')+'</div>'
+    + '<div class="grp-pick-list shop-edit-list" role="group" aria-labelledby="shopedit-who">'
+    + rows.map(r => { const sel = r.uid === cur;
+        return '<button type="button" class="grp-pick-row'+(sel?' sel':'')+'" data-a0="'+esc(id)+'" data-a1="'+esc(r.uid)+'" aria-pressed="'+sel+'" onclick="shopItemAssign(this.dataset.a0,this.dataset.a1)">'
+          + (r.uid ? mbTagHTML(r.uid, mbName(gid, r.uid, r.name)) : '')+'<span class="grp-pick-lbl">'+esc(r.name)+'</span>'+(sel?'<span aria-hidden="true">✓</span>':'')+'</button>'; }).join('')
+    + '</div><div class="macts"><button type="button" class="btn-s" onclick="this.closest(\'.moverlay\').remove()">'+tH('common.close')+'</button></div></div>';
+  m.dataset.gid = gid;
+  const opener = document.activeElement;
+  const rm = Element.prototype.remove;
+  m.remove = () => {
+    if(!m.isConnected) return;
+    rm.call(m);
+    setTimeout(() => { // po překreslení seznamu fokus zpět na ✏️ položky
+      if(document.getElementById('m-shopedit')) return;
+      const b = (opener?.isConnected ? opener : null) || [...document.querySelectorAll('#shop-list .shop-item-cat')].find(x => x.dataset.a0 === id);
+      b?.focus?.();
+    }, 0);
+  };
+  m.addEventListener('keydown', e => { if(e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.remove(); } });
+  m.addEventListener('click', e => { if(e.target === m) m.remove(); });
+  new MutationObserver(() => { if(!m.classList.contains('open')) m.remove(); }).observe(m, { attributes: true, attributeFilter: ['class'] });
+  document.body.appendChild(m);
+  m.querySelector('.grp-pick-row.sel')?.focus();
+};
+function shopEditGid(){ const g = document.getElementById('m-shopedit')?.dataset.gid; return g && shopGroups().includes(g) ? g : null; }
+window.shopItemSetCat = (id, c) => {
+  const gid = shopEditGid();
+  if(!gid || !SHOP_CATS.includes(c)) return;
+  updateDoc(doc(db,'families',gid,'shopItems',id), {category: c}).catch(e => toast(t('common.saveFailed',{err:userErr(e)})));
+};
+window.shopItemAssign = (id, uid) => {
+  const gid = shopEditGid();
+  document.getElementById('m-shopedit')?.remove();
+  const it = gid && shopGrpItems(gid).find(i => i.id === id);
+  if(!it || (it.assignee || '') === (uid || '')) return;
+  if(uid && uid !== CU?.uid && !shopMembers(gid).some(m => m.uid === uid)) return;
+  const nm = uid ? cutName(uid === CU?.uid ? (prof?.prezdivka || prof?.nickname || '') : (groupDataOf(gid)?.members?.[uid]?.name || ''), 40) : '';
+  // Bez await: offline se zápis zařadí do fronty; Kdokoli = pole pryč (starší data bez přiřazení vypadají stejně)
+  updateDoc(doc(db,'families',gid,'shopItems',id), uid ? {assignee: uid, assigneeName: nm} : {assignee: deleteField(), assigneeName: deleteField()})
+    .catch(e => toast(t('common.saveFailed',{err:userErr(e)})));
+  if(uid) logGroupActivity(gid, 'shop', 'edit', cutName(it.name, 44) + ' (→ ' + cutName(nm || t('grp.member'), 12) + ')'); // jako úprava množství
 };
 
 // ── MNOŽSTVÍ PŘI PSANÍ (4.45) ── „2 mléka“, „mléko 2l“, „3x rohlík“, „500 g mouky“ → {name, qty}

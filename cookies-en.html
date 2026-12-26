@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cookies and browser storage — LifePocket</title>
+  <meta name="description" content="LifePocket uses no cookies and no visitor tracking. What the app stores in your browser and why.">
+  <style>
+    :root { --bg: #0f0f1a; --card: #1a1a2e; --accent: #f5c842; --text: #e8e8f0; --text2: #b0b0c8; --text3: #6a6a88; --border: #2a2a3e; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Georgia', serif; line-height: 1.7; padding: 24px 16px 60px; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; text-decoration: none; }
+    .logo-text { font-size: 22px; color: var(--accent); font-style: italic; font-weight: 700; }
+    h1 { font-size: 26px; color: var(--accent); margin-bottom: 6px; }
+    .date { font-size: 13px; color: var(--text2); margin-bottom: 32px; }
+    h2 { font-size: 18px; color: var(--text); margin: 32px 0 10px; border-left: 3px solid var(--accent); padding-left: 12px; }
+    p { color: var(--text2); margin-bottom: 12px; font-size: 15px; }
+    ul { color: var(--text2); margin: 8px 0 12px 20px; font-size: 15px; }
+    ul li { margin-bottom: 6px; }
+    a { color: var(--accent); }
+    code { overflow-wrap: anywhere; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 16px 0; }
+    .top { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 16px; }
+    .back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 2px; color: var(--text2); text-decoration: none; font-size: 14px; }
+    .back:hover { color: var(--accent); }
+    .summary ul { margin-left: 18px; }
+    .tbl-h { font-size: 16px; color: var(--text); margin: 24px 0 4px; }
+    .tbl { overflow-x: auto; margin: 12px 0 16px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--text2); }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text); font-weight: 700; }
+    h2.part { margin-top: 48px; padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--border); font-size: 16px; color: var(--text2); }
+    /* Pod 600 px tabulka jako karty, popisek buňky z data-label */
+    @media (max-width: 600px) {
+      .tbl table, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
+      .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .tbl tr { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+      .tbl td { border: 0; padding: 3px 0; }
+      .tbl td::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 700; color: var(--text3); }
+      .tbl td:first-child { color: var(--text); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="top">
+      <a class="back" href="/">← Back to LifePocket</a>
+      <a class="back" href="cookies.html" lang="cs" hreflang="cs">Česká verze</a>
+      <a class="back" href="privacy-en.html">Privacy policy</a>
+    </nav>
+    <div class="logo">
+      <span class="logo-text">✨ LifePocket</span>
+    </div>
+
+    <h1>Cookies and browser storage</h1>
+    <p class="date">Effective from: 26 December 2026 &nbsp;·&nbsp; Controller: Adam Štencl</p>
+
+    <h2 id="in-short">In short</h2>
+    <div class="card summary">
+      <ul>
+        <li><strong>No cookies.</strong> LifePocket stores no cookies on its website: no essential, analytics or advertising cookies. That is why it does not ask you to consent to cookies.</li>
+        <li><strong>No visitor tracking.</strong> The app does not use Google Analytics or any other tool that follows where you go, and it has no ads.</li>
+        <li><strong>Only what the app needs.</strong> In your device’s browser storage it keeps your sign-in, a copy of your data for working offline and its settings. None of it is sent to third parties, except the processors listed in the privacy policy (section 9).</li>
+      </ul>
+    </div>
+
+    <h2 id="storage">What the app stores in your browser</h2>
+    <p>Browser storage (IndexedDB, localStorage, sessionStorage and the service worker cache) is not a cookie: the browser does not send it with every request to a server, and only the lifepocket.app website reads it. Overview by purpose (the full list of keys is in the <a href="privacy-en.html">privacy policy</a>, section 13):</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>What</th><th>Where</th><th>Why</th><th>How long</th></tr></thead>
+        <tbody>
+          <tr><td data-label="What">Firebase sign-in</td><td data-label="Where">IndexedDB</td><td data-label="Why">so you don’t have to sign in every time (Firebase Authentication by Google)</td><td data-label="How long">until you sign out or delete your account</td></tr>
+          <tr><td data-label="What">Offline copy of your account’s and groups’ data</td><td data-label="Where">IndexedDB (Firestore database cache)</td><td data-label="Why">so the app works without internet and sends changes later</td><td data-label="How long">deleted when you sign out and when you delete your account</td></tr>
+          <tr><td data-label="What">Push notification data</td><td data-label="Where">IndexedDB</td><td data-label="Why">only if you turn notifications on: so the device can receive reminders</td><td data-label="How long">at most until you sign out, delete your account or clear the browser data</td></tr>
+          <tr><td data-label="What">App files</td><td data-label="Where">service worker cache</td><td data-label="Why">so the app starts offline; pending “Done” actions from notifications</td><td data-label="How long">until the next app version (the app deletes the old cache itself)</td></tr>
+          <tr><td data-label="What">App settings and state, e.g. look, language, random device ID, selected list, closed tips and guides (<code>lp_theme</code>, <code>lp_style</code>, <code>lp_lang</code>, <code>lp_device_id</code>, <code>lp_view_shop</code>, <code>lp_hint_…</code>, <code>lp_tour_done</code>)</td><td data-label="Where">localStorage</td><td data-label="Why">so the app remembers your choices on this device</td><td data-label="How long">until you clear the browser data; deleted when you delete your account</td></tr>
+          <tr><td data-label="What">Personal data kept only on this device, e.g. favourite purchases, today’s mood, daily focus, quote of the day, weekly report, linked calendar events (<code>lp_fav_shop</code>, <code>lp_daily_mood</code>, <code>lp_focus</code>, <code>lp_daily_quote</code>, <code>lp_xcal_…</code>)</td><td data-label="Where">localStorage</td><td data-label="Why">quick display without waiting for the server</td><td data-label="How long">deleted when you sign out, when another account signs in and when you delete your account</td></tr>
+          <tr><td data-label="What">Flags against repetition, e.g. when a reminder or greeting was last shown (<code>lp_last_remind</code>, <code>lp_notif_…</code>, <code>lp_hsnz</code>)</td><td data-label="Where">localStorage</td><td data-label="Why">so notifications and tips don’t repeat</td><td data-label="How long">the app deletes dated flags itself after a few days, others are deleted when you sign out or apply only to that day</td></tr>
+          <tr><td data-label="What">Pending group invitation (<code>lp_pending_join</code>: group code and the inviter’s name from the link)</td><td data-label="Where">localStorage</td><td data-label="Why">so joining the group is offered after you sign in</td><td data-label="How long">7 days or until the invitation is handled</td></tr>
+          <tr><td data-label="What">Short-term flags, e.g. <code>lp_twa</code>, <code>lp_auth_panel</code>, <code>lp_fs_retry</code>, <code>lp_open_counted</code>, <code>lp_btc_czk</code></td><td data-label="Where">sessionStorage</td><td data-label="Why">e.g. whether the app runs from Google Play, which sign-in panel to reopen after a language switch, whether deleting the offline copy has already been attempted, whether this launch has already been counted, and the BTC rate for supporting the project (for 10 minutes)</td><td data-label="How long">only until the app is closed</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="third-parties">Services of other companies</h2>
+    <ul>
+      <li><strong>Google Fonts</strong>: the app’s fonts are loaded from Google’s servers. Google sees your device’s IP address and browser details. No cookies are stored.</li>
+      <li><strong>Firebase</strong>: Firebase libraries are loaded from Google’s servers, which see your IP address and technical data of the Firebase libraries (such as version and browser details). Sign-in and data are described above and in the privacy policy (sections 2 and 3).</li>
+      <li><strong>Signing in with Google</strong>: when you sign in with a Google account, a Google window opens. It uses Google’s own cookies under Google’s policies; LifePocket has no access to them.</li>
+      <li><strong>Hosting</strong>: the website runs on GitHub Pages; GitHub sees your IP address and browser details when the page loads (privacy policy, section 8).</li>
+    </ul>
+
+    <h2 id="delete">How to delete data from your browser</h2>
+    <ul>
+      <li><strong>Signing out</strong> (Settings → Sign out) deletes the offline copy of your data and the personal <code>lp_…</code> entries listed above. Device settings (such as look and language) stay, as does unmigrated data from older app versions, which moves to your account after you sign in.</li>
+      <li><strong>Deleting your account</strong> (Settings → Account → Delete account) also deletes all <code>lp_…</code> entries on this device except the <code>lp_twa_seen</code> flag.</li>
+      <li><strong>Browser settings</strong>: in the site settings you can delete the data of lifepocket.app. Removing the app from your home screen may not delete the browser data, depending on your system.</li>
+    </ul>
+
+    <h2>Changes and contact</h2>
+    <p>If the app ever starts using cookies or visitor tracking, you will learn about it here and in the app (What’s new) beforehand. Questions: <a href="mailto:stencladam@seznam.cz">stencladam@seznam.cz</a>.</p>
+
+    <p style="margin-top:32px;font-size:13px;color:var(--text2)">This translation is provided for convenience; in case of discrepancy, the Czech version prevails.</p>
+  </div>
+</body>
+</html>

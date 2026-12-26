@@ -12,7 +12,7 @@
     .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; text-decoration: none; }
     .logo-text { font-size: 22px; color: var(--accent); font-style: italic; font-weight: 700; }
     h1 { font-size: 26px; color: var(--accent); margin-bottom: 6px; }
-    .date { font-size: 13px; color: var(--text3); margin-bottom: 32px; }
+    .date { font-size: 13px; color: var(--text2); margin-bottom: 32px; }
     h2 { font-size: 18px; color: var(--text); margin: 32px 0 10px; border-left: 3px solid var(--accent); padding-left: 12px; }
     p { color: var(--text2); margin-bottom: 12px; font-size: 15px; }
     ul { color: var(--text2); margin: 8px 0 12px 20px; font-size: 15px; }
@@ -21,7 +21,7 @@
     code { overflow-wrap: anywhere; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 16px 0; }
     .top { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 16px; }
-    .back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 2px; color: var(--text3); text-decoration: none; font-size: 14px; }
+    .back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 2px; color: var(--text2); text-decoration: none; font-size: 14px; }
     .back:hover { color: var(--accent); }
     .summary ul { margin-left: 18px; }
     .tbl-h { font-size: 16px; color: var(--text); margin: 24px 0 4px; }
@@ -29,7 +29,7 @@
     table { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--text2); }
     th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
     th { color: var(--text); font-weight: 700; }
-    h2.part { margin-top: 48px; padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--border); font-size: 16px; color: var(--text3); }
+    h2.part { margin-top: 48px; padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--border); font-size: 16px; color: var(--text2); }
     /* Pod 600 px tabulka jako karty, popisek buňky z data-label */
     @media (max-width: 600px) {
       .tbl table, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
@@ -46,13 +46,14 @@
     <nav class="top">
       <a class="back" href="/">← Zpět do LifePocket</a>
       <a class="back" href="privacy-en.html" lang="en" hreflang="en">English version</a>
+      <a class="back" href="cookies.html">Cookies a úložiště v prohlížeči</a>
     </nav>
     <div class="logo">
       <span class="logo-text">✨ LifePocket</span>
     </div>
 
     <h1>Ochrana osobních údajů</h1>
-    <p class="date">Platnost od: 23. prosince 2026 &nbsp;·&nbsp; Správce: Adam Štencl</p>
+    <p class="date">Platnost od: 26. prosince 2026 &nbsp;·&nbsp; Správce: Adam Štencl</p>
 
     <p>Ve zkratce na minutu, pod tím podrobnosti.</p>
 
@@ -153,6 +154,7 @@
     <ul>
       <li>název skupiny a seznam členů: tvé jméno nebo přezdívku, avatar, datum připojení a roli (zakladatel / člen)</li>
       <li>podle toho, co má skupina zapnuté: sdílený nákupní seznam (včetně společného souhrnu často nakupovaných položek: název, kategorie, kolikrát a kdy naposledy se koupily a poslední množství, bez jmen členů; tvé skryté položky vidíš jen ty), události, které do skupiny sdílíš (i s tím, kdo je přidal), jídelníček skupiny (i s datem každého dne <code>ds</code>), zásoby skupiny (hlavní skupina je sdílí vždy, ostatní skupiny spolu s nákupním seznamem; tvoje osobní zásoby „Moje“ zůstávají jen v tvém účtu) a checklisty, které označíš ke sdílení, včetně fotografií u položek</li>
+      <li><strong>kdo položku nákupu koupí</strong>: u položky sdíleného nákupního seznamu může kterýkoli člen vybrat, kdo ji koupí. K položce se pak uloží identifikátor (UID) a jméno nebo přezdívka vybraného člena (<code>assignee</code>, <code>assigneeName</code>) a vidí je všichni členové skupiny. Jméno vybraného člena se objeví i v historii změn ve skupině (maže se po 7 dnech). Volbu jde kdykoli změnit na „Kdokoli“, tím se oba údaje z položky smažou. Jinak zůstávají u položky jako jméno toho, kdo ji přidal: i po odchodu člena ze skupiny nebo smazání jeho účtu, dokud někdo volbu nezmění nebo položku nesmaže.</li>
       <li><strong>mazlíčky, které do skupiny přesuneš</strong> (jen do skupiny, která sdílí kalendář): všechny údaje mazlíčka včetně čísla čipu, kontaktu na veterinu, alergií, poznámek, plánu a historie péče, granulí a historie krmení se jmény členů, kteří krmili (14 dní), a informace, u kterého člena mazlíček právě je. Vidí a upravují je všichni členové skupiny, termíny péče jsou v kalendáři skupiny. Mazlíček ve skupině zůstává i po tvém odchodu nebo smazání účtu, dokud ho nesmaže člen skupiny; zpět jen k sobě ho můžeš vzít v aplikaci (ty jako ten, kdo ho přidal, nebo správce skupiny).</li>
       <li><strong>rozpočty, které do skupiny přesuneš nebo v ní založíš</strong>: všechny údaje rozpočtu včetně všech měsíců, útrat s poznámkami a seznamu Chceme koupit. Vidí a upravují je všichni členové skupiny (načíst je mohou i ti, kdo nemají modul Finance zapnutý). U útrat se ostatním členům ukazuje, kdo je zapsal. Rozpočet ve skupině zůstává i po tvém odchodu nebo smazání účtu, dokud ho nesmaže ten, kdo ho přidal, nebo správce skupiny; zpět jen k sobě ho může vzít ten, kdo ho přidal, nebo správce. Do historie změn skupiny (feed a upozornění ostatním) se finance nezapisují.</li>
       <li><strong>historii změn ve skupině</strong> („Co je nového“): kdo co přidal, upravil, odškrtl nebo smazal ve sdílených modulech (tvé jméno, rod pro správný tvar slovesa, druh změny a název položky, nejvýše 60 znaků). Historie se automaticky maže po 7 dnech, i když skupinu opustíš. Při smazání účtu se tvoje záznamy smažou hned.</li>
@@ -167,6 +169,7 @@
     </ul>
     <p>Ostatní tvoje osobní data (nesdílené poznámky a deník, nesdílené návyky, cíle a recepty, nálady, zdraví, chat s AI a další) členové skupiny nevidí.</p>
     <p><strong>Pozvánka:</strong> každá skupina má kód ve tvaru např. <code>SLOVO-K7M2QX</code> (starší skupiny mají kratší kód, např. <code>SLOVO-1234</code>). Kdo kód zná, nebo dostane odkaz s pozvánkou (<code>lifepocket.app/?join=KÓD</code>), může si po přihlášení zobrazit název a seznam členů skupiny a připojit se. Odkaz z aplikace obsahuje i tvé jméno nebo přezdívku (<code>&amp;od=JMÉNO</code>), aby pozvaný věděl, kdo ho zve; jméno se ukáže v pozvánce a do přihlášení se uloží jen v jeho zařízení (<code>lp_pending_join</code>), do databáze se neukládá. Aplikace u skupiny se starším kratším kódem připojení nenabízí a nikdo nový se k ní nepřipojí ani jinou cestou; když chceš někoho pozvat, vygeneruj v ní nový kód. U odkazu se aplikace před připojením vždy zeptá. Kód je jediná ochrana skupiny, sdílej ho proto jen s lidmi, kterým věříš. Správce skupiny může kdykoli vygenerovat nový kód: data skupiny i její členové se přesunou pod nový kód, starý kód a dřívější odkazy na pozvánku přestanou platit. Členové, kteří jsou v tu chvíli offline, mohou přijít o změny, které ještě neodeslali. Kterýkoli člen může měnit nastavení sdílení skupiny.</p>
+    <p><strong>Jak je skupina chráněná:</strong> nové skupiny mají kód se 6 náhodnými znaky za slovem (bez snadno zaměnitelných znaků), takže se nedá snadno uhodnout. Seznam skupin nejde z aplikace ani přes databázi vypsat, skupinu lze načíst jen se znalostí jejího kódu, a do jedné skupiny se vejde nejvýš 8 členů.</p>
     <p><strong>Odchod ze skupiny:</strong> po odchodu se tvé jméno, avatar a role odstraní ze seznamu členů a aplikace ti přestane skupinu a její data zobrazovat. Stejně to platí, když tě ze skupiny odebere jiný člen: tvoje aplikace si skupinu při nejbližším načtení sama odebere. Obsah, který jsi do skupiny přidal (položky nákupu, události, checklisty apod.), ve skupině zůstává pro ostatní členy. Společný souhrn často nakupovaných položek ve skupině zůstává také, neobsahuje ale jména. Při odchodu nebo odebrání ze skupiny se tvé sdílené návyky, cíle, poznámky a recepty i tvé příspěvky ve společných výzvách ze skupiny odstraní. Reakce a komentáře, které jsi dal ostatním, zůstanou nejdéle 30 dní. Samotnou skupinu nelze v aplikaci smazat, výjimkou je smazání účtu (viz <a href="#smazani-uctu">bod 11</a>): skupina, kde jsi jediný člen, se smaže celá. O smazání skupiny nebo tvých údajů v ní mě můžeš požádat e-mailem. Při odchodu si můžeš nechat zkopírovat sdílený obsah skupiny (vše, nebo jen položky, které jsi přidal) do svých osobních nákupů, kalendáře, checklistů, jídelníčku a zásob; mazlíčci ze skupiny (všichni, nebo jen ti, které jsi přidal) se zkopírují k tobě i s plánem a historií péče a rozpočty ze skupiny (všechny, nebo jen ty, které jsi přidal) i se všemi měsíci. Kopie je jen tvoje a ostatní členové ji nevidí. Když skupinu opustí všichni, data skupiny zůstávají uložená bez přístupu. Kdo skupinu založil, ji může v Nastavení vrátit („Obnovit dřívější skupinu“); skupinu s novým delším kódem může vrátit i ten, kdo ji sám opustil. Aplikace si proto ve tvém profilu pamatuje kódy nejvýše 20 skupin, které jsi opustil (<code>formerGroups</code>). Kódy nejvýše 20 skupin, ze kterých tě odebral jiný člen (<code>removedGroups</code>), si pamatuje jen proto, aby se při smazání účtu smazaly i tvoje stopy v nich (historie změn, reakce, sdílené položky); obnovit je nejde.</p>
 
     <h2>6. Výzva měsíce a týdne</h2>
@@ -233,6 +236,7 @@
     <ul>
       <li>Data v účtu se uchovávají, dokud účet existuje.</li>
       <li id="smazani-uctu"><strong>Smazání účtu</strong>: účet smažeš přímo v aplikaci (Nastavení → Účet → Smazat účet). Všechna data tvého účtu (včetně záznamů chyb, nahlášení AI a záznamu o počtu AI dotazů) se smažou okamžitě a nevratně, smaže se i samotný účet a odejdeš ze všech skupin. Skupina, kde jsi byl jediný člen, se smaže celá. Obsah, který jsi přidal do sdílené skupiny (položky nákupu, události, checklisty, mazlíčci a rozpočty přesunuté do skupiny, záznamy krmení apod.), zůstává ostatním členům, a to včetně tvého jména u těchto položek (<code>addedByName</code>). U útrat a položek, které jsi ve skupinovém rozpočtu zapsal, zůstane jen tvůj identifikátor (UID), ne jméno; po smazání účtu se u nich žádné jméno nezobrazí. Se smazáním účtu se odstraní i tvá účast ve výzvách měsíce a týdne (přezdívku a odškrtnuté dny), tvé sdílené návyky, cíle, poznámky a recepty, příspěvky ve společných výzvách, reakce, komentáře a historii změn ve všech skupinách, včetně skupin, které jsi opustil nebo ze kterých tě odebrali (i reakce ostatních na tvé položky). Tvůj osobní souhrn často nakupovaných položek se smaže s účtem; společný souhrn sdíleného nákupního seznamu ve skupině zůstává, bez tvého jména. Společné výzvy, které jsi založil, ve skupině zůstávají (název a nastavení výzvy, bez tvých příspěvků) do automatického smazání 30 dní po skončení. Pokud jsi byl jediný správce skupiny, převezme správu člen, který je ve skupině nejdéle (podle data připojení; nepravděpodobná data se nepočítají). Před smazáním si můžeš stáhnout zálohu dat (bod 12). Alternativně mě o smazání účtu můžeš požádat e-mailem (bod 12) a data smažu do 30 dní.</li>
+      <li><strong>Kdy přesně se co smaže</strong>: po potvrzení smazání účtu server hned smaže celý tvůj účet v databázi včetně všech podsbírek (zápisky, návyky, události, nákupy, checklisty, záznamy chyb a další), záznam o počtu AI dotazů, čekající odložené připomínky (hned, nejpozději do 30 minut) a nakonec samotný přihlašovací účet. Nic se neodkládá do koše a nic nejde obnovit. V zařízení, ve kterém účet mažeš, se hned potom smaže offline kopie dat (IndexedDB) i údaje <code>lp_…</code> v úložišti prohlížeče kromě značky <code>lp_twa_seen</code> (bod 13). Na jiných zařízeních, kde jsi byl přihlášený, zůstane dočasná offline kopie dat v prohlížeči, dokud se tam neodhlásíš nebo nevymažeš data prohlížeče; ze serveru se tam už nic nového nenačte, protože tam data nejsou. Kopie tvých dat, kterou si dřív stáhneš jako zálohu (bod 12), je soubor u tebe a se smazáním účtu nezmizí.</li>
       <li>Záznamy chyb starší než 90 dní mažu ručně při pravidelném čištění (mazání není automatické).</li>
       <li>Záznam o počtu AI dotazů obsahuje jen poslední datum a počet, smaže se spolu s účtem.</li>
       <li>Tajný odkaz na propojený kalendář zůstává, dokud kalendář neodpojíš nebo nesmažeš účet; stažené události v zařízení se smažou odpojením nebo odhlášením. Výřez nasdílený skupině se smaže vypnutím sdílení, odpojením, odchodem ze skupiny nebo smazáním účtu.</li>
@@ -254,7 +258,7 @@
     <p>Pro uplatnění práv piš na <a href="mailto:stencladam@seznam.cz">stencladam@seznam.cz</a>. Odpovím do 30 dní.</p>
 
     <h2>13. Úložiště v zařízení a cookies</h2>
-    <p>LifePocket nepoužívá reklamní ani sledovací cookies. V prohlížeči ukládá jen to, co potřebuje ke svému chodu:</p>
+    <p>LifePocket nepoužívá reklamní ani sledovací cookies. V prohlížeči ukládá jen to, co potřebuje ke svému chodu (přehledně na stránce <a href="cookies.html">Cookies a úložiště v prohlížeči</a>):</p>
     <ul>
       <li><strong>IndexedDB</strong>: přihlášení do Firebase, údaje pro push notifikace a offline kopie dat tvého účtu a tvých skupin (mezipaměť databáze Firestore, aby appka fungovala i bez připojení). Kopie se smaže při odhlášení a při smazání účtu; když je appka v tu chvíli otevřená i v jiném okně, smaže se při dalším spuštění.</li>
       <li><strong>sessionStorage</strong>: jen po dobu spuštění aplikace příznak <code>lp_twa</code>, že běží aplikace z Google Play (podle něj se skryje podpora projektu) a při přepnutí jazyka na přihlašovací obrazovce krátce <code>lp_auth_panel</code> (který přihlašovací panel se má po načtení znovu otevřít; hned po použití se smaže).</li>
@@ -287,9 +291,11 @@
 
     <h2>15. Věk</h2>
     <p>Aplikace je určena lidem od 15 let.</p>
+    <p id="deti"><strong>Údaje dětí</strong>: aplikace není určená dětem mladším 15 let a vlastní účet mít nemají. Používají ji hlavně rodiče a další dospělí v rodině. Věk neověřujeme jinak než tím, že ho při registraci potvrzuješ (Podmínky použití). Ve skupině se ale jméno dítěte může objevit, když ho někdo napíše do obsahu, třeba do názvu události („Zubař s Emou“), úkolu, položky nebo k mazlíčkovi. Takové údaje zadává rodič nebo jiný zákonný zástupce (případně jiný dospělý člen skupiny) a odpovídá za to, co o dítěti zapíše; zapisuj jen to, co skupina opravdu potřebuje. Tyto údaje se zpracovávají stejně jako ostatní obsah skupiny (bod 5): nepoužívají se k reklamě ani marketingu, neprodávají se a nikomu dalšímu se nepředávají (kromě služeb z bodu 9 nutných k chodu aplikace). Dítěti bez vlastního účtu aplikace nic neposílá, žádné e-maily ani notifikace. Smazat je může kterýkoli člen skupiny úpravou nebo smazáním dané položky; o pomoc můžeš požádat i e-mailem (bod 17).</p>
 
     <h2>16. Změny těchto zásad</h2>
     <p>O podstatných změnách dám vědět v aplikaci (sekce Co je nového). Datum platnosti je v záhlaví této stránky.</p>
+    <p>26. 12. 2026: doplněno, kdo koupí položku sdíleného nákupu (bod 5), jak je chráněný kód skupiny (bod 5), kdy přesně se co smaže po smazání účtu (bod 11), jak je to s údaji dětí (bod 15) a odkaz na novou stránku o cookies a úložišti v prohlížeči (bod 13). Rozsah zpracování se jinak nezměnil.</p>
     <p>23. 12. 2026: propojený kalendář jde nově sdílet se skupinou (bod 3 a 5) – jen když to zapneš, členové vybraných skupin pak vidí názvy, časy a místa tvých událostí; odkaz na kalendář ne.</p>
     <p>22. 12. 2026: text je přepsaný srozumitelněji, přibylo shrnutí „Ve zkratce“, tabulka „Kdo co vidí“ a upřesnění k umístění dat, šifrování, ranním pozdravu a citátu dne a k tomu, jak s daty zachází Anthropic. Rozsah zpracování údajů se nezměnil.</p>
 

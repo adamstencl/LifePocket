@@ -264,10 +264,13 @@ if('serviceWorker' in navigator)window.addEventListener('load',function(){setTim
         <button type="button" class="btn-p" id="lp-try-btn" onclick="showAuthPanel('register')" data-i18n="landing.try">Vyzkoušet LifePocket zdarma →</button>
       </div>
       <p class="lp-promise" data-i18n="landing.promise">Žádné reklamy ani placený tarif. Začni jedním modulem, další přidáš kdykoli.</p>
+      <!-- Patička (5.25): odkazy a provozovatel (údaje jako v privacy.html) -->
       <div class="lp-legal">
+        <a href="terms.html" target="_blank" rel="noopener" data-i18n="legal.terms" data-i18n-attr="href:legal.termsUrl">Podmínky použití</a> ·
         <a href="privacy.html" target="_blank" rel="noopener" data-i18n="legal.privacy" data-i18n-attr="href:legal.privacyUrl">Ochrana osobních údajů</a> ·
-        <a href="terms.html" target="_blank" rel="noopener" data-i18n="legal.terms" data-i18n-attr="href:legal.termsUrl">Podmínky použití</a>
+        <a href="cookies.html" target="_blank" rel="noopener" data-i18n="legal.cookies" data-i18n-attr="href:legal.cookiesUrl">Cookies</a>
       </div>
+      <p class="lp-legal lp-operator" data-i18n="legal.operator">Provozovatel: Adam Štencl, stencladam@seznam.cz</p>
       <!-- Volba jazyka před přihlášením (jen zařízení; přihlášený účet má svůj jazyk v profilu) -->
       <div class="lp-legal lp-lang" translate="no">
         <a href="?lang=cs" lang="cs" hreflang="cs" data-lang="cs" onclick="return landLang(this.dataset.lang)">Čeština</a> ·
@@ -1024,6 +1027,8 @@ else{try{inv(null);}catch(e){}show();}
           <div id="recurring-shop-chips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
         </div>
 
+        <!-- Kdo koupí (5.25): filtr Všichni / Moje / Nepřiřazené / členové, plní renderShopWho -->
+        <div id="shop-who" hidden></div>
         <!-- Categories -->
         <div id="shop-list"></div>
         <!-- Vymazat koupené (5.10): vedlejší odkaz pod seznamem, smazání jde vrátit -->
@@ -1464,9 +1469,10 @@ else{try{inv(null);}catch(e){}show();}
         </div>
 
         <div class="setsec-t" style="margin-top:20px" data-i18n="set.legal.title">📄 Právní dokumenty</div>
-        <div style="display:flex;gap:10px;margin-top:8px;margin-bottom:20px">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;margin-bottom:20px">
           <a href="privacy.html" target="_blank" data-i18n-attr="href:legal.privacyUrl" style="flex:1;text-align:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px;color:var(--text2);text-decoration:none;font-family:'Crimson Pro',serif" data-i18n="legal.privacyIcon">🔒 Ochrana osobních údajů</a>
           <a href="terms.html" target="_blank" data-i18n-attr="href:legal.termsUrl" style="flex:1;text-align:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px;color:var(--text2);text-decoration:none;font-family:'Crimson Pro',serif" data-i18n="legal.termsIcon">📋 Podmínky použití</a>
+          <a href="cookies.html" target="_blank" data-i18n-attr="href:legal.cookiesUrl" style="flex:1 1 100%;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px;color:var(--text2);text-decoration:none;font-family:'Crimson Pro',serif" data-i18n="legal.cookiesIcon">🍪 Cookies a úložiště</a>
         </div>
         </div>
       </details>

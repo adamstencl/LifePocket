@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cookies a úložiště v prohlížeči — LifePocket</title>
+  <meta name="description" content="LifePocket nepoužívá cookies ani měření návštěvnosti. Co appka ukládá v prohlížeči a proč.">
+  <style>
+    :root { --bg: #0f0f1a; --card: #1a1a2e; --accent: #f5c842; --text: #e8e8f0; --text2: #b0b0c8; --text3: #6a6a88; --border: #2a2a3e; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Georgia', serif; line-height: 1.7; padding: 24px 16px 60px; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; text-decoration: none; }
+    .logo-text { font-size: 22px; color: var(--accent); font-style: italic; font-weight: 700; }
+    h1 { font-size: 26px; color: var(--accent); margin-bottom: 6px; }
+    .date { font-size: 13px; color: var(--text2); margin-bottom: 32px; }
+    h2 { font-size: 18px; color: var(--text); margin: 32px 0 10px; border-left: 3px solid var(--accent); padding-left: 12px; }
+    p { color: var(--text2); margin-bottom: 12px; font-size: 15px; }
+    ul { color: var(--text2); margin: 8px 0 12px 20px; font-size: 15px; }
+    ul li { margin-bottom: 6px; }
+    a { color: var(--accent); }
+    code { overflow-wrap: anywhere; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 16px 0; }
+    .top { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 16px; }
+    .back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 2px; color: var(--text2); text-decoration: none; font-size: 14px; }
+    .back:hover { color: var(--accent); }
+    .summary ul { margin-left: 18px; }
+    .tbl-h { font-size: 16px; color: var(--text); margin: 24px 0 4px; }
+    .tbl { overflow-x: auto; margin: 12px 0 16px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--text2); }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text); font-weight: 700; }
+    h2.part { margin-top: 48px; padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--border); font-size: 16px; color: var(--text2); }
+    /* Pod 600 px tabulka jako karty, popisek buňky z data-label */
+    @media (max-width: 600px) {
+      .tbl table, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
+      .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .tbl tr { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+      .tbl td { border: 0; padding: 3px 0; }
+      .tbl td::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 700; color: var(--text3); }
+      .tbl td:first-child { color: var(--text); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="top">
+      <a class="back" href="/">← Zpět do LifePocket</a>
+      <a class="back" href="cookies-en.html" lang="en" hreflang="en">English version</a>
+      <a class="back" href="privacy.html">Ochrana osobních údajů</a>
+    </nav>
+    <div class="logo">
+      <span class="logo-text">✨ LifePocket</span>
+    </div>
+
+    <h1>Cookies a úložiště v prohlížeči</h1>
+    <p class="date">Platnost od: 26. prosince 2026 &nbsp;·&nbsp; Správce: Adam Štencl</p>
+
+    <h2 id="ve-zkratce">Ve zkratce</h2>
+    <div class="card summary">
+      <ul>
+        <li><strong>Žádné cookies.</strong> LifePocket na svém webu neukládá žádné cookies, ani nezbytné, ani analytické, ani reklamní. Proto se tě na souhlas s cookies neptá.</li>
+        <li><strong>Žádné měření návštěvnosti.</strong> Appka nepoužívá Google Analytics ani jiný nástroj, který by sledoval, kudy chodíš, a nemá reklamy.</li>
+        <li><strong>Jen to, co appka potřebuje.</strong> Do úložiště prohlížeče ve tvém zařízení si ukládá přihlášení, kopii dat pro práci bez internetu a svá nastavení. Nic z toho se neposílá třetím stranám, kromě zpracovatelů uvedených v zásadách (bod 9).</li>
+      </ul>
+    </div>
+
+    <h2 id="uloziste">Co appka ukládá v prohlížeči</h2>
+    <p>Úložiště prohlížeče (IndexedDB, localStorage, sessionStorage a mezipaměť service workeru) není cookie: prohlížeč ho neposílá s každým požadavkem na server a čte ho jen web lifepocket.app. Přehled podle účelu (úplný seznam klíčů je v <a href="privacy.html">zásadách ochrany osobních údajů</a>, bod 13):</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Co</th><th>Kde</th><th>K čemu</th><th>Jak dlouho</th></tr></thead>
+        <tbody>
+          <tr><td data-label="Co">Přihlášení do Firebase</td><td data-label="Kde">IndexedDB</td><td data-label="K čemu">aby ses nemusel(a) přihlašovat při každém spuštění (Firebase Authentication od Googlu)</td><td data-label="Jak dlouho">do odhlášení nebo smazání účtu</td></tr>
+          <tr><td data-label="Co">Offline kopie dat tvého účtu a skupin</td><td data-label="Kde">IndexedDB (mezipaměť databáze Firestore)</td><td data-label="K čemu">aby appka fungovala i bez internetu a změny se odeslaly později</td><td data-label="Jak dlouho">smaže se při odhlášení a při smazání účtu</td></tr>
+          <tr><td data-label="Co">Údaje pro push notifikace</td><td data-label="Kde">IndexedDB</td><td data-label="K čemu">jen když notifikace zapneš: aby zařízení mohlo dostávat připomínky</td><td data-label="Jak dlouho">nejdéle do odhlášení, smazání účtu nebo vymazání dat prohlížeče</td></tr>
+          <tr><td data-label="Co">Soubory aplikace</td><td data-label="Kde">mezipaměť service workeru</td><td data-label="K čemu">aby se appka spustila i offline; čekající akce „Splněno“ z notifikace</td><td data-label="Jak dlouho">do další verze appky (starou mezipaměť appka sama smaže)</td></tr>
+          <tr><td data-label="Co">Nastavení a stav appky, např. vzhled, jazyk, náhodné ID zařízení, zvolený seznam, zavřené tipy a průvodce (<code>lp_theme</code>, <code>lp_style</code>, <code>lp_lang</code>, <code>lp_device_id</code>, <code>lp_view_shop</code>, <code>lp_hint_…</code>, <code>lp_tour_done</code>)</td><td data-label="Kde">localStorage</td><td data-label="K čemu">aby si appka v tomto zařízení pamatovala tvoje volby</td><td data-label="Jak dlouho">dokud data prohlížeče nevymažeš; po smazání účtu se smažou</td></tr>
+          <tr><td data-label="Co">Osobní údaje jen v tomto zařízení, např. oblíbené nákupy, dnešní nálada, denní fokus, citát dne, týdenní report, události z propojeného kalendáře (<code>lp_fav_shop</code>, <code>lp_daily_mood</code>, <code>lp_focus</code>, <code>lp_daily_quote</code>, <code>lp_xcal_…</code>)</td><td data-label="Kde">localStorage</td><td data-label="K čemu">rychlé zobrazení bez čekání na server</td><td data-label="Jak dlouho">smažou se při odhlášení, při přihlášení jiného účtu a při smazání účtu</td></tr>
+          <tr><td data-label="Co">Značky proti opakování, např. kdy se naposledy ukázala připomínka nebo pozdrav (<code>lp_last_remind</code>, <code>lp_notif_…</code>, <code>lp_hsnz</code>)</td><td data-label="Kde">localStorage</td><td data-label="K čemu">aby se upozornění a tipy neopakovaly</td><td data-label="Jak dlouho">datované značky appka po pár dnech sama maže, další se smažou při odhlášení nebo platí jen pro daný den</td></tr>
+          <tr><td data-label="Co">Čekající pozvánka do skupiny (<code>lp_pending_join</code>: kód skupiny a jméno zvoucího z odkazu)</td><td data-label="Kde">localStorage</td><td data-label="K čemu">aby se po přihlášení nabídlo připojení ke skupině</td><td data-label="Jak dlouho">7 dní nebo do vyřízení pozvánky</td></tr>
+          <tr><td data-label="Co">Krátkodobé značky, např. <code>lp_twa</code>, <code>lp_auth_panel</code>, <code>lp_fs_retry</code>, <code>lp_open_counted</code>, <code>lp_btc_czk</code></td><td data-label="Kde">sessionStorage</td><td data-label="K čemu">např. jestli appka běží z Google Play, který přihlašovací panel se má po přepnutí jazyka znovu otevřít zda už proběhl pokus o smazání offline kopie, zda se toto spuštění už započítalo a kurz BTC u podpory projektu (na 10 minut)</td><td data-label="Jak dlouho">jen do zavření appky</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="tretistrany">Služby jiných firem</h2>
+    <ul>
+      <li><strong>Google Fonts</strong>: písma appky se načítají ze serverů Googlu. Google přitom vidí IP adresu tvého zařízení a údaje o prohlížeči. Cookies se při tom neukládají.</li>
+      <li><strong>Firebase</strong>: knihovny Firebase se načítají ze serverů Googlu, které přitom vidí IP adresu a technické údaje knihoven Firebase (např. verzi a údaje o prohlížeči). Přihlášení a data jsou popsané výše a v zásadách (bod 2 a 3).</li>
+      <li><strong>Přihlášení přes Google</strong>: když se přihlašuješ účtem Google, otevře se okno Googlu. To pracuje s vlastními cookies Googlu podle jeho zásad; LifePocket k nim přístup nemá.</li>
+      <li><strong>Hosting</strong>: web běží na GitHub Pages, GitHub při načtení stránky vidí IP adresu a údaje o prohlížeči (zásady, bod 8).</li>
+    </ul>
+
+    <h2 id="smazani">Jak data z prohlížeče smazat</h2>
+    <ul>
+      <li><strong>Odhlášení</strong> (Nastavení → Odhlásit se) smaže offline kopii dat a osobní údaje <code>lp_…</code> uvedené výše. Zůstane nastavení zařízení (třeba vzhled a jazyk) a nepřevedená data ze starších verzí appky, která se po přihlášení přenesou do účtu.</li>
+      <li><strong>Smazání účtu</strong> (Nastavení → Účet → Smazat účet) smaže v tomto zařízení i všechny údaje <code>lp_…</code> kromě značky <code>lp_twa_seen</code>.</li>
+      <li><strong>Nastavení prohlížeče</strong>: v nastavení webů smažeš data stránky lifepocket.app. Odebráním appky z plochy se data prohlížeče nemusí smazat, záleží na systému.</li>
+    </ul>
+
+    <h2>Změny a kontakt</h2>
+    <p>Kdyby appka někdy začala používat cookies nebo měření návštěvnosti, dozvíš se to tady a v aplikaci (Co je nového) ještě předtím. Otázky piš na <a href="mailto:stencladam@seznam.cz">stencladam@seznam.cz</a>.</p>
+  </div>
+</body>
+</html>
