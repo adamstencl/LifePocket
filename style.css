@@ -4153,7 +4153,7 @@ html.style-modern.style-clean .upill>div,html.style-modern.style-clean .upill>im
 html.style-modern.style-clean .page{padding-left:var(--page-x);padding-right:var(--page-x)}
 html.style-modern.style-clean .ptitle,html.style-modern.style-clean .dgreet{font-size:var(--fs-xl);line-height:28px;font-weight:var(--fw-b);letter-spacing:-.01em}
 html.style-modern.style-clean .gh{padding:var(--s2) 0 0;margin-bottom:var(--s2);min-height:44px}
-/* emoji před nadpisy pryč (obsah uživatele zůstává) */
+/* úvodní emoji nadpisů (span.lp-tem ze syncTitleEm, emoji spany u .ptitle) schované; emoji uvnitř textu a zadaná uživatelem jinde zůstávají */
 html.style-modern.style-clean .lp-tem,html.style-modern.style-clean .mp-head-em,html.style-modern.style-clean #tk-h>span[aria-hidden]:first-child,
 html.style-modern.style-clean .page span[style*="font-size:26px"]:has(+.ptitle),html.style-modern.style-clean .page span[style*="font-size:20px"]:has(+.ptitle){display:none}
 /* nadpis sekce 18/24, šipka → chevron */
@@ -4314,3 +4314,28 @@ html.style-modern.style-clean .cal-month-lbl{color:var(--text)!important;font-fa
 html.style-modern.style-clean .cl-add-btn{min-height:48px}
 html.style-modern.style-clean .btn-chav{min-height:44px}
 html.style-modern.style-clean .dw-grp{font-weight:var(--fw);color:var(--text2);margin-left:var(--s1)}
+/* 5.27 kolo 2: šálky – plná sada (5) bez ＋, od 4 šálků ikona nad objemem; mezera mezi nadpisem a počtem */
+html.style-modern.style-clean .wt-cups.wt-cups--full{grid-template-columns:repeat(var(--n,5),minmax(0,1fr))}
+html.style-modern.style-clean .wt-cups--many .wt-cup:not(.wt-cup--add){flex-direction:column;gap:2px}
+html.style-modern.style-clean .wt-cups--many .wt-cup .ml{font-size:var(--fs-sm)}
+html.style-modern.style-clean .dw-head{gap:var(--s3)}
+html.style-modern.style-clean .dw-head>.dw-title+div,html.style-modern.style-clean .dw-head>.dw-title+span{flex:none}
+/* 5.27 kolo 2: emoji v ovládání → čárová ikona (span.lp-tic ze syncTitleEm), horní navigace na počítači */
+html.style-modern.style-clean .lp-tic{display:inline-flex;align-items:center;vertical-align:-.2em;margin-right:.4em;flex:none}
+html.style-modern.style-clean :is(.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip,.habit-streak-fire,.habit-group-emoji,.cta-tip-em,.invite-hint-em) .lp-tic{margin-right:0}
+html.style-modern.style-clean .lp-tic .ic{width:1.15em;height:1.15em;min-width:16px;min-height:16px}
+html.style-modern.style-clean :is(.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip) .lp-tic .ic{width:20px;height:20px}
+html.style-modern.style-clean :is(.ev-del,.hb-skip,.cl-inp-photo-label){color:var(--text2)}
+html.style-modern.style-clean .nbtn:has(.bnm-ic)>span:first-child{display:none}
+html.style-modern.style-clean .nbtn .bnm-ic .ic{width:18px;height:18px}
+html.style-modern.style-clean .nbtn.active .bnm-ic{color:inherit}
+/* úzký displej: týdenní sloupce aspoň 44 px na šířku, název skupiny u nadpisu se nevejde (zůstává v počtu a avatarech) */
+@media (max-width:359px){
+  html.style-modern.style-clean .wt-week{gap:0;margin-left:-10px;margin-right:-10px}
+  html.style-modern.style-clean .dw-grp{display:none}
+}
+html.style-modern.style-clean #cal-migrate-btn{min-height:44px}
+/* horní navigace: při přetečení začíná vlevo (centrování přes auto okraje, jinak by Domů ujelo pod logo) */
+html.style-modern.style-clean .hnav{justify-content:flex-start}
+html.style-modern.style-clean .hnav>.nbtn:first-child{margin-left:auto}
+html.style-modern.style-clean .hnav>.nbtn:last-child{margin-right:auto}
