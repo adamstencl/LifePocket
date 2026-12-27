@@ -69,8 +69,19 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.26';
+const APP_VERSION = '5.27';
 const CHANGELOG = [
+  { v:'5.27', items:[
+    '✅ Vlastní předlohy checklistů: u seznamu klepni na Uložit jako předlohu a příště ho založíš i se všemi položkami. Předlohy (i ty od LifePocketu) upravíš přes + → Upravit předlohy',
+    '🔤 Domů má sjednocené písmo: stejná velikost textu ve všech kartách, citát i týdenní report vypadají jako ostatní karty. Sjednocené písmo tlačítek a polí v celé appce',
+    '📌 Když ve skupině nejsou žádné vzkazy, je na Domů místo velké prázdné karty jen řádek s tlačítkem Napsat vzkaz',
+    '🛠️ Drobnosti: čitelnější zvýrazněný text v oranžovém tématu, v Čistém vzhledu bez emoji i v oknech události a dne'
+  ], en:[
+    '✅ Your own checklist templates: tap Save as template on a list and next time it starts with all its items. Edit templates (LifePocket ones too) via + → Edit templates',
+    '🔤 Home uses one consistent font: the same text size in every card, the quote and the weekly report now look like the other cards. Buttons and fields use the same font across the whole app',
+    '📌 When a group has no notes, Home shows just a row with a Write a note button instead of a big empty card',
+    '🛠️ Small fixes: more readable highlighted text in the orange theme, and no emoji in the event and day windows in the Clean look'
+  ]},
   { v:'5.26', items:[
     '📌 Vzkazy pro skupinu: krátký vzkaz na nástěnku (na přehledu a v aktivitě skupiny), s platností do dne, připnutím a palcem nahoru',
     '🔁 Služby v Úkolech: koš, myčka nebo pes se střídají mezi členy (i dětmi bez aplikace). Appka ukáže, kdo je dnes na řadě',
@@ -2341,7 +2352,7 @@ function clearUserSessionState(){
     _wtLinkScanned=false; _wtLinkQ=false; window.wtLinkClose?.(); // nabídka propojení pití (4.85)
     window.chainBarClose?.(); // lišta „Další krok“ rutiny (4.89)
     window.hspClose?.(); // panel připomínky návyku (5.02)
-    checklists=[]; recurringShopItems=[]; savedRecipes=[]; foodLogs=[]; healthLogs={}; plannedMeals=[];
+    checklists=[]; clTpls=[]; clOvClose(); recurringShopItems=[]; savedRecipes=[]; foodLogs=[]; healthLogs={}; plannedMeals=[];
     dailyFocus=null; dailyFocusDone=false; tomorrowFocus=null; tkReset(); // úkoly (5.15)
     _tdOpen=false; _tdDay=''; tdStop(); _hbMate=''; // karta Dnes a přepínač členů (5.24)
     ['hb-mates','hb-mate-view','hb-together','habits-shared'].forEach(id=>{ const b=document.getElementById(id); if(b) b.innerHTML=''; });
@@ -6306,12 +6317,13 @@ function evMoreOpen(open) {
 window.evMoreSync = function() {
   const el = document.getElementById('ev-more-sum');
   if(!el) return;
-  const parts = [getEvIcon(selEvType_val) + ' ' + getEvLabel(selEvType_val)];
+  const cl = isClean(); // Čistý (5.27): souhrn bez emoji typu a skupiny
+  const parts = [cl ? getEvLabel(selEvType_val) : getEvIcon(selEvType_val) + ' ' + getEvLabel(selEvType_val)];
   const rv = document.getElementById('ev-repeat-inp')?.value;
   if(rv === 'yes') parts.push(t('cal.yearly'));
   else if(rv === 'week') parts.push(t('cal.rep.weekS'));
   if(_evDrv?.on) parts.push(t('cal.drv'));
-  if(document.getElementById('ev-share-row')?.style.display !== 'none') parts.push(evShareLabel(selEvShareGroupId));
+  if(document.getElementById('ev-share-row')?.style.display !== 'none') parts.push(cl ? (selEvShareGroupId ? grpName(selEvShareGroupId) : noEmClean(t('cal.f.private'))) : evShareLabel(selEvShareGroupId));
   el.textContent = parts.join(' · ');
 };
 
@@ -7056,7 +7068,7 @@ function retryFsClear(startup){
 // Podkolekce users/{uid}/… (při nové kolekci doplnit i sem); podcíle goals/{id}/subgoals se načtou zvlášť
 // Popisek kolekce: klíč exp.col.<název kolekce>
 const EXPORT_COLS = ['profile','entries','habits','habitLogs','events','goals','shopItems','recurringShop','shopStats','pantry',
-  'savedRecipes','foodLogs','healthLogs','checklists','pets','finBudgets','finMonths','chatMemory','aiReports','feedback','errorLogs','game','water'].map(c => [c, t('exp.col.' + c)]);
+  'savedRecipes','foodLogs','healthLogs','checklists','clTemplates','pets','finBudgets','finMonths','chatMemory','aiReports','feedback','errorLogs','game','water'].map(c => [c, t('exp.col.' + c)]);
 // Hodnoty z Firestore → čisté JSON (Timestamp → ISO, reference → cesta)
 function exportPlain(v, depth = 0) {
   if (v === null || v === undefined || typeof v !== 'object') return v;
@@ -8104,11 +8116,12 @@ window.setStyle = id => applyStyle(id);
 const TEM_SEL = '.lp-es-more,.ptitle,.dw-title,.setsec-t,.setgrp-s>span:first-child,.set-jump-b,.wt-rem-row>span:first-child,'
   + '.dash-edit,.invite-hint-btn,#habit-month-btn,.hb-pend-chip,.cal-fchip,#cal-migrate-btn,.xc-row,.gh .btn-s,.cook-tab,.cl-share-btn,.btn-cook-gen,.cook-opt-btn,.gf-chip,#wt-undo,'
   + '.grp-add,.share-app-btn,.cf-submit,.cf-img-btn,.acc-export-btn,.acc-del-link,.sup-copy,.mp-act,.vedit,.mp-slot-l,'
+  + '#m-event .mtitle,#m-day-events .mtitle,#m-event .ev-type-btn[data-t="event"],#m-event .ev-type-btn[data-t="birthday"],.ev-more-s>span:first-child,#m-event .flbl>span:first-child,' // okna události a dne mimo #app (5.27)
   + '.tognm,.flbl,.set-sub,.gn-lbl,.gn-h,.gn-hint,.sec-lbl,.seg-l,.ev-author,.cta-what-t,.streak-badge,.habit-streak>span,#notif-toggles label>span,.gn-check>span,.cook-tab>span,.nav-chip>span,.dl-set>span,#notif-status-box';
 // celé emoji pryč (ovládací prvek s ikonou nebo popisem v aria-label)
-const TEM_ONLY = '.invite-hint-em,.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip>span,.habit-streak-fire,.nav-chip>span,.habit-group-emoji,.cta-tip-em';
+const TEM_ONLY = '.invite-hint-em,.ev-del,.ev-act,.ev-tm,.xc-ev-ico,.shop-mic,.cl-inp-photo-label,.hb-skip>span,.habit-streak-fire,.nav-chip>span,.habit-group-emoji,.cta-tip-em';
 // všechna emoji v textu (metadata „📅 dnes · ⏰ 12:00“)
-const TEM_ALL = '.cl-due,.tk-meta';
+const TEM_ALL = '.cl-due,.tk-meta,#ev-tk-hint';
 // bez náhradní ikony (seznamy modulů: emoji modulu ≠ ikona v liště)
 const TEM_NOIC = '.mp-slot-l,.cook-opt-btn,.cal-fchip,.gf-chip,.nav-chip>span,.gn-lbl,.gf-chip,#notif-toggles label>span';
 const TEM_Q = TEM_SEL + ',' + TEM_ONLY + ',' + TEM_ALL;
@@ -8151,7 +8164,7 @@ function temScan(root) {
 }
 let _temObs = null;
 function syncTitleEm() {
-  const app = document.getElementById('app'); if (!app || typeof MutationObserver === 'undefined') return;
+  const app = document.body; if (!app || typeof MutationObserver === 'undefined') return; // celé body: i okna mimo #app (5.27)
   if (!isClean()) { _temObs?.disconnect(); _temObs = null; return; }
   temScan(app);
   if (_temObs) return;
@@ -20321,6 +20334,7 @@ function subChecklist() {
     localData.forEach(list => setDoc(doc(db,'users',CU.uid,'checklists',list.id), list));
     localStorage.removeItem('lp_checklists');
   }
+  subClTpl(); // vlastní předlohy (5.27)
   createFireSub('checklist',
     query(collection(db,'users',CU.uid,'checklists'), orderBy('createdAt','asc')),
     snap => {
@@ -20548,7 +20562,7 @@ function renderChecklist() {
         ${canShare ? `<button type="button" class="cl-share-btn" data-a0="${esc(list.id)}" onclick="toggleChecklistShare(this.dataset.a0)" style="background:${shGid?'rgba(76,217,100,.15)':'none'};border:1px solid ${shGid?'var(--green)':'var(--border)'};border-radius:8px;padding:3px 9px;font-size:12px;color:${shGid?'var(--green)':'var(--text3)'};cursor:pointer;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${shGid?tH('cl.unshare'):tH('cl.shareFam')}" aria-label="${shGid?tH('cl.unshareAria', {name: grpName(shGid)}):tH('cl.shareFam')}">${shGid?'✓ '+esc(grpLabel(shGid)):tH('cl.private')}</button>` : ''}
         ${(isFamilyList ? clCanDelGroup(base) : checklists.length > 1) ? `<button data-a0="${esc(base.id)}" onclick="deleteChecklist(this.dataset.a0)" style="background:none;border:none;color:var(--text3);font-size:16px;cursor:pointer;padding:0 4px;line-height:1" title="${tH('cl.delList')}">🗑️</button>` : ''}
       </div>
-      ${done > 0 ? `<div class="cl-done-acts"><button class="cl-clear-done${done > 30 ? ' cl-clear-many' : ''}" onclick="clearDoneChecklistItems()">${tH('cl.clearDone')}${done > 30 ? ` (${done})` : ''}</button><button type="button" class="cl-clear-done cl-restart" onclick="restartChecklist()">${tH('cl.restart')}</button></div>` : ''}
+      ${total > 0 ? `<div class="cl-done-acts">${done > 0 ? `<button class="cl-clear-done${done > 30 ? ' cl-clear-many' : ''}" onclick="clearDoneChecklistItems()">${tH('cl.clearDone')}${done > 30 ? ` (${done})` : ''}</button><button type="button" class="cl-clear-done cl-restart" onclick="restartChecklist()">${tH('cl.restart')}</button>` : ''}<button type="button" class="cl-clear-done cl-save-tpl" onclick="clSaveAsTpl()">${tH('cl.tplSaveAs')}</button></div>` : ''}
     </div>
     <div class="cl-add-row">
       <div class="cl-inp-wrap">
@@ -20826,45 +20840,305 @@ window.restartChecklist = async function() {
 // Předlohy nového seznamu (5.25): název a položky podle jazyka v době založení (pak běžný seznam)
 const CL_TPLS = [['🧳', 'cl.tpl.trip', 'cl.tpl.tripI'], ['🎉', 'cl.tpl.party', 'cl.tpl.partyI'], ['🎁', 'cl.tpl.gifts', 'cl.tpl.giftsI'], ['🏡', 'cl.tpl.cabin', 'cl.tpl.cabinI']];
 function clTplItems(k) { return t(k).split('|').map(x => x.trim()).filter(Boolean).slice(0, 30); }
-function clCreate(name, texts) {
+// tpl = odkud seznam vznikl ('b:cabin' vestavěná, 'm:<id>' vlastní) – „Uložit jako předlohu“ pak předlohu nahradí
+function clCreate(name, texts, tpl) {
   if (!CU || !String(name || '').trim()) return;
   const newList = {id: genId(), name: cutName(String(name).trim(), 60), items: (texts || []).map(x => ({id: genId(), text: cutName(x, 500), done: false})), shared: false, createdAt: Date.now()};
+  if (tpl) newList.tpl = tpl;
   activeChecklist = newList.id;
   saveChecklistDoc(newList).catch(clSaveErr);
 }
-// Okno nového seznamu: vlastní název, nebo předloha (dřív jen lpPrompt); stejné id jako lpAsk → Zpět a Esc zavřou
-window.addChecklist = function() {
+
+// ── Vlastní předlohy (5.27): users/{uid}/clTemplates/{id} = {name, items: [text], base?, createdAt, updatedAt} ──
+// base = klíč vestavěné předlohy, kterou vlastní nahrazuje (vestavěná se pak v nabídce nezobrazí; po smazání vlastní se vrátí).
+// Jen vlastník (pravidlo users/{uid}/**), offline přes cache Firestore, smazání účtu je smaže s users/{uid}.
+const CL_TPL_MAX = 30, CL_TPL_ITEMS = 100, CL_TPL_TXT = 200;
+const clTplKey = nk => nk.slice(7); // 'cl.tpl.cabin' → 'cabin'
+let clTpls = [];
+function subClTpl() {
   if (!CU) return;
-  document.getElementById('lp-ask')?._cancel?.();
-  const ov = document.createElement('div');
-  ov.id = 'lp-ask'; ov.className = 'di-ov';
-  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cl-new-t');
-  ov.innerHTML = `<div class="modal di-card lp-ask cl-new">
-    <div class="mtitle di-title" id="cl-new-t">${tH('cl.newTitle')}</div>
+  createFireSub('clTpl', collection(db,'users',CU.uid,'clTemplates'), snap => {
+    clTpls = snap.docs.map(d => clTplNorm(d.id, d.data())).filter(Boolean).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+    clOvRefresh();
+  });
+}
+function clTplNorm(id, d) {
+  if (!d || typeof d !== 'object') return null;
+  const items = (Array.isArray(d.items) ? d.items : []).filter(x => typeof x === 'string' && x.trim()).slice(0, CL_TPL_ITEMS).map(x => x.slice(0, CL_TPL_TXT));
+  const base = CL_TPLS.some(x => clTplKey(x[1]) === d.base) ? d.base : null;
+  return {id, name: cutName(String(d.name || ''), 60) || '…', items, base, createdAt: Number(d.createdAt) || 0};
+}
+// Vestavěné předlohy, které nenahrazuje vlastní (i = index v CL_TPLS)
+const clTplBuiltins = () => CL_TPLS.map(([em, nk, ik], i) => ({i, em, key: clTplKey(nk), name: t(nk), items: clTplItems(ik)}))
+  .filter(b => !clTpls.some(m => m.base === b.key));
+function clTplWrite(x) {
+  if (!CU) return Promise.resolve();
+  const d = {name: x.name, items: x.items, createdAt: x.createdAt || Date.now(), updatedAt: Date.now()};
+  if (x.base) d.base = x.base;
+  // hned i v paměti (snapshot potvrdí), ať okno ukáže změnu i bez spojení
+  const i = clTpls.findIndex(m => m.id === x.id), n = clTplNorm(x.id, d);
+  if (i >= 0) clTpls[i] = n; else clTpls.push(n);
+  return setDoc(doc(db,'users',CU.uid,'clTemplates',x.id), d).catch(e => clMsg('⚠️ ' + userErr(e, 'seznam')));
+}
+// Hláška v otevřeném okně předloh (toast a lišta by ležely pod ním), jinak toast
+function clMsg(txt) {
+  const o = _clOv;
+  if (!o || !o.ov.isConnected) { toast(txt); return; }
+  o.msg = txt; o.html = '';
+  const el = o.ov.querySelector('#cl-ov-st');
+  if (el) { el.textContent = txt; el.hidden = !txt; }
+}
+
+// Okno seznamů a předloh (stejné id jako lpAsk → Zpět a Esc zavřou): pohled 'new' (nový seznam), 'mgr' (správa), 'ed' (úprava)
+let _clOv = null; // {ov, view, ed, prev}
+function clOvClose() {
+  const o = _clOv; _clOv = null;
+  if (!o || !o.ov.isConnected) return;
+  o.ov.remove();
+  const pn = document.getElementById('pantry-notes'); if (pn) pn.style.zIndex = ''; // lišta Zpět zpět na svou vrstvu
+  try { if (o.prev?.isConnected) o.prev.focus({preventScroll: true}); } catch(e) {}
+}
+function clOvOpen(view, ed) {
+  if (!CU) return;
+  if (!_clOv || !_clOv.ov.isConnected) {
+    document.getElementById('lp-ask')?._cancel?.();
+    const ov = document.createElement('div');
+    ov.id = 'lp-ask'; ov.className = 'di-ov';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cl-ov-t');
+    ov._cancel = clOvClose;
+    ov.addEventListener('click', clOvClick);
+    ov.addEventListener('input', clOvInput);
+    ov.addEventListener('keydown', clOvKey);
+    _clOv = {ov, prev: document.activeElement};
+    document.body.appendChild(ov);
+  }
+  _clOv.view = view; _clOv.ed = ed || null; _clOv.html = ''; _clOv.msg = '';
+  _clOv.at = performance.now(); // čas přepnutí: druhý klik dvojkliku nesmí trefit nový obsah ani pozadí
+  clOvRender();
+  const q = s => _clOv.ov.querySelector(s);
+  const f = view === 'ed' ? ((ed.id || ed.base) && q('#cl-ted-new') || q('#cl-ted-name')) : q(view === 'new' ? '#lp-ask-inp' : '.cl-tm-row button, [data-act="back"]');
+  f?.focus();
+}
+// Snapshot předloh při otevřeném okně: nabídku a správu překreslit (úpravu ne, rozepsané by se ztratilo)
+function clOvRefresh() {
+  if (!_clOv || !_clOv.ov.isConnected || _clOv.view === 'ed') return;
+  const o = _clOv, a = document.activeElement, inFoc = a && o.ov.contains(a) ? a : null;
+  const keep = inFoc && inFoc.id === 'lp-ask-inp' ? {v: inFoc.value, s: inFoc.selectionStart} : null;
+  // fokus na tlačítku: najít stejné po překreslení (podle data-act/id předlohy)
+  const fk = inFoc && inFoc.tagName === 'BUTTON' ? ['act', 'id', 'm', 't', 'k'].map(k => inFoc.dataset[k] ?? '').join('|') : '';
+  const v = o.ov.querySelector('#lp-ask-inp')?.value;
+  if (!clOvRender()) return; // beze změny (snapshot po vlastním zápisu)
+  const inp = o.ov.querySelector('#lp-ask-inp');
+  if (inp && v) inp.value = v;
+  if (keep && inp) { inp.focus({preventScroll: true}); try { inp.setSelectionRange(keep.s, keep.s); } catch(e) {} }
+  else if (fk) ([...o.ov.querySelectorAll('button')].find(x => ['act', 'id', 'm', 't', 'k'].map(k => x.dataset[k] ?? '').join('|') === fk)
+    || o.ov.querySelector('.cl-tm-row button, [data-act="back"], #lp-ask-inp'))?.focus({preventScroll: true});
+}
+const clTplTile = (attr, em, name, n) => `<button type="button" class="cl-tpl" ${attr}><span class="cl-tpl-em" aria-hidden="true">${em}</span><span class="cl-tpl-b"><span class="cl-tpl-n">${esc(name)}</span><span class="cl-tpl-c">${tNH('cl.tplN', n)}</span></span></button>`;
+function clOvRender() {
+  const o = _clOv; if (!o) return;
+  let h = '';
+  if (o.view === 'new') {
+    const bi = clTplBuiltins();
+    h = `<div class="mtitle di-title" id="cl-ov-t">${tH('cl.newTitle')}</div>
     <label class="lp-ask-m" for="lp-ask-inp">${tH('cl.newPrompt')}</label>
     <input class="finp lp-ask-inp" id="lp-ask-inp" type="text" maxlength="60" autocomplete="off" placeholder="${tH('cl.newPh')}">
-    <div class="macts"><button type="button" class="btn-s" data-v="0">${tH('common.cancel')}</button><button type="button" class="btn-p" data-v="1">${tH('cl.create')}</button></div>
-    <div class="cl-tpl-h" id="cl-tpl-h">${tH('cl.tplH')}</div>
-    <div class="cl-tpls" role="group" aria-labelledby="cl-tpl-h">${CL_TPLS.map(([em, nk, ik], i) => `<button type="button" class="cl-tpl" data-t="${i}"><span class="cl-tpl-em" aria-hidden="true">${em}</span><span class="cl-tpl-b"><span class="cl-tpl-n">${tH(nk)}</span><span class="cl-tpl-c">${tNH('cl.tplN', clTplItems(ik).length)}</span></span></button>`).join('')}</div>
-  </div>`;
-  const prev = document.activeElement;
-  const inp = () => ov.querySelector('#lp-ask-inp');
-  const done = () => { if (!ov.isConnected) return; ov.remove(); try { if (prev?.isConnected) prev.focus({preventScroll: true}); } catch(e) {} };
-  const ok = () => { const v = (inp()?.value || '').trim(); if (!v) { inp()?.focus(); return; } done(); clCreate(v); };
-  ov._cancel = done;
-  ov.addEventListener('click', e => {
-    const tp = e.target.closest('[data-t]');
-    if (tp) { if (!ov.isConnected) return; const x = CL_TPLS[+tp.dataset.t]; if (x) { done(); clCreate(t(x[1]), clTplItems(x[2])); } return; }
-    const b = e.target.closest('[data-v]');
-    if (b) { if (b.dataset.v === '1') ok(); else done(); }
-    else if (e.target === ov) done();
+    <div class="macts"><button type="button" class="btn-s" data-act="close">${tH('common.cancel')}</button><button type="button" class="btn-p" data-act="create">${tH('cl.create')}</button></div>
+    ${clTpls.length ? `<div class="cl-tpl-h" id="cl-tpl-hm">${tH('cl.tplMine')}</div>
+    <div class="cl-tpls" role="group" aria-labelledby="cl-tpl-hm">${clTpls.map(m => clTplTile(`data-m="${esc(m.id)}"`, '📋', m.name, m.items.length)).join('')}</div>` : ''}
+    ${bi.length ? `<div class="cl-tpl-h" id="cl-tpl-h">${tH(clTpls.length ? 'cl.tplBuiltin' : 'cl.tplH')}</div>
+    <div class="cl-tpls" role="group" aria-labelledby="cl-tpl-h">${bi.map(b => clTplTile(`data-t="${b.i}"`, b.em, b.name, b.items.length)).join('')}</div>` : ''}
+    <button type="button" class="cl-tpl-edit" data-act="mgr">${tH('cl.tplManage')}</button>`;
+  } else if (o.view === 'mgr') {
+    const bi = clTplBuiltins();
+    const row = (b, attr, del) => `<li class="cl-tm-row"><span class="cl-tpl-b"><span class="cl-tpl-n">${esc(b.name)}</span><span class="cl-tpl-c">${tNH('cl.tplN', b.items.length)}</span></span>
+      <button type="button" class="btn-s cl-tm-btn" ${attr} aria-label="${tH('cl.tplEditAria', {name: b.name})}">${tH('cl.tplEdit')}</button>
+      ${del ? `<button type="button" class="lp-ibtn cl-tm-del" data-act="del" data-id="${esc(b.id)}" aria-label="${tH('cl.tplDelAria', {name: b.name})}">×</button>` : ''}</li>`;
+    h = `<div class="mtitle di-title" id="cl-ov-t">${tH('cl.tplMgrTitle')}</div>
+    <div class="cl-tpl-h" id="cl-tm-hm">${tH('cl.tplMine')}</div>
+    ${clTpls.length ? `<ul class="cl-tm-list" aria-labelledby="cl-tm-hm">${clTpls.map(m => row(m, `data-act="edit" data-id="${esc(m.id)}"`, true)).join('')}</ul>`
+      : `<p class="cl-tm-empty">${tH('cl.tplNone')}</p>`}
+    ${bi.length ? `<div class="cl-tpl-h" id="cl-tm-hb">${tH('cl.tplBuiltin')}</div>
+    <p class="cl-tm-empty">${tH('cl.tplBuiltinHint')}</p>
+    <ul class="cl-tm-list" aria-labelledby="cl-tm-hb">${bi.map(b => row(b, `data-act="editB" data-k="${b.i}"`, false)).join('')}</ul>` : ''}
+    <div class="macts"><button type="button" class="btn-s" data-act="back">${tH('common.back')}</button></div>`;
+  } else {
+    const e = o.ed, n = e.items.length;
+    h = `<div class="mtitle di-title" id="cl-ov-t">${tH(e.id ? 'cl.tplEdTitle' : 'cl.tplNewTitle')}</div>
+    ${e.base ? `<p class="cl-tm-empty">${tH('cl.tplBaseHint')}</p>` : ''}
+    <label class="lp-ask-m" for="cl-ted-name">${tH('cl.tplName')}</label>
+    <input class="finp lp-ask-inp" id="cl-ted-name" type="text" maxlength="60" autocomplete="off" value="${esc(e.name)}">
+    <div class="cl-tpl-h" id="cl-ted-h">${tH('cl.tplItemsH', {n, max: CL_TPL_ITEMS})}</div>
+    <ol class="cl-ted-list" aria-labelledby="cl-ted-h">${e.items.map((x, i) => `<li class="cl-ted-row">
+      <input class="finp cl-ted-inp" type="text" maxlength="${CL_TPL_TXT}" autocomplete="off" data-i="${i}" value="${esc(x)}" aria-label="${tH('cl.tplItemAria', {n: i + 1})}">
+      <button type="button" class="lp-ibtn" data-act="up" data-i="${i}" aria-label="${tH('cl.up')}"${i ? '' : ' disabled'}>↑</button>
+      <button type="button" class="lp-ibtn" data-act="down" data-i="${i}" aria-label="${tH('cl.down')}"${i < n - 1 ? '' : ' disabled'}>↓</button>
+      <button type="button" class="lp-ibtn" data-act="rm" data-i="${i}" aria-label="${tH('a11y.delName', {name: x || String(i + 1)})}">×</button></li>`).join('')}</ol>
+    ${n < CL_TPL_ITEMS ? `<div class="cl-ted-add"><input class="finp cl-ted-inp" id="cl-ted-new" type="text" maxlength="${CL_TPL_TXT}" autocomplete="off" value="${esc(e.pend || '')}" placeholder="${tH('cl.tplItemPh')}" aria-label="${tH('cl.tplItemPh')}"><button type="button" class="btn-s" data-act="add">${tH('kc.add')}</button></div>` : ''}
+    <div class="macts"><button type="button" class="btn-s" data-act="back">${tH('common.cancel')}</button><button type="button" class="btn-p" data-act="save">${tH('common.save')}</button></div>
+    ${e.id ? `<button type="button" class="cl-tpl-edit cl-ted-del" data-act="del" data-id="${esc(e.id)}">${tH('cl.tplDel')}</button>` : ''}`;
+  }
+  const st = `<p class="cl-ov-st" id="cl-ov-st" role="status"${o.msg ? '' : ' hidden'}>${esc(o.msg || '')}</p>`;
+  h = h.replace('<div class="macts">', st + '<div class="macts">');
+  h = `<div class="modal di-card lp-ask cl-new${o.view === 'new' ? '' : ' cl-tm'}">${h}</div>`;
+  if (h === o.html && o.ov.firstChild) return false;
+  o.html = h; o.ov.innerHTML = h;
+  return true;
+}
+function clOvInput(ev) {
+  const e = _clOv?.ed, el = ev.target;
+  if (!e) return;
+  if (el.id === 'cl-ted-name') e.name = el.value;
+  else if (el.id === 'cl-ted-new') e.pend = el.value;
+  else if (el.dataset.i != null && e.items[+el.dataset.i] !== undefined) e.items[+el.dataset.i] = el.value;
+}
+function clOvKey(ev) {
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); clEdLeave(clOvClose); return; }
+  if (ev.key !== 'Enter' || ev.isComposing) return;
+  const id = ev.target.id;
+  if (id === 'lp-ask-inp') { ev.preventDefault(); clOvCreate(); }
+  else if (id === 'cl-ted-new') { ev.preventDefault(); clEdAdd(); }
+}
+function clOvCreate() {
+  const inp = _clOv?.ov.querySelector('#lp-ask-inp'), v = (inp?.value || '').trim();
+  if (!v) { inp?.focus(); return; }
+  clOvClose(); clCreate(v);
+}
+// Úprava předlohy: pole z vlastní (id), nebo kopie vestavěné (base)
+function clEdFrom(m) { return {id: m.id || null, base: m.base || null, name: m.name, items: [...m.items], createdAt: m.createdAt || 0, from: _clOv?.view || 'mgr', pend: '', orig: {name: m.name, items: JSON.stringify(m.items)}}; }
+function clEdDirty(e) { return !!e && ((e.pend || '').trim() !== '' || e.name !== e.orig.name || JSON.stringify(e.items) !== e.orig.items); }
+// Odchod z úpravy (Esc, zavřít, pozadí, zpět): s neuloženými změnami se zeptá; při Zrušit se úprava vrátí, jak byla
+async function clEdLeave(go) {
+  const o = _clOv;
+  if (!o || o.view !== 'ed' || !clEdDirty(o.ed)) { go(); return; }
+  if (o.ed.busy) return;
+  const e = o.ed; e.busy = true;
+  const ok = await lpConfirm(t('cl.tplDiscardQ'), {ok: t('cl.tplDiscard'), danger: true}); // zavře okno předloh
+  e.busy = false;
+  if (ok) go(); else if (!document.getElementById('lp-ask')) clOvOpen('ed', e); // dotaz nezrušilo jiné okno
+}
+function clEdAdd() {
+  const e = _clOv?.ed, inp = _clOv?.ov.querySelector('#cl-ted-new'), v = cutName((inp?.value || '').trim(), CL_TPL_TXT);
+  if (!e || !v) { inp?.focus(); return; }
+  if (e.items.length >= CL_TPL_ITEMS) { clMsg(t('cl.tplItemsMax', {n: CL_TPL_ITEMS})); return; }
+  e.items.push(v); e.pend = '';
+  clOvRender();
+  const ni = _clOv.ov.querySelector('#cl-ted-new');
+  if (ni) ni.focus(); else _clOv.ov.querySelector('[data-act="save"]')?.focus();
+  _clOv.ov.querySelector('.cl-ted-list li:last-child')?.scrollIntoView?.({block: 'nearest'});
+}
+async function clEdSave() {
+  const e = _clOv?.ed; if (!e || e.busy) return;
+  const nmEl = _clOv.ov.querySelector('#cl-ted-name');
+  const name = cutName((e.name || '').trim(), 60);
+  const pend = (_clOv.ov.querySelector('#cl-ted-new')?.value || '').trim(); // rozepsaná položka se uloží taky
+  const items = [...e.items, pend].map(x => cutName(String(x || '').trim(), CL_TPL_TXT)).filter(Boolean).slice(0, CL_TPL_ITEMS);
+  if (!name) { clMsg(t('cl.tplNameReq')); nmEl?.focus(); return; }
+  if (!items.length) { clMsg(t('cl.tplEmpty')); _clOv.ov.querySelector('#cl-ted-new')?.focus(); return; }
+  const from = e.from === 'new' ? 'new' : 'mgr';
+  // stejný název jako jiná vlastní předloha: nová ji po potvrzení nahradí (jako ze seznamu), úprava existující ne
+  const lk = name.toLocaleLowerCase(LOCALE);
+  const dup = clTpls.find(m => m.id !== e.id && m.name.trim().toLocaleLowerCase(LOCALE) === lk);
+  if (dup) {
+    if (e.id) { clMsg(t('cl.tplDup')); nmEl?.focus(); return; }
+    e.busy = true;
+    const ok = await lpConfirm(t('cl.tplReplaceEdQ', {name: dup.name, n: items.length}), {ok: t('cl.tplReplace')}); // zavře okno předloh
+    e.busy = false;
+    if (!ok) { if (!document.getElementById('lp-ask')) clOvOpen('ed', e); return; }
+    const cur = clTpls.find(m => m.id === dup.id) || dup;
+    clTplWrite({...cur, items});
+    clOvOpen(from);
+    clMsg(t('cl.tplReplaced', {name: cur.name}));
+    return;
+  }
+  if (!e.id && clTpls.length >= CL_TPL_MAX) { clMsg(t('cl.tplMax', {n: CL_TPL_MAX})); return; }
+  // vestavěnou může nahradit jen jedna vlastní (dvě se stejným base by se navzájem schovávaly)
+  const base = e.base && !clTpls.some(m => m.base === e.base && m.id !== e.id) ? e.base : null;
+  e.busy = true;
+  clTplWrite({id: e.id || genId(), name, items, base, createdAt: e.createdAt});
+  clOvOpen(from);
+  clMsg(t('cl.tplSavedOk', {name}));
+}
+// Smazání se Zpět (data předlohy se vrátí celá, včetně base a pořadí)
+function clTplDel(id) {
+  const m = clTpls.find(x => x.id === id);
+  if (!m || !CU) return;
+  const uid = CU.uid, copy = {...m, items: [...m.items]};
+  clTpls = clTpls.filter(x => x.id !== id);
+  deleteDoc(doc(db,'users',uid,'clTemplates',id)).catch(e => clMsg('⚠️ ' + userErr(e, 'seznam')));
+  undoNote(t('cl.tplDeleted', {name: cutName(m.name, 40)}), () => {
+    if (clTpls.some(x => x.id === copy.id)) return;
+    if (clTpls.length >= CL_TPL_MAX) { clMsg(t('cl.tplMax', {n: CL_TPL_MAX})); return; }
+    clMsg(t('undo.done'));
+    const base = copy.base && !clTpls.some(x => x.base === copy.base) ? copy.base : null;
+    const p = clTplWrite({...copy, base});
+    clOvRefresh();
+    return p;
   });
-  ov.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); }
-    else if (e.key === 'Enter' && e.target.id === 'lp-ask-inp' && !e.isComposing) { e.preventDefault(); ok(); }
-  });
-  document.body.appendChild(ov);
-  inp()?.focus();
+  const pn = document.getElementById('pantry-notes'); // lišta Zpět nad oknem (jinak leží pod ním); prázdná lišta zmizí i se stylem
+  if (pn && _clOv) pn.style.zIndex = '10001';
+}
+function clOvClick(ev) {
+  const o = _clOv; if (!o) return;
+  const fresh = performance.now() - (o.at || 0) < 600; // těsně po přepnutí pohledu (druhý klik dvojkliku)
+  if (ev.target === o.ov) { if (!fresh) clEdLeave(clOvClose); return; }
+  if (fresh && ev.detail > 1) return;
+  const b = ev.target.closest('button'); if (!b || b.disabled) return;
+  const act = b.dataset.act;
+  if (b.dataset.t != null && o.view === 'new') { const x = CL_TPLS[+b.dataset.t]; if (x) { clOvClose(); clCreate(t(x[1]), clTplItems(x[2]), 'b:' + clTplKey(x[1])); } return; }
+  if (b.dataset.m != null) { const m = clTpls.find(x => x.id === b.dataset.m); if (m) { clOvClose(); clCreate(m.name, m.items, 'm:' + m.id); } return; }
+  if (act === 'close') clEdLeave(clOvClose);
+  else if (act === 'create') clOvCreate();
+  else if (act === 'mgr') clOvOpen('mgr');
+  else if (act === 'back') { const to = o.view === 'ed' ? (o.ed?.from === 'new' ? 'new' : 'mgr') : 'new'; clEdLeave(() => clOvOpen(to)); }
+  else if (act === 'edit') { const m = clTpls.find(x => x.id === b.dataset.id); if (m) clOvOpen('ed', clEdFrom(m)); }
+  else if (act === 'editB') { const x = CL_TPLS[+b.dataset.k]; if (x) clOvOpen('ed', clEdFrom({name: t(x[1]), items: clTplItems(x[2]), base: clTplKey(x[1])})); }
+  else if (act === 'del') { const from = o.view; clTplDel(b.dataset.id); if (from === 'ed') clOvOpen('mgr'); else { clOvRender(); o.ov.querySelector('.cl-tm-row button, [data-act="back"]')?.focus(); } }
+  else if (o.view === 'ed' && (act === 'up' || act === 'down' || act === 'rm')) {
+    const it = o.ed.items, i = +b.dataset.i, j = act === 'up' ? i - 1 : i + 1;
+    if (act === 'rm') it.splice(i, 1);
+    else if (j >= 0 && j < it.length) [it[i], it[j]] = [it[j], it[i]];
+    else return;
+    clOvRender();
+    // fokus zůstane u přesunuté položky (po smazání na sousední řádek)
+    const k = act === 'rm' ? Math.min(i, it.length - 1) : j;
+    const sel = act === 'rm' ? `[data-act="rm"][data-i="${k}"]` : `[data-act="${act}"][data-i="${k}"]:not([disabled])`;
+    (o.ov.querySelector(sel) || o.ov.querySelector(`.cl-ted-inp[data-i="${k}"]`) || o.ov.querySelector('#cl-ted-new'))?.focus();
+  }
+  else if (act === 'add') clEdAdd();
+  else if (act === 'save') clEdSave();
+}
+// Nový seznam: vlastní název, nebo předloha (moje nahoře, pak vestavěné)
+window.addChecklist = function() { clOvOpen('new'); };
+
+// „Uložit jako předlohu“ (5.27): položky bez stavu hotovo, název = název seznamu; stejná předloha (odkud seznam vznikl,
+// nebo se stejným názvem) se po potvrzení nahradí. Ze seznamu vzniklého z vestavěné předlohy vznikne její náhrada.
+window.clSaveAsTpl = async function() {
+  if (!CU) return;
+  const list = clFind(activeChecklist);
+  if (!list) return;
+  const all = [...(list.items || []).filter(i => !i.done), ...(list.items || []).filter(i => i.done)]
+    .map(i => cutName(String(i?.text || '').trim(), CL_TPL_TXT)).filter(Boolean);
+  const items = all.slice(0, CL_TPL_ITEMS), cut = all.length > CL_TPL_ITEMS;
+  if (!items.length) { toast(t('cl.tplEmpty')); return; }
+  const name = cutName(String(list.name || '').trim(), 60) || t('cl.defName'), lk = name.toLocaleLowerCase(LOCALE);
+  const tp = typeof list.tpl === 'string' ? list.tpl : '';
+  const ex = clTpls.find(m => tp === 'm:' + m.id) || clTpls.find(m => m.name.trim().toLocaleLowerCase(LOCALE) === lk);
+  if (ex) {
+    if (!(await lpConfirm(t('cl.tplReplaceQ', {name: ex.name, n: items.length}), {ok: t('cl.tplReplace')}))) return;
+    const cur = clTpls.find(m => m.id === ex.id) || ex; // mezitím mohla změnit (snapshot)
+    clTplWrite({...cur, items});
+    toast(cut ? t('cl.tplCut', {n: CL_TPL_ITEMS, name: cur.name}) : t('cl.tplReplaced', {name: cur.name}));
+    return;
+  }
+  if (clTpls.length >= CL_TPL_MAX) { toast(t('cl.tplMax', {n: CL_TPL_MAX})); return; }
+  let base = tp.startsWith('b:') ? tp.slice(2) : (CL_TPLS.find(x => t(x[1]).toLocaleLowerCase(LOCALE) === lk) || [])[1];
+  if (base && base.startsWith('cl.tpl.')) base = clTplKey(base);
+  if (!CL_TPLS.some(x => clTplKey(x[1]) === base) || clTpls.some(m => m.base === base)) base = null;
+  const id = genId();
+  clTplWrite({id, name, items, base});
+  if (!list._family) setDoc(doc(db,'users',CU.uid,'checklists',list.id), {tpl: 'm:' + id}, {merge: true}).catch(e => console.warn('[LP] tpl seznamu:', e?.code || e?.name));
+  toast(cut ? t('cl.tplCut', {n: CL_TPL_ITEMS, name}) : t('cl.tplSaved', {name}));
 };
 
 window.deleteChecklist = async function(id) {
@@ -21713,7 +21987,7 @@ function showDaySheet(ds) {
       + '<div style="font-size:22px">' + esc(getEvIcon(ev.type, ev)) + '</div>'
       + '<div style="flex:1;min-width:0">'
       + '<div style="font-weight:600;color:var(--text1);overflow-wrap:anywhere">' + evGrpPrefix(ev) + esc(ev.name) + '</div>'
-      + '<div style="font-size:12px;color:var(--text3)">' + esc(getEvLabel(ev.type, ev)) + (okEvTime(ev.time) ? ' · ⏰ ' + esc(ev.time) : '') + (ev.repeat === 'yes' ? ' · ' + tH('cal.yearly') : '') + (author ? ' · ' + tH('cal.by', {name: author}) : '') + '</div>'
+      + '<div style="font-size:12px;color:var(--text3)">' + esc(getEvLabel(ev.type, ev)) + (okEvTime(ev.time) ? ' · <span class="ev-tm" aria-hidden="true">⏰</span> ' + esc(ev.time) : '') + (ev.repeat === 'yes' ? ' · ' + tH('cal.yearly') : '') + (author ? ' · ' + tH('cal.by', {name: author}) : '') + '</div>'
       + evXtraLines(ev)
       + '</div>'
       + '<button type="button" class="ev-act" data-a0="' + esc(JSON.stringify(ev)) + '" aria-label="' + tH('a11y.editName', {name: ev.name}) + '" onclick="openEditEvent(JSON.parse(this.dataset.a0));document.getElementById(\'m-day-events\')?.remove();">✏️</button>'
@@ -25179,6 +25453,9 @@ function bdDashHTML() {
   if(!CU || !gids.length) return '';
   gcEnsure('board');
   const st = gcState('board'), vis = bdSorted(gids.flatMap(g => gcList('board', g)));
+  // Bez vzkazů (5.27): jen kompaktní řádek s nadpisem a tlačítkem, žádná velká prázdná karta
+  if(!vis.length && st !== 'loading' && st !== 'err') return '<section class="dw bd-card bd-cmp" role="region" aria-labelledby="bd-h" style="cursor:default"><div class="dw-head"><h2 class="dw-title" id="bd-h">' + gcIc('pin', '📌') + ' ' + tH('dash.card.board') + '<span class="sr-only">. ' + tH('bd.empty.t') + '</span></h2>'
+    + '<button type="button" class="btn-s bd-write" id="bd-dash-write" onclick="bdWrite(\'\')">' + tH('bd.write') + '</button></div></section>';
   let h = '<section class="dw bd-card" role="region" aria-labelledby="bd-h" style="cursor:default"><div class="dw-head"><h2 class="dw-title" id="bd-h">' + gcIc('pin', '📌') + ' ' + tH('dash.card.board') + '</h2></div>';
   if(st === 'loading' && !vis.length) h += '<p class="lp-meta bd-st">' + tH('bd.loading') + '</p>';
   else if(st === 'err') h += '<p class="lp-meta bd-st">' + tH('bd.err.load') + '</p>';
@@ -27016,8 +27293,8 @@ function rDash(){
   const quoteTodayStr = toDS();
   const quoteText = quoteToday?.date === quoteTodayStr && (quoteToday.lang || 'cs') === LANG ? quoteToday.text : null;
   mw.quote = `<div class="dw" id="dash-quote-widget">
-    <div style="font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">${tH('dash.quote.says',{name:av.name})}</div>
-    <div id="dash-quote-text" style="font-family:'Crimson Pro',serif;font-style:italic;font-size:16px;color:var(--text);line-height:1.5">${esc(quoteText || '...')}</div>
+    <div class="dw-title dw-title-sm">${tH('dash.quote.says',{name:av.name})}</div>
+    <div id="dash-quote-text" class="dw-quote">${esc(quoteText || '...')}</div>
   </div>`;
   if (!quoteText) {
     loadDailyQuote().then(q => {
@@ -27071,7 +27348,7 @@ function rDash(){
       <div class="dw-head">
         <div class="dw-title">${tH('dash.h.title')}</div>
         <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:15px;font-weight:700;color:${pctColor}">${doneTodayH}/${totalH}</span>
+          <span class="dw-cnt" style="font-weight:700;color:${pct===100?'var(--green)':'var(--accent-text,var(--accent))'}">${doneTodayH}/${totalH}</span>
           <div class="dw-arrow">→</div>
         </div>
       </div>
@@ -27115,7 +27392,7 @@ function rDash(){
     const goalRows=actG.slice(0,3).map(g=>`
       <div class="dw-goal-row">
         <div class="dw-goal-top">
-          <span style="font-size:14px;color:var(--text)">${esc(g.emoji||'🌟')} ${esc(g.name)}</span>
+          <span style="color:var(--text)">${esc(g.emoji||'🌟')} ${esc(g.name)}</span>
           <span class="dw-goal-pct" style="color:${esc(g.color||'var(--accent)')}">${g.progress||0}%</span>
         </div>
         <div class="dw-pbar"><div class="dw-pbar-fill" style="width:${g.progress||0}%;background:${esc(g.color||'var(--accent)')}"></div></div>
@@ -27124,7 +27401,7 @@ function rDash(){
       <div class="dw-head">
         <div class="dw-title">${tH('dash.g.title')}</div>
         <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:13px;color:var(--text2)">${tH('dash.g.stats',{done:doneGoals,avg:avgProgress})}</span>
+          <span class="dw-cnt">${tH('dash.g.stats',{done:doneGoals,avg:avgProgress})}</span>
           <div class="dw-arrow">→</div>
         </div>
       </div>
@@ -27152,10 +27429,10 @@ function rDash(){
             <div class="dw-ev-name">${evGrpPrefix(ev)}${esc(ev.name)}</div>
             <div class="dw-ev-date">${ev._date.toLocaleDateString(LOCALE,{weekday:'short',day:'numeric',month:'long'})}</div>
           </div>
-          ${isSoon?`<span class="dw-ev-badge">${diffLbl}</span>`:`<span style="font-size:12px;color:var(--text3)">${diffLbl}</span>`}
+          ${isSoon?`<span class="dw-ev-badge">${diffLbl}</span>`:`<span class="dw-cnt">${diffLbl}</span>`}
         </div>`;
       }).join('');
-      const more=dwList.length>3?`<div style="font-size:12px;color:var(--text3);text-align:center;margin-top:6px">${tH('dash.c.more',{n:dwList.length-3})}</div>`:'';
+      const more=dwList.length>3?`<div class="dw-cnt" style="text-align:center;margin-top:6px">${tH('dash.c.more',{n:dwList.length-3})}</div>`:'';
       mw.calendar=`<div class="dw" onclick="sp('calendar')">
         <div class="dw-head">
           <div class="dw-title">${tH('dash.c.title')}</div>
@@ -27197,11 +27474,11 @@ function rDash(){
         <div class="dw-head">
           <div class="dw-title">${tH('dash.s.title')}${sgOnly?` <span class="dw-grp">${isClean()?esc(grpName(sg)):'· '+esc(grpLabel(sg))}</span>`:''}</div>
           <div style="display:flex;align-items:center;gap:8px">
-            <span style="font-size:13px;color:var(--text2)">${tH('dash.s.done',{done,total:shopItemsArr.length})}</span>
+            <span class="dw-cnt">${tH('dash.s.done',{done,total:shopItemsArr.length})}</span>
             <div class="dw-arrow">→</div>
           </div>
         </div>
-        <div style="font-size:14px;color:var(--text2);margin-bottom:8px">${shopLabel}${firstItems ? ` · <span style="color:var(--text3)">${firstItems}${pending.length>3?'…':''}</span>` : ''}</div>
+        <div class="dw-text" style="margin-bottom:8px">${shopLabel}${firstItems ? ` · <span style="color:var(--text3)">${firstItems}${pending.length>3?'…':''}</span>` : ''}</div>
         <div class="dw-pbar"><div class="dw-pbar-fill" style="width:${shopPct}%;background:var(--green)"></div></div>
       </div>`;
     }
@@ -27273,15 +27550,15 @@ function rDash(){
         const dateLabel = reportDate.toLocaleDateString(LOCALE,{weekday:'long',day:'numeric',month:'long'});
         const wText = aiFixCs(aiPlain(wr.text)); // i dřív uložený report: bez cizího písma a markdownu
         const shortReport = wText.length > 120 ? wText.slice(0,120)+'…' : wText;
-        mw.report = `<div class="dw" style="cursor:default;background:linear-gradient(135deg,rgba(245,200,66,.07),rgba(224,149,74,.05));border-color:rgba(245,200,66,.25)">
+        mw.report = `<div class="dw dw-wr" style="cursor:default">
           <div style="display:flex;align-items:center;gap:8px">
             <span style="font-size:20px">${esc(wr.avatar||'⭐')}</span>
-            <span style="font-family:'Playfair Display',serif;font-size:15px;font-weight:700;color:var(--accent)">${tH('dash.wr.title')}</span>
-            <span style="font-size:12px;color:var(--text3);margin-left:auto">${dateLabel}</span>
+            <span class="dw-title">${tH('dash.wr.title')}</span>
+            <span class="dw-cnt" style="margin-left:auto">${dateLabel}</span>
           </div>
-          <div id="wr-preview" style="font-size:14px;color:var(--text2);line-height:1.6;margin-top:8px">${esc(shortReport)}</div>
-          <div id="wr-full" style="font-size:14px;color:var(--text2);line-height:1.6;margin-top:8px;display:none;white-space:pre-line">${esc(wText)}</div>
-          <button data-hide="${tH('dash.wr.hide')}" data-show="${tH('dash.wr.show')}" onclick="const p=document.getElementById('wr-preview'),f=document.getElementById('wr-full'),b=this;if(f.style.display==='none'){f.style.display='block';p.style.display='none';b.textContent=b.dataset.hide}else{f.style.display='none';p.style.display='block';b.textContent=b.dataset.show}" style="margin-top:10px;background:none;border:1px solid var(--border);border-radius:8px;padding:5px 14px;font-size:13px;color:var(--text3);cursor:pointer;font-family:'Crimson Pro',serif">${wText.length>120?tH('dash.wr.show'):tH('dash.wr.chat')}</button>
+          <div id="wr-preview" class="dw-text" style="line-height:1.5;margin-top:8px">${esc(shortReport)}</div>
+          <div id="wr-full" class="dw-text" style="line-height:1.5;margin-top:8px;display:none;white-space:pre-line">${esc(wText)}</div>
+          <button data-hide="${tH('dash.wr.hide')}" data-show="${tH('dash.wr.show')}" onclick="const p=document.getElementById('wr-preview'),f=document.getElementById('wr-full'),b=this;if(f.style.display==='none'){f.style.display='block';p.style.display='none';b.textContent=b.dataset.hide}else{f.style.display='none';p.style.display='block';b.textContent=b.dataset.show}" class="btn-s dw-wr-btn">${wText.length>120?tH('dash.wr.show'):tH('dash.wr.chat')}</button>
         </div>`;
       }
     } catch(e) { /* ignoruj */ }
@@ -27294,7 +27571,7 @@ function rDash(){
 
     if(streakHabits.length) {
       mw.streaks = `<div class="dw" style="cursor:default">
-        <div style="font-family:'Playfair Display',serif;font-size:15px;font-weight:700;color:var(--text);margin-bottom:12px">${tH('dash.streaks.title')}</div>
+        <div class="dw-title" style="margin-bottom:12px">${tH('dash.streaks.title')}</div>
         <div style="display:flex;flex-direction:column;gap:8px">
           ${streakHabits.map(h=>`
             <div style="display:flex;align-items:center;gap:10px">

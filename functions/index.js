@@ -2760,17 +2760,40 @@ async function deleteWhere(col, field, uid) {
   }
 }
 async function deleteUserActivity(gid, uid) {
-  await deleteWhere(db.collection(`families/${gid}/activity`), 'uid', uid);
+  // Každý krok zvlášť (5.27): chyba jednoho (třeba NOT_FOUND u mezitím smazaného vzkazu) nezastaví ostatní; loguje jen krok a kód
+  const step = async (name, fn) => {
+    try { await fn(); } catch (e) { console.error(`[LP] deleteUserActivity ${name}: ${e && e.code || ''}`); }
+  };
+  await step('activity', () => deleteWhere(db.collection(`families/${gid}/activity`), 'uid', uid));
   // Reakce a komentáře ostatních určené jemu (záznamy feedu s to == uid)
-  await deleteWhere(db.collection(`families/${gid}/activity`), 'to', uid);
-  await deleteWhere(db.collection(`families/${gid}/shared`), 'ownerUid', uid);
-  await deleteWhere(db.collection(`families/${gid}/reactions`), 'uid', uid);
-  await deleteWhere(db.collection(`families/${gid}/reactions`), 'to', uid);
+  await step('activityTo', () => deleteWhere(db.collection(`families/${gid}/activity`), 'to', uid));
+  await step('shared', () => deleteWhere(db.collection(`families/${gid}/shared`), 'ownerUid', uid));
+  await step('reactions', () => deleteWhere(db.collection(`families/${gid}/reactions`), 'uid', uid));
+  await step('reactionsTo', () => deleteWhere(db.collection(`families/${gid}/reactions`), 'to', uid));
   // Vzkazy na nástěnce (5.26): jeho vzkazy pryč, i ve skupinách, které opustil nebo odkud byl odebrán
-  await deleteWhere(db.collection(`families/${gid}/board`), 'uid', uid);
+  await step('board', () => deleteWhere(db.collection(`families/${gid}/board`), 'uid', uid));
+  // Jeho palce u cizích vzkazů (5.27): pole likes.<uid> pryč (automatický index podpole mapy); po jednom dokumentu,
+  // smazaný vzkaz (NOT_FOUND) se přeskočí
+  await step('likes', async () => {
+    for (let i = 0; i < 20; i++) {
+      const s = await db.collection(`families/${gid}/board`).where(new FieldPath('likes', uid), '==', true).limit(ACT_DELETE_BATCH).get();
+      if (!s.docs.length) return;
+      let gone = 0;
+      for (const d of s.docs) {
+        try { await d.ref.update(new FieldPath('likes', uid), FieldValue.delete()); }
+        catch (e) { if (e && (e.code === 5 || e.code === 'not-found')) gone++; else throw e; }
+      }
+      if (s.docs.length < ACT_DELETE_BATCH || gone === s.docs.length) return;
+    }
+  });
   // Příspěvky ve společných výzvách (p.<uid>); výzvy, které založil, zůstávají skupině (bez jména, jen uid zakladatele)
-  const chs = await db.collection(`families/${gid}/challenges`).where(new FieldPath('p', uid, 'n'), '>=', 0).get();
-  for (const d of chs.docs) await d.ref.update(new FieldPath('p', uid), FieldValue.delete());
+  await step('challenges', async () => {
+    const chs = await db.collection(`families/${gid}/challenges`).where(new FieldPath('p', uid, 'n'), '>=', 0).get();
+    for (const d of chs.docs) {
+      try { await d.ref.update(new FieldPath('p', uid), FieldValue.delete()); }
+      catch (e) { if (!(e && (e.code === 5 || e.code === 'not-found'))) throw e; }
+    }
+  });
 }
 
 exports.deleteAccount = onCall({cors: true, region: 'europe-west1', maxInstances: 3, timeoutSeconds: 300}, async (request) => {
@@ -2805,8 +2828,9 @@ exports.deleteAccount = onCall({cors: true, region: 'europe-west1', maxInstances
     for (const [gid, trusted] of all) {
       const outcome = await leaveGroupForDelete(gid, uid, trusted);
       console.log(`[LP] deleteAccount uid=${uid} skupina: ${outcome}`);
-      // Smazaná skupina (sole/missing) uklidila aktivitu sama; chyba úklidu smazání účtu nezastaví (zbytek smaže TTL)
-      if (outcome !== 'sole' && outcome !== 'missing') {
+      // Smazaná skupina (sole, missing z profilu) uklidila aktivitu sama; missing z formerGroups/removedGroups (podkolekce
+      // čekají na obnovu) uklidí jen jeho stopy (5.27); chyba úklidu smazání účtu nezastaví (zbytek smaže TTL)
+      if (outcome !== 'sole' && (outcome !== 'missing' || !trusted)) {
         try { await deleteUserActivity(gid, uid); }
         catch(e) { console.error(`[LP] deleteAccount uid=${uid} aktivita: ${e && e.code || ''}`); }
       }

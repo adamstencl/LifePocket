@@ -1,4 +1,6 @@
 *{box-sizing:border-box;margin:0;padding:0}
+/* Formulářové prvky dědí písmo vzhledu (5.27; jinak prohlížeč dá Arial / systémové písmo) */
+button,input,select,textarea{font-family:inherit}
 /* 5.20.1: dvojklepnutí nepřibližuje (iOS i Android); přiblížení dvěma prsty zůstává kvůli přístupnosti */
 *{touch-action:manipulation}
 :root{
@@ -89,8 +91,9 @@ body{background:var(--bg);color:var(--text);font-family:'Crimson Pro',Georgia,se
 :root,[data-theme="dark-gold"],[data-theme="sunshine"]{--on-accent:#1a1a1a}
 [data-theme="tangerine"]{--on-accent:#ffffff}
 /* text v barvě akcentu na světlé ploše (4.85): sunshine potřebuje tmavší odstín kvůli kontrastu */
-:root,[data-theme="dark-gold"],[data-theme="tangerine"]{--accent-text:var(--accent)}
+:root,[data-theme="dark-gold"]{--accent-text:var(--accent)}
 [data-theme="sunshine"]{--accent-text:#9c6200}
+[data-theme="tangerine"]{--accent-text:#b03a0a} /* 5.27: text akcentem i na béžové kartě ≥ 4,5 */
 /* text na zelené ploše (4.85): tmavý na světle zelené, bílý na tmavé zelené světlých motivů */
 :root,[data-theme="dark-gold"]{--on-green:#0c0c10}
 [data-theme="sunshine"],[data-theme="tangerine"]{--on-green:#fff}
@@ -1440,7 +1443,7 @@ button:focus-visible,.btn-sv:focus-visible,.btn-p:focus-visible,.bnbtn:focus-vis
 .grp-main-ul{margin:0 0 10px;padding-left:20px;font-size:14px;line-height:1.55;color:var(--text)}
 .grp-st{font-size:14px;margin-top:4px;min-height:1em}
 .grp-card:focus-visible,.grp-ic:focus-visible,.grp-mod:focus-visible,.grp-rm:focus-visible,.grp-em-btn:focus-visible,.grp-add:focus-visible,.grp-leave:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.dw-grp{min-width:0;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none;letter-spacing:0;font-weight:600}
+.dw-grp{min-width:0;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none;letter-spacing:0;font-weight:400;color:var(--text3)}
 .seg-btn{min-height:44px;padding:0 18px;border:none;border-radius:21px;background:transparent;color:var(--text2);font-family:'Crimson Pro',serif;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s,color .2s;-webkit-tap-highlight-color:transparent}
 .seg-btn.active{background:var(--accent);color:var(--on-accent)}
 .seg-btn:not(.active):hover{color:var(--text)}
@@ -1736,6 +1739,15 @@ button:focus-visible,.btn-sv:focus-visible,.btn-p:focus-visible,.bnbtn:focus-vis
 .dw-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .dw-title{font-size:13px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;gap:6px}
 .dw-arrow{font-size:12px;color:var(--text3)}
+/* Typografie karet Domů (5.27): nadpis 13 px verzálky, text 15 px, údaje 13 px */
+.dw-title-sm{margin-bottom:6px}
+.dw-cnt{font-size:13px;color:var(--text2);white-space:nowrap}
+.dw-text{font-size:15px;color:var(--text2);line-height:1.45}
+.dw-quote{font-size:15px;color:var(--text);line-height:1.5}
+html:not(.style-modern) .dw-quote{font-family:'Crimson Pro',serif;font-style:italic;font-size:16px}
+.dw-wr{background:linear-gradient(135deg,rgba(245,200,66,.07),rgba(224,149,74,.05));border-color:rgba(245,200,66,.25)}
+html.style-modern .dw-wr{background:var(--card);border-color:var(--border)}
+.btn-s.dw-wr-btn{margin-top:10px;min-height:44px;padding:0 14px;border-radius:8px;font-size:14px}
 .dw-pbar{height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-top:10px}
 .dw-pbar-fill{height:100%;border-radius:3px;transition:width .5s ease}
 .dw-habit-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05)}
@@ -1743,31 +1755,31 @@ button:focus-visible,.btn-sv:focus-visible,.btn-p:focus-visible,.bnbtn:focus-vis
 .dw-hcheck{width:20px;height:20px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0}
 .dw-hcheck.done{background:var(--green);border-color:var(--green);color:#1a1a1a}
 .dw-hcheck.failed{background:var(--red);border-color:var(--red);color:#fff}
-.dw-hname{flex:1;font-size:14px;color:var(--text)}
-.dw-hval{font-size:12px;color:var(--text3)}
-.dw-hfire{font-size:11px;color:#f4a435}
+.dw-hname{flex:1;font-size:15px;color:var(--text)}
+.dw-hval{font-size:13px;color:var(--text3)}
+.dw-hfire{font-size:13px;color:#f4a435}
 .dw-big{font-family:'Playfair Display',serif;font-size:32px;color:var(--accent);font-weight:700;line-height:1}
 .dw-sub{font-size:13px;color:var(--text2);margin-top:4px}
 .dw-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .dw-pill{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:5px 12px;font-size:13px;color:var(--text2)}
 .dw-pill b{color:var(--text)}
-.dw-entry-preview{font-size:13px;color:var(--text2);line-height:1.5;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dw-entry-preview{font-size:15px;color:var(--text2);line-height:1.5;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dw-entry-title{font-size:15px;font-weight:600;color:var(--text)}
 .dw-entry-mood{font-size:18px;margin-right:6px}
 .dw-goal-row{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .dw-goal-row:last-child{border-bottom:none;padding-bottom:0}
-.dw-goal-top{display:flex;justify-content:space-between;margin-bottom:5px;font-size:14px}
+.dw-goal-top{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:15px}
 .dw-goal-pct{font-size:13px;font-weight:700}
 .dw-ev-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .dw-ev-row:last-child{border-bottom:none;padding-bottom:0}
 .dw-ev-ico{font-size:18px;flex-shrink:0}
-.dw-ev-name{flex:1;font-size:14px;color:var(--text);font-weight:600}
-.dw-ev-date{font-size:12px;color:var(--text2)}
-.dw-ev-badge{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;white-space:nowrap;background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.25)}
+.dw-ev-name{flex:1;font-size:15px;color:var(--text);font-weight:600}
+.dw-ev-date{font-size:13px;color:var(--text2)}
+.dw-ev-badge{font-size:12px;padding:2px 8px;border-radius:20px;font-weight:600;white-space:nowrap;background:rgba(255,107,107,.15);color:var(--red);border:1px solid rgba(255,107,107,.25)}
 .dw-shop-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px;color:var(--text)}
 .dw-shop-row:last-child{border-bottom:none}
 .dw-shop-done{text-decoration:line-through;color:var(--text3)}
-.dw-empty{font-size:13px;color:var(--text3);font-style:italic;padding:4px 0}
+.dw-empty{font-size:15px;color:var(--text2);font-style:italic;padding:4px 0}
 .dw-2col{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .dw-mini{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center;cursor:pointer;transition:all .2s}
 .dw-mini:hover{border-color:var(--accent2)}
@@ -1955,8 +1967,8 @@ button.tk-chip{cursor:pointer}
 .tk-es{font-size:14px;color:var(--text2);margin:6px 0 8px}
 .tk-exs{display:flex;flex-wrap:wrap;gap:6px}
 .tk-ex{min-height:36px;text-align:left}
-.tk-empty{font-size:14px;color:var(--text3);padding:8px 0}
-.tk-sec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:12px 0 2px;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:20px}
+.tk-empty{font-size:15px;color:var(--text3);padding:8px 0}
+.tk-sec{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:12px 0 2px;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:20px}
 .tk-sec.over{color:var(--red)}
 .tk-secbtn{min-height:36px;padding:0 8px;margin:-8px -8px -8px 0;border:none;background:none;color:var(--text2);font-size:12px;font-weight:700;letter-spacing:0;text-transform:none;cursor:pointer;font-family:inherit}
 .tk-row{display:flex;align-items:center;gap:4px;min-height:44px;border-bottom:1px solid var(--border);transition:background 1.2s;border-radius:8px}
@@ -1969,7 +1981,7 @@ button.tk-chip{cursor:pointer}
 .tk-row.star .tk-txt{font-weight:700}
 .tk-star{margin-right:6px}
 .macts .tk-del{flex:0 0 auto}
-.tk-meta{font-size:12px;color:var(--text2);white-space:nowrap;flex-shrink:0}
+.tk-meta{font-size:13px;color:var(--text2);white-space:nowrap;flex-shrink:0}
 .tk-meta.over{color:var(--red)}
 .tk-grp{font-size:14px;flex-shrink:0}
 .tk-row.flash{background:var(--card2);transition:none}
@@ -2024,7 +2036,7 @@ button.tk-chip{cursor:pointer}
 .gl-dot.now{border-color:var(--accent)}
 .gl-streak{grid-column:8;grid-row:1/3;padding-left:8px;font-size:13px;font-weight:700;color:var(--text2);white-space:nowrap}
 .gl-streak:empty{padding:0}
-.cl-due{display:block;font-size:12px;color:var(--text2);margin-top:2px}
+.cl-due{display:block;font-size:13px;color:var(--text2);margin-top:2px}
 .cl-due.over{color:var(--red)}
 .cl-clear-many{font-weight:700;color:var(--text2)}
 .cal-cell-tk{font-size:10px;line-height:1}
@@ -4089,6 +4101,26 @@ html.style-modern.style-clean #habits-shared{display:none}
 .cl-tpl-b{display:flex;flex-direction:column;min-width:0}
 .cl-tpl-n{font-size:14px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
 .cl-tpl-c{font-size:12px;color:var(--text2)}
+/* Vlastní předlohy (5.27): odkaz na správu, seznam předloh, úprava položek */
+.cl-tpl-edit{display:block;min-height:44px;margin:10px 0 0;padding:0;background:none;border:none;color:var(--accent-text,var(--accent));font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cl-tm{max-height:none}
+.cl-tm-list,.cl-ted-list{list-style:none;margin:0 0 4px;padding:0;display:flex;flex-direction:column;gap:6px}
+.cl-tm-row{display:flex;align-items:center;gap:8px;min-height:56px;padding:6px 6px 6px 12px;background:var(--card2);border:1px solid var(--border);border-radius:12px}
+.cl-tm-row .cl-tpl-b{flex:1}
+.cl-tm-btn{flex:none;min-height:44px;padding:0 14px;font-size:15px}
+.cl-tm-del{flex:none;font-size:22px;line-height:1}
+.cl-tm-empty{font-size:14px;color:var(--text2);line-height:1.45;margin:0 0 10px}
+.cl-ted-row{display:flex;align-items:center;gap:2px}
+.cl-ted-inp{flex:1;min-width:0;min-height:44px;font-size:16px}
+.cl-ted-row .lp-ibtn{flex:none;font-size:18px}
+.cl-ted-row .lp-ibtn:disabled{opacity:.35;cursor:default}
+.cl-ted-add{display:flex;gap:8px;margin-top:8px}
+.cl-ted-add .btn-s{flex:none;min-height:44px}
+.cl-ted-del{color:var(--red)}
+.cl-save-tpl{white-space:nowrap}
+.cl-ov-st{margin:10px 0 0;font-size:14px;color:var(--text);font-weight:600;line-height:1.4}
+.cl-ov-st[hidden]{display:none}
+.cl-tpls+.cl-tpl-h,.cl-tm-list+.cl-tpl-h,.cl-tm-empty+.cl-tpl-h{margin-top:16px}
 html.style-modern.style-clean .shop-who-chip{border:1.5px solid var(--control);background:var(--bg);color:var(--text);font:500 14px var(--m-f)}
 html.style-modern.style-clean .shop-who-chip:has(.lp-mb){padding-left:8px}
 html.style-modern.style-clean .shop-who-chip.sel{border:2px solid var(--accent);background:var(--accent-soft);color:var(--text);font-weight:600}
@@ -4097,6 +4129,10 @@ html.style-modern.style-clean .shop-buy{font-size:14px;gap:4px;max-width:120px}
 html.style-modern.style-clean .shop-buy .ic-lpc .ic{width:16px;height:16px}
 html.style-modern.style-clean .cl-tpl{background:var(--card);border:1px solid var(--border);font-family:var(--m-f)}
 html.style-modern.style-clean .cl-tpl-c{font-size:13px}
+html.style-modern.style-clean .cl-tm-row{background:none;border:none;border-bottom:1px solid var(--border);border-radius:0;padding:6px 0}
+html.style-modern.style-clean .cl-tm-empty{font-size:var(--fs-sm)}
+html.style-modern.style-clean .cl-tpl-em{display:none} /* bez emoji v ovládání */
+html.style-modern.style-clean .cl-tpl-edit{font-size:var(--fs-md)}
 html.style-modern.style-clean .cl-tpl-h{font-size:14px}
 .lp-legal.lp-operator{margin:2px 0 0;color:var(--text2)}
 html.style-modern .lp-legal.lp-operator{color:var(--text2)}
@@ -4158,8 +4194,8 @@ html.style-modern.style-clean .lp-emo,html.style-modern.style-clean .lp-emo-pick
 .bd-hd{display:flex;align-items:center;gap:8px;min-width:0}
 .bd-pin{color:var(--accent-text,var(--accent));display:inline-flex}
 .bd-pin .ic{width:16px;height:16px}
-.bd-who{min-width:0;font-size:14px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bd-tx{margin:4px 0 0;font-size:16px;line-height:1.45;color:var(--text);white-space:pre-line;overflow-wrap:anywhere}
+.bd-who{min-width:0;font-size:13px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-tx{margin:4px 0 0;font-size:15px;line-height:1.45;color:var(--text);white-space:pre-line;overflow-wrap:anywhere}
 .bd-tx.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .bd-ft{display:flex;align-items:center;gap:4px;margin-top:2px}
 .bd-sp{flex:1}
@@ -4167,6 +4203,9 @@ html.style-modern.style-clean .lp-emo,html.style-modern.style-clean .lp-emo-pick
 .bd-likes .ic{width:16px;height:16px}
 .bd-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .bd-acts .btn-s{min-height:44px}
+.bd-cmp{padding-top:10px;padding-bottom:10px}
+.bd-cmp .dw-head{margin-bottom:0;gap:12px}
+.bd-cmp .bd-write{flex:none;min-height:44px;padding:0 16px}
 .bd-st{margin:6px 0}
 .bd-feed{margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
 .bd-feed-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
@@ -4354,6 +4393,11 @@ html.style-modern.style-clean .dw-hname{font-size:var(--fs-md)}
 html.style-modern.style-clean .dw-hfire{font-weight:var(--fw)!important;white-space:nowrap}
 html.style-modern.style-clean .dw-pill{background:none;border:1px solid var(--border2);font-size:var(--fs-sm)}
 html.style-modern.style-clean .dw-mini{border-radius:12px}
+/* škála karet Domů (5.27) v Čistém: text 16 px, údaje 14 px */
+html.style-modern.style-clean .bd-tx,html.style-modern.style-clean .dw-entry-preview,html.style-modern.style-clean .dw-ev-name,html.style-modern.style-clean .dw-empty,
+html.style-modern.style-clean .dw-text,html.style-modern.style-clean .dw-quote{font-size:var(--fs-md)}
+html.style-modern.style-clean .bd-who,html.style-modern.style-clean .dw-cnt,html.style-modern.style-clean .dw-ev-date{font-size:var(--fs-sm)}
+html.style-modern.style-clean .dw-title-sm{margin-bottom:var(--s2)}
 /* widget pitného režimu: pilulky 44 px s ikonou */
 html.style-modern.style-clean .wt-dw-row{gap:var(--s2)}
 html.style-modern.style-clean .wt-dw-num{font-size:var(--fs-md);font-weight:var(--fw-b)}
@@ -4447,9 +4491,9 @@ html.style-modern.style-clean .dw-head{gap:var(--s3)}
 html.style-modern.style-clean .dw-head>.dw-title+div,html.style-modern.style-clean .dw-head>.dw-title+span{flex:none}
 /* 5.27 kolo 2: emoji v ovládání → čárová ikona (span.lp-tic ze syncTitleEm), horní navigace na počítači */
 html.style-modern.style-clean .lp-tic{display:inline-flex;align-items:center;vertical-align:-.2em;margin-right:.4em;flex:none}
-html.style-modern.style-clean :is(.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip,.habit-streak-fire,.habit-group-emoji,.cta-tip-em,.invite-hint-em) .lp-tic{margin-right:0}
+html.style-modern.style-clean :is(.ev-del,.ev-act,.ev-tm,.xc-ev-ico,.shop-mic,.cl-inp-photo-label,.hb-skip,.habit-streak-fire,.habit-group-emoji,.cta-tip-em,.invite-hint-em) .lp-tic{margin-right:0}
 html.style-modern.style-clean .lp-tic .ic{width:1.15em;height:1.15em;min-width:16px;min-height:16px}
-html.style-modern.style-clean :is(.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip) .lp-tic .ic{width:20px;height:20px}
+html.style-modern.style-clean :is(.ev-del,.ev-act,.shop-mic,.cl-inp-photo-label,.hb-skip) .lp-tic .ic{width:20px;height:20px}
 html.style-modern.style-clean :is(.ev-del,.hb-skip,.cl-inp-photo-label){color:var(--text2)}
 html.style-modern.style-clean .nbtn:has(.bnm-ic)>span:first-child{display:none}
 html.style-modern.style-clean .nbtn .bnm-ic .ic{width:18px;height:18px}
