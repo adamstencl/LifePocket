@@ -2766,6 +2766,8 @@ async function deleteUserActivity(gid, uid) {
   await deleteWhere(db.collection(`families/${gid}/shared`), 'ownerUid', uid);
   await deleteWhere(db.collection(`families/${gid}/reactions`), 'uid', uid);
   await deleteWhere(db.collection(`families/${gid}/reactions`), 'to', uid);
+  // Vzkazy na nástěnce (5.26): jeho vzkazy pryč, i ve skupinách, které opustil nebo odkud byl odebrán
+  await deleteWhere(db.collection(`families/${gid}/board`), 'uid', uid);
   // Příspěvky ve společných výzvách (p.<uid>); výzvy, které založil, zůstávají skupině (bez jména, jen uid zakladatele)
   const chs = await db.collection(`families/${gid}/challenges`).where(new FieldPath('p', uid, 'n'), '>=', 0).get();
   for (const d of chs.docs) await d.ref.update(new FieldPath('p', uid), FieldValue.delete());

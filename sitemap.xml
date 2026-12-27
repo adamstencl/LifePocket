@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://lifepocket.app/</loc></url>
+  <url>
+    <loc>https://lifepocket.app/o-aplikaci/</loc>
+    <xhtml:link rel="alternate" hreflang="cs" href="https://lifepocket.app/o-aplikaci/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://lifepocket.app/o-aplikaci/en/"/>
+  </url>
+  <url>
+    <loc>https://lifepocket.app/o-aplikaci/en/</loc>
+    <xhtml:link rel="alternate" hreflang="cs" href="https://lifepocket.app/o-aplikaci/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://lifepocket.app/o-aplikaci/en/"/>
+  </url>
+  <url><loc>https://lifepocket.app/o-aplikaci/seznam-darku/</loc></url>
+  <url><loc>https://lifepocket.app/o-aplikaci/planovani-jidel/</loc></url>
+  <url><loc>https://lifepocket.app/o-aplikaci/nakup-ve-dvou/</loc></url>
+  <url><loc>https://lifepocket.app/privacy.html</loc></url>
+  <url><loc>https://lifepocket.app/privacy-en.html</loc></url>
+  <url><loc>https://lifepocket.app/terms.html</loc></url>
+  <url><loc>https://lifepocket.app/terms-en.html</loc></url>
+  <url><loc>https://lifepocket.app/cookies.html</loc></url>
+  <url><loc>https://lifepocket.app/cookies-en.html</loc></url>
+</urlset>

@@ -301,4 +301,6 @@ LANGUAGE RULE: Write the reason ONLY in English, even if the entry is in another
   'aip.ctx.fin.prev': '; last month left {left}',
   'aip.ctx.fin.top': '; top: {list}',
   'aip.ctx.fin.wish': '; wishlist: {total} in total (number of items: {n})',
+  'aip.ctx.fin.subs': '; subscriptions: {total} a month (count: {n})',
+  'aip.ctx.fin.save': '; savings goals: {n}, on average {pct} % saved',
 };

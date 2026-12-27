@@ -317,4 +317,6 @@ PRAVIDLO JAZYK: Vysvětlení piš VÝHRADNĚ česky. ZAKÁZÁNO použít jakéko
   'aip.ctx.fin.prev': '; minulý měsíc zbylo {left}',
   'aip.ctx.fin.top': '; nejvíc: {list}',
   'aip.ctx.fin.wish': '; Chceme koupit: celkem {total} (počet věcí: {n})',
+  'aip.ctx.fin.subs': '; předplatná: {total} měsíčně (počet: {n})',
+  'aip.ctx.fin.save': '; spořicí cíle: {n}, průměrně naspořeno {pct} %',
 };

@@ -3,3 +3,4 @@
 'use strict';
 require('./pichacky.test.js');
 require('./pichacky-push.test.js');
+require('./delete-account.test.js');

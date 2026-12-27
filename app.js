@@ -69,8 +69,19 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.25';
+const APP_VERSION = '5.26';
 const CHANGELOG = [
+  { v:'5.26', items:[
+    '📌 Vzkazy pro skupinu: krátký vzkaz na nástěnku (na přehledu a v aktivitě skupiny), s platností do dne, připnutím a palcem nahoru',
+    '🔁 Služby v Úkolech: koš, myčka nebo pes se střídají mezi členy (i dětmi bez aplikace). Appka ukáže, kdo je dnes na řadě',
+    '🚗 Kroužky a odvozy: u události vybereš, kdo veze a kdo vyzvedne, ostatní se přihlásí tlačítkem Vezmu to. Nově i opakování každý týden',
+    '💳 Ve financích nové záložky Předplatná (kolik stojí měsíčně a ročně, kdy se platí) a Spoříme (cíl, termín a kolik dávat stranou)'
+  ], en:[
+    '📌 Group notes: a short note on the board (on the overview and in group activity), valid until a day you pick, pinnable, with a thumbs up',
+    '🔁 Chores in Tasks: bin, dishwasher or the dog rotate between members (kids without the app too). The app shows whose turn it is today',
+    '🚗 Clubs and rides: on an event pick who drives there and who picks up, others sign up with I’ll drive. Events can now repeat every week',
+    '💳 Finance has new tabs Subscriptions (monthly and yearly cost, next payment) and Savings (goal, date and how much to set aside)'
+  ]},
   { v:'5.25', items:[
     '🛒 Ve sdíleném nákupu u položky vybereš, kdo ji koupí (✏️ u položky). Nad seznamem pak filtr Moje, Nepřiřazené a jednotliví členové',
     '🍳 Jídelníček do nákupu sčítá: když už mouku v seznamu máš, množství se přičte (1 kg + 300 g = 1,3 kg) místo druhé položky',
@@ -2260,6 +2271,7 @@ onAuthStateChanged(auth,async u=>{
     unsubAllGroupMeals(); mealViewSel=undefined; unsubAllGroupChecks();
     unsubAllGroupPets(); pets=[]; _petsReady=false; petSel=undefined; // Mazlíček (4.94)
     finReset(); // Finance (5.15)
+    gcReset(); // nástěnka a služby (5.26)
     Object.values(unsubExtraGroupDocs).forEach(u=>u&&u());
     Object.values(unsubExtraGroupCals).forEach(u=>u&&u());
     unsub=null; unsubHabits=null; unsubLogs=null;
@@ -5265,9 +5277,10 @@ function renderEvList(){
         ?fmtDate(ev._start||ev.date,'dM')+' – '+fmtDate(ev._end||ev.dateEnd,'dM')
         :fmtDate(ev._date,'wdm'))+(okEvTime(ev.time)?' · '+esc(ev.time):'')+(ev.repeat==='yes'?' · '+tH('cal.yearly'):'')+'</div>'
       +(author?'<div class="ev-author">👤 '+esc(author)+'</div>':'')
+      +evXtraLines(ev)
       +'</div>'
       +'<button type="button" class="ev-del" data-a0="'+esc(ev.id)+'" aria-label="'+tH('a11y.delName',{name:ev.name})+'" onclick="delEvent(this.dataset.a0)">🗑️</button>'
-      +'</div>';
+      +'</div>'+drvBtnsHTML(ev,'ev-drv-acts');
   }).join('');
   if(fk){
     const same=[...container.querySelectorAll('button[data-a1]')].find(b=>b.className===fk.c&&b.dataset.a0===fk.a0&&b.dataset.a1===fk.a1);
@@ -6248,7 +6261,8 @@ window.openEditEvent = function(ev) {
   }
   document.getElementById('m-event').querySelector('.mtitle').textContent = t('cal.editTitle');
   updateEvShareUI(!!(ev.shared), ev.groupId || (ev.shared ? familyId : null));
-  evMoreOpen(selEvType_val !== 'event' || ev.repeat === 'yes' || !!ev.dateEnd);
+  _evEditSrc = ev;
+  evMoreOpen(selEvType_val !== 'event' || ev.repeat === 'yes' || !!ev.dateEnd || !!ev.drv || !!ev.ser);
   om('m-event');
   setTimeout(() => document.getElementById('ev-name-inp')?.focus(), 100);
 };
@@ -6284,16 +6298,218 @@ window.calEmptyBday=()=>{
 function evMoreOpen(open) {
   const d = document.getElementById('ev-more');
   if(d) d.open = !!open;
+  evXtraInit(editingEventId ? _evEditSrc : null); // odvoz a týdenní opakování (5.26)
   evMoreSync();
 }
 window.evMoreSync = function() {
   const el = document.getElementById('ev-more-sum');
   if(!el) return;
   const parts = [getEvIcon(selEvType_val) + ' ' + getEvLabel(selEvType_val)];
-  if(document.getElementById('ev-repeat-inp')?.value === 'yes') parts.push(t('cal.yearly'));
+  const rv = document.getElementById('ev-repeat-inp')?.value;
+  if(rv === 'yes') parts.push(t('cal.yearly'));
+  else if(rv === 'week') parts.push(t('cal.rep.weekS'));
+  if(_evDrv?.on) parts.push(t('cal.drv'));
   if(document.getElementById('ev-share-row')?.style.display !== 'none') parts.push(evShareLabel(selEvShareGroupId));
   el.textContent = parts.join(' · ');
 };
+
+// ── Kroužky a odvozy (5.26): Kdo veze / Kdo vyzvedne a týdenní opakování ──
+// drv: {to, toN, back, backN}: to/back = uid člena, '' = zatím nikdo, '-' = není potřeba; toN/backN = jméno pro zobrazení (i po odchodu člena).
+// Týdenní série = samostatné dokumenty (repeat 'no', pole ser {id, n, of}): připomínky cronu fungují beze změny, každý termín má vlastní odvoz.
+const DRV_NO = '-', SER_MAX = 26;
+let _evDrv = null, _evEditSrc = null;
+function drvNorm(d) {
+  if(!d || typeof d !== 'object') return null;
+  const v = x => (typeof x === 'string' && x.length <= 128 ? x : '');
+  return {to: v(d.to), toN: cutName(gcCtl(d.toN), 40), back: v(d.back), backN: cutName(gcCtl(d.backN), 40)};
+}
+const evCalGid = ev => (ev?.shared ? (ev.groupId || familyId || '') : '');
+function drvWho(gid, uid, fb) { return uid === CU?.uid ? '' : ((gid && mbName(gid, uid, '')) || fb || t('grp.member')); }
+// „Veze Jana, vyzvedne Adam“ / „Vezeš ty“ / „Kdo veze? Zatím nikdo“ (prázdné = bez odvozu)
+function drvLine(ev) {
+  const d = drvNorm(ev?.drv);
+  if(!d) return '';
+  const gid = evCalGid(ev) || familyId, p = [];
+  const one = (slot, who, fb) => (who === DRV_NO ? null : !who ? t('cal.drv.' + slot + 'None') : who === CU?.uid ? t('cal.drv.' + slot + 'Me') : t('cal.drv.' + slot + 'L', {name: drvWho(gid, who, fb)}));
+  [one('to', d.to, d.toN), one('back', d.back, d.backN)].forEach(x => { if(x) p.push(x); });
+  const s = p.join(', ');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+}
+const drvMissing = ev => { const d = drvNorm(ev?.drv); return !!d && (d.to === '' || d.back === ''); };
+// „Vezmu to“ / „Vyzvednu“ (a odhlášení) jen u skupinové události ve sdíleném kalendáři; tlačítka vedle karty, ne uvnitř
+function drvBtnsHTML(ev, cls = '') {
+  const d = drvNorm(ev?.drv), gid = evCalGid(ev);
+  if(!d || !gid || !ev.id || !groupModShared(gid, 'cal') || !CU) return '';
+  const a = 'data-a0="' + esc(gid) + '" data-a1="' + esc(ev.id) + '"';
+  const b = (slot, on, key) => '<button type="button" class="btn-s drv-btn' + (on ? '' : ' drv-leave') + '" ' + a + ' data-a2="' + slot + '" data-a3="' + (on ? 1 : 0) + '" aria-label="' + tH(key + 'Aria', {name: ev.name}) + '" onclick="drvTake(this.dataset.a0,this.dataset.a1,this.dataset.a2,this.dataset.a3)">'
+    + (on ? gcIc('car', '🚗') + ' ' : '') + tH(key) + '</button>';
+  let h = '';
+  if(d.to === '') h += b('to', 1, 'cal.drv.take'); else if(d.to === CU.uid) h += b('to', 0, 'cal.drv.leaveTo');
+  if(d.back === '') h += b('back', 1, 'cal.drv.pick'); else if(d.back === CU.uid) h += b('back', 0, 'cal.drv.leaveBack');
+  return h ? '<div class="drv-acts' + (cls ? ' ' + cls : '') + '">' + h + '</div>' : '';
+}
+// Řádky pod názvem události: série a odvoz (chybějící řidič v barvě akcentu, informace je i ve slově „nikdo“)
+function evXtraLines(ev) {
+  const sl = serOk(ev?.ser) ? serLabel(ev) : '', dl = drvLine(ev);
+  return (sl ? '<div class="ev-ser lp-meta">' + gcIc('repeat', '🔁') + ' ' + esc(sl) + '</div>' : '')
+    + (dl ? '<div class="ev-drv-l lp-meta' + (drvMissing(ev) ? ' lp-soon' : '') + '">' + gcIc('car', '🚗') + ' ' + esc(dl) + '</div>' : '');
+}
+// Zápis jen svého slotu (offline fronta); souběh dvou lidí: poslední vyhraje, oba hned vidí výsledek
+window.drvTake = (gid, id, slot, on) => {
+  if(!CU || !myGroupIds().includes(gid) || !groupModShared(gid, 'cal') || (slot !== 'to' && slot !== 'back')) return;
+  const ev = getAllFamilyEvents().find(e => e.id === id && (e.groupId || familyId) === gid);
+  if(!ev) return;
+  const yes = +on === 1, v = yes ? CU.uid : '', n = yes ? gcMyName() : '';
+  updateDoc(doc(db, 'families', gid, 'events', id), {['drv.' + slot]: v, ['drv.' + slot + 'N']: n})
+    .catch(e => toast(e?.code === 'not-found' ? t('cal.evGone') : '⚠️ ' + userErr(e, 'calendar')));
+  if(yes) logGroupActivity(gid, 'cal', 'edit', gaTitle(ev.name || '', t(slot === 'to' ? 'cal.drv.actTo' : 'cal.drv.actBack')), 1, ev.date ? {ref: ev.date} : null);
+  toast(t(yes ? (slot === 'to' ? 'cal.drv.tookTo' : 'cal.drv.tookBack') : 'cal.drv.left'));
+};
+// Rozpis série: každý týden od date do until (včetně), nejvýš 26 termínů; datum přes kalendář (letní čas nevadí)
+function serDates(date, until) {
+  if(!isDS(date)) return [];
+  if(!isDS(until) || until < date) return [date];
+  const [y, m, d] = date.split('-').map(Number), out = [];
+  for(let k = 0; k < SER_MAX; k++) { const x = toDS(new Date(y, m - 1, d + 7 * k)); if(x > until) break; out.push(x); }
+  return out;
+}
+const serMaxUntil = date => toDS(new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8) + 7 * (SER_MAX - 1)));
+const serOk = s => (s && typeof s === 'object' && typeof s.id === 'string' && GC_ID_RE.test(s.id) ? s : null);
+// Výchozí „do“: 30. 6. (konec školního roku), když je aspoň za 4 týdny (dál než limit = limit), jinak +3 měsíce
+function serUntilDef(date) {
+  const y = +date.slice(0, 4), m = +date.slice(5, 7), max = serMaxUntil(date);
+  const jun = (m <= 6 ? y : y + 1) + '-06-30', p3 = toDS(new Date(y, m - 1 + 3, +date.slice(8)));
+  const c = chrDiff(date, jun) >= 28 ? (jun > max ? max : jun) : p3;
+  return c > max ? max : c;
+}
+// Termíny stejné série ve stejném kalendáři (osobní / skupina), podle data
+function serEvents(ev) {
+  const s = serOk(ev?.ser);
+  if(!s) return [];
+  const gid = evCalGid(ev), pool = gid ? getAllFamilyEvents().filter(e => (e.groupId || familyId) === gid) : events;
+  return pool.filter(e => serOk(e.ser)?.id === s.id && isDS(e.date)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+const serText = (date, last) => t('cal.weekly.' + chrDow(date), {date: fmtDate(last, 'dM')});
+function serLabel(ev) { const all = serEvents(ev); return all.length ? serText(ev.date, all[all.length - 1].date) : ''; }
+// Výběr ze tří možností (jen tento / i další / zrušit) ve stejném okně jako lpConfirm
+function lpChoice(msg, choices) {
+  return new Promise(res => {
+    document.getElementById('lp-ask')?._cancel?.();
+    const ov = document.createElement('div');
+    ov.id = 'lp-ask'; ov.className = 'di-ov';
+    ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'lp-ask-m');
+    ov.innerHTML = '<div class="modal di-card lp-ask"><div class="lp-ask-m" id="lp-ask-m">' + esc(msg) + '</div><div class="lp-ask-ch">'
+      + choices.map(([v, l]) => '<button type="button" class="btn-s lp-ask-c" data-v="' + esc(v) + '">' + esc(l) + '</button>').join('')
+      + '<button type="button" class="btn-s lp-ask-c lp-ask-x" data-v="">' + tH('common.cancel') + '</button></div></div>';
+    const prev = document.activeElement;
+    const done = v => { if(!ov.isConnected) return; ov.remove(); try { if(prev?.isConnected) prev.focus({preventScroll: true}); } catch(e) {} res(v || null); };
+    ov._cancel = () => done(null);
+    ov.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if(b) done(b.dataset.v); else if(e.target === ov) done(null); });
+    ov.addEventListener('keydown', e => { if(e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } });
+    document.body.appendChild(ov);
+    ov.querySelector('[data-v]')?.focus();
+  });
+}
+const evSerAsk = kind => lpChoice(t(kind === 'del' ? 'cal.ser.qDel' : 'cal.ser.q'), [['one', t('cal.ser.one')], ['next', t('cal.ser.next')]]);
+// Formulář: stav odvozu a opakování při každém otevření (evMoreOpen)
+function evXtraInit(ev) {
+  const d = ev ? drvNorm(ev.drv) : null, ser = ev ? serOk(ev.ser) : null;
+  _evDrv = d ? {on: true, ...d} : {on: false, to: '', toN: '', back: '', backN: ''};
+  const ri = document.getElementById('ev-repeat-inp'), si = document.getElementById('ev-ser-info'), ur = document.getElementById('ev-until-inp');
+  if(ri) { ri.disabled = !!ser; if(ser) ri.value = 'week'; }
+  if(si) { si.hidden = !ser; si.textContent = ser ? serLabel(ev) : ''; }
+  if(ur) ur.value = '';
+  evRepSync(); evDrvRender();
+}
+window.evRepSync = () => {
+  const ri = document.getElementById('ev-repeat-inp'), row = document.getElementById('ev-until-row');
+  const wk = ri?.value === 'week' && !ri.disabled;
+  if(row) row.hidden = !wk;
+  const er = document.getElementById('ev-end-date-row'); // nová týdenní série: bez pole „Do“ (konec se u série neukládá)
+  if(er) er.style.display = !wk && evHasEnd(selEvType_val) ? '' : 'none';
+  if(wk) {
+    const ur = document.getElementById('ev-until-inp'), date = document.getElementById('ev-date-inp')?.value || toDS();
+    if(ur && isDS(date)) { const max = serMaxUntil(date); ur.min = date; ur.max = max; if(!ur.value || ur.value < date || ur.value > max) ur.value = serUntilDef(date); }
+  }
+  window.evMoreSync?.();
+};
+// Členové k výběru: sdílená událost → její skupina, osobní → hlavní skupina (ostatní to uvidí, jen když je událost ve skupině)
+function evDrvGid() {
+  if(selEvShare && selEvShareGroupId) return groupModShared(selEvShareGroupId, 'cal') ? selEvShareGroupId : null;
+  return familyId && myGroupIds().includes(familyId) ? familyId : null;
+}
+function evDrvRender() {
+  const box = document.getElementById('ev-drv-box');
+  if(!box) return;
+  const gid = evDrvGid(), d = _evDrv;
+  if(!d || (!gid && !d.on)) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const mem = gid ? shopMembers(gid) : [], hadF = box.contains(document.activeElement) ? document.activeElement.id : '';
+  const row = (slot, lbl) => {
+    const cur = d[slot], opts = [['', t('cal.drv.none')], [DRV_NO, t('cal.drv.no')], ...mem.map(m => [m.uid, m.uid === CU?.uid ? t('cal.drv.me') : m.name])];
+    if(cur && cur !== DRV_NO && !mem.some(m => m.uid === cur)) opts.push([cur, d[slot + 'N'] || t('grp.member')]); // odešlý člen: uložené jméno
+    return '<div class="flbl" id="ev-drv-' + slot + '-l">' + lbl + '</div><div class="lp-chips" role="radiogroup" aria-labelledby="ev-drv-' + slot + '-l">'
+      + opts.map(([v, l]) => '<button type="button" class="lp-chip" role="radio" aria-checked="' + (v === cur) + '" data-a0="' + slot + '" data-a1="' + esc(v) + '" onclick="evDrvPick(this.dataset.a0,this.dataset.a1)">' + esc(l) + '</button>').join('') + '</div>';
+  };
+  let h = '<label class="lp-check"><input type="checkbox" id="ev-drv-on"' + (d.on ? ' checked' : '') + ' onchange="evDrvOn(this.checked)"><span>' + gcIc('car', '🚗') + ' ' + tH('cal.drv') + '</span></label>';
+  if(d.on) { h += row('to', tH('cal.drv.to')) + row('back', tH('cal.drv.back')); if(!(selEvShare && selEvShareGroupId)) h += '<p class="lp-meta">' + tH('cal.drv.hint') + '</p>'; }
+  box.innerHTML = h;
+  if(hadF) document.getElementById(hadF)?.focus({preventScroll: true});
+}
+window.evDrvOn = v => { if(!_evDrv) return; _evDrv.on = !!v; evDrvRender(); window.evMoreSync?.(); };
+window.evDrvPick = (slot, v) => {
+  if(!_evDrv || (slot !== 'to' && slot !== 'back') || typeof v !== 'string') return;
+  const gid = evDrvGid(), m = gid ? shopMembers(gid).find(x => x.uid === v) : null;
+  _evDrv[slot] = v;
+  _evDrv[slot + 'N'] = v === '' || v === DRV_NO ? '' : m ? (v === CU?.uid ? gcMyName() : cutName(m.name, 40)) : (_evDrv[slot + 'N'] || '');
+  evDrvRender();
+  document.querySelector('#ev-drv-box .lp-chip[data-a0="' + slot + '"][aria-checked="true"]')?.focus();
+};
+function evDrvOut() { const d = _evDrv; return d && d.on ? {to: d.to, toN: cutName(d.toN, 40), back: d.back, backN: cutName(d.backN, 40)} : null; }
+// Úprava „i všechny další“: stejné pole všem dalším termínům, datum posunuté o stejný počet dní;
+// odvoz jen když se v tomto termínu změnil (jinak si každý termín nechá svůj)
+async function evSerUpdate(gid, orig, f, drv) {
+  const list = serEvents(orig).filter(e => e.date >= orig.date), delta = chrDiff(orig.date, f.date);
+  const drvChanged = JSON.stringify(drvNorm(orig.drv)) !== JSON.stringify(drv);
+  const b = writeBatch(db);
+  list.forEach(e => {
+    const u = {...f, date: addDays(e.date, delta)};
+    if(typeof f.dateEnd === 'string' && isDS(f.dateEnd)) u.dateEnd = addDays(u.date, chrDiff(f.date, f.dateEnd)); // délka vícedenní události zůstane
+    if(e.id === orig.id || drvChanged) u.drv = drv ? {...drv} : deleteField();
+    b.update(gid ? doc(db, 'families', gid, 'events', e.id) : doc(db, 'users', CU.uid, 'events', e.id), u);
+  });
+  b.commit().catch(e => toast(e?.code === 'not-found' ? t('cal.evGone') : '⚠️ ' + userErr(e, 'calendar')));
+  return list.length;
+}
+// Nová série (nebo převod jednorázové události na týdenní): dávka dokumentů s polem ser
+function evSerCreate(gid, ev, dates, keepId) {
+  const sid = genId(), b = writeBatch(db), col = gid ? collection(db, 'families', gid, 'events') : collection(db, 'users', CU.uid, 'events');
+  dates.forEach((d, k) => {
+    const data = {...ev, date: d, repeat: 'no', ser: {id: sid, n: k + 1, of: dates.length}};
+    delete data.dateEnd;
+    // převod existující události: chybějící čas a odvoz smazat (jinak by zůstaly staré)
+    if(k === 0 && keepId) b.update(doc(col, keepId), {...data, dateEnd: deleteField(), time: data.time || deleteField(), drv: data.drv || deleteField()});
+    else b.set(doc(col), data);
+  });
+  b.commit().catch(e => toast(t('common.saveFailed', {err: userErr(e, 'calendar')})));
+}
+// Smazání „tento a další“ se Zpět (obnoví stejné dokumenty)
+function evSerDel(ev) {
+  const gid = evCalGid(ev), list = serEvents(ev).filter(e => e.date >= ev.date), uid = CU.uid;
+  if(!list.length) return;
+  const ref = e => (gid ? doc(db, 'families', gid, 'events', e.id) : doc(db, 'users', uid, 'events', e.id));
+  const b = writeBatch(db);
+  list.forEach(e => b.delete(ref(e)));
+  b.commit().catch(e => toast('⚠️ ' + userErr(e, 'calendar')));
+  if(gid) logGroupActivity(gid, 'cal', 'del', gaTitle(ev.name || '', serText(ev.date, list[list.length - 1].date)), 1, {ref: ev.date});
+  undoNote(tN('cal.ser.deleted', list.length, {name: cutName(ev.name || '', 40)}), () => {
+    if(gid && !groupModShared(gid, 'cal')) { toast(t('cal.grpGone')); return; }
+    const r = writeBatch(db);
+    list.forEach(e => r.set(ref(e), undoData(e)));
+    toast(t('undo.done'));
+    return r.commit();
+  });
+}
 
 // ── Vlastní typy událostí ──────────────────────────────────────────────────
 function renderEvTypeButtons(){
@@ -6381,26 +6597,37 @@ window.selEvType=(t,btn)=>{
   if(er) er.style.display=evHasEnd(t)?'block':'none';
   // Nové narozeniny: předvolit opakování každý rok
   if(t==='birthday'&&!editingEventId){ const ri=document.getElementById('ev-repeat-inp'); if(ri) ri.value='yes'; }
-  window.evMoreSync();
+  window.evRepSync(); // i pole „Opakovat do“ (5.26)
 };
 
 window.saveEvent=()=>guardSave('ev','#m-event .btn-p[onclick="saveEvent()"]',saveEventImpl);
 async function saveEventImpl(){
   const name=document.getElementById('ev-name-inp').value.trim();
   const date=document.getElementById('ev-date-inp').value;
-  const repeat=document.getElementById('ev-repeat-inp').value;
+  const repEl=document.getElementById('ev-repeat-inp'), repRaw=repEl.value;
+  // Týdenní (5.26): série samostatných jednorázových termínů; u termínu ze série se opakování nemění (select je zamčený)
+  const weekly=repRaw==='week'&&!repEl.disabled, repeat=repRaw==='yes'?'yes':'no';
   const timeRaw=evHasTime(selEvType_val)?(document.getElementById('ev-time-inp')?.value||''):'';
   const time=okEvTime(timeRaw)?timeRaw:null;
-  const dateEnd=evHasEnd(selEvType_val)?(document.getElementById('ev-end-date-inp')?.value||null):null;
+  const dateEnd=weekly?null:(evHasEnd(selEvType_val)?(document.getElementById('ev-end-date-inp')?.value||null):null);
   if(!name){toast(t('common.nameReq'));return;}
   if(!date){toast(t('cal.dateReq'));return;}
   if(dateEnd&&dateEnd<date){toast(t('cal.endBad'));return;}
+  let dates=null;
+  if(weekly){
+    const u=document.getElementById('ev-until-inp')?.value||'';
+    if(!isDS(u)||u<date){ toast(t('cal.rep.untilBad')); document.getElementById('ev-until-inp')?.focus(); return; }
+    dates=serDates(date,u>serMaxUntil(date)?serMaxUntil(date):u);
+  }
+  const drv=evDrvOut();
   actDay('calendar'); // aktivní den (jednoduchý režim, 4.69)
   const ev={name,date,type:selEvType_val,repeat,createdAt:new Date().toISOString(),addedBy:CU.uid};
   if(time) ev.time=time;
   if(dateEnd) ev.dateEnd=dateEnd;
+  if(drv) ev.drv=drv;
   const tMeta=evTypeMeta(selEvType_val); // vlastní typ: název a ikona i pro ostatní ve skupině
   if(tMeta) Object.assign(ev,tMeta);
+  const offQ=navigator.onLine===false; // série offline: uloží se z fronty
   if(editingEventId) {
     // Cíl úpravy = skupina zachycená při otevření; nesdílí-li už kalendář, neukládat (žádná osobní kopie se stejným ID)
     const editGroupId = editingEventGid;
@@ -6418,25 +6645,52 @@ async function saveEventImpl(){
     // Zápis bez čekání (offline by visel), chyba jen toastem
     // updateDoc (5.08): událost smazaná jinde (jiný člen, druhé zařízení) se úpravou nevzkřísí
     const evErr = e => toast(e?.code === 'not-found' ? t('cal.evGone') : '⚠️ '+userErr(e,'událost'));
-    if(editGroupId) {
-      updateDoc(doc(db,'families',editGroupId,'events',editingEventId), evUpdate).catch(evErr);
+    const editId = editingEventId;
+    if(orig && serOk(orig.ser)) {
+      // Termín ze série: jen tento, nebo i všechny další (okno nad formulářem; Zrušit = formulář zůstane)
+      const scope = await evSerAsk('edit');
+      if(!scope) return;
+      if(scope === 'next') {
+        const {addedBy, ...f} = evUpdate;
+        evSerUpdate(editGroupId, orig, f, drv);
+        if(editGroupId) logGroupActivity(editGroupId, 'cal', 'edit', gaTitle(name, serLabel(orig) || fmtDate(date,'dm')), 1, {ref: date});
+        editingEventId = null; editingEventGid = null;
+        toast(t('cal.edited'));
+        cm('m-event');
+        return;
+      }
+    }
+    evUpdate.drv = drv || deleteField();
+    if(dates && dates.length > 1 && !(orig && serOk(orig.ser))) {
+      // Jednorázová → týdenní: tento dokument je 1. termín, další se založí
+      const {createdAt, ...base} = ev;
+      evSerCreate(editGroupId, {...base, createdAt: orig?.createdAt || createdAt, addedBy: orig?.addedBy || CU.uid}, dates, editId);
+      if(editGroupId) logGroupActivity(editGroupId, 'cal', 'edit', gaTitle(name, serText(date, dates[dates.length - 1])), 1, {ref: date});
+    } else if(editGroupId) {
+      updateDoc(doc(db,'families',editGroupId,'events',editId), evUpdate).catch(evErr);
       logGroupActivity(editGroupId, 'cal', 'edit', gaTitle(name, fmtDate(date,'dm')), 1, {ref: date});
     } else {
-      updateDoc(doc(db,'users',CU.uid,'events',editingEventId), evUpdate).catch(evErr);
+      updateDoc(doc(db,'users',CU.uid,'events',editId), evUpdate).catch(evErr);
     }
     editingEventId = null; editingEventGid = null;
-    toast(t('cal.edited'));
+    toast(t(dates && dates.length > 1 && offQ ? 'cal.ser.offline' : 'cal.edited'));
   } else {
     const gid = selEvShare ? selEvShareGroupId : null;
     if(gid) {
       // Skupina mezitím kalendář vypnula nebo jsem z ní odešel → neuložit potichu jinam
       if(!groupModShared(gid, 'cal')) { toast(t('cal.grpGone')); updateEvShareUI(false); return; }
-      setDoc(doc(collection(db,'families',gid,'events')),ev).catch(e=>toast('⚠️ '+userErr(e,'calendar')));
-      logGroupActivity(gid, 'cal', 'add', gaTitle(name, fmtDate(date,'dm')), 1, {ref: date});
-      toast(t('cal.addedTo', {to: grpLabel(gid)}));
+      if(dates && dates.length > 1) {
+        evSerCreate(gid, ev, dates, null);
+        logGroupActivity(gid, 'cal', 'add', gaTitle(name, serText(date, dates[dates.length - 1])), 1, {ref: date}); // jeden záznam za sérii
+      } else {
+        setDoc(doc(collection(db,'families',gid,'events')),ev).catch(e=>toast('⚠️ '+userErr(e,'calendar')));
+        logGroupActivity(gid, 'cal', 'add', gaTitle(name, fmtDate(date,'dm')), 1, {ref: date});
+      }
+      toast(dates && dates.length > 1 && offQ ? t('cal.ser.offline') : t('cal.addedTo', {to: grpLabel(gid)}));
     } else {
-      setDoc(doc(collection(db,'users',CU.uid,'events')),ev).catch(e=>toast(t('common.saveFailed',{err:userErr(e,'calendar')})));
-      toast(t('cal.added'));
+      if(dates && dates.length > 1) evSerCreate(null, ev, dates, null);
+      else setDoc(doc(collection(db,'users',CU.uid,'events')),ev).catch(e=>toast(t('common.saveFailed',{err:userErr(e,'calendar')})));
+      toast(t(dates && dates.length > 1 ? (offQ ? 'cal.ser.offline' : 'cal.ser.added') : 'cal.added', {n: dates ? dates.length : 1}));
     }
   }
   cm('m-event');
@@ -6445,8 +6699,15 @@ async function saveEventImpl(){
   else if(selEvType_val==='birthday') notifAskSoon('event');
 }
 
-window.delEvent=async(id)=>{
+window.delEvent=async(id,one)=>{
   if(!CU)return;
+  // Termín ze série (5.26): jen tento, nebo tento a další
+  const sev=!one&&[...events,...getAllFamilyEvents()].find(e=>e.id===id&&serOk(e.ser));
+  if(sev){
+    const c=await evSerAsk('del');
+    if(!c) return;
+    if(c==='next'){ evSerDel(sev); return; }
+  }
   // Péče o mazlíčka (4.94): smaže se i z plánu péče (jinak by se událost po dalším Hotovo vrátila)
   const pev=events.find(e=>e.id===id&&e.petId)||getAllFamilyEvents().find(e=>e.id===id&&e.petId);
   if(pev){
@@ -7002,6 +7263,7 @@ function stopSessionActivity() {
   unsubExtraGroupDocs = {}; unsubExtraGroupCals = {};
   unsubAllGroupPantries();
   finReset(); // Finance (5.15)
+  gcReset(); // nástěnka a služby (5.26)
   entryDirty = false; _chatDirty = false;  // automatické uložení zápisku a chatu nic nezapíše
   _errLogCount = ERRLOG_MAX;               // zapisovač chyb nesmí znovu založit data
 }
@@ -7092,6 +7354,8 @@ window.confirmDeleteAccount = async () => {
       }
     }
     delAccSetStatus(t('acc.del.deleting'));
+    // Vlastní vzkazy z nástěnek skupin (5.26; server je zatím nemaže), nejdéle 5 s
+    await Promise.race([Promise.all(myGroupIds().map(bdDelMine)), new Promise(r => setTimeout(r, 5000))]);
     stopSessionActivity();
     // failed-precondition se znovu neověřuje hned (popup by byl mimo klepnutí) → _forceReauth a „Zkusit znovu“
     const res = await deleteAccountFn({ confirm: 'SMAZAT', lang: LANG }); // lang: jazyk chybových zpráv serveru
@@ -11951,7 +12215,7 @@ function updateEvShareUI(isShared, gid) {
   if (editingEventId) selEvShareGroupId = isShared && gid ? gid : null;
   else selEvShareGroupId = isShared ? (gid && gs.includes(gid) ? gid : gs[0] || null) : null;
   selEvShare = !!selEvShareGroupId;
-  if (!gs.length && !selEvShare) { row.style.display = 'none'; window.evMoreSync?.(); return; }
+  if (!gs.length && !selEvShare) { row.style.display = 'none'; window.evMoreSync?.(); evDrvRender(); return; }
   row.style.display = '';
   renderEvSharePick();
 }
@@ -11965,6 +12229,7 @@ function renderEvSharePick() {
     + (editing ? '<div class="ev-share-note">'+tH('cal.f.visEdit')+'</div>' : '');
   if (hadFocus) w.querySelector('.seg-btn.active, .grp-pick')?.focus(); // fokus zůstane na výběru
   window.evMoreSync?.();
+  evDrvRender(); // členové k odvozu podle zvolené skupiny (5.26)
 }
 window.setEvShareGroup = (gid) => {
   if (editingEventId) return;
@@ -12206,6 +12471,7 @@ function resetFamilyLocal() {
   unsubGroupMeal(familyId); unsubGroupCheck(familyId); // jídelníček a checklisty (4.53)
   unsubGroupPets(familyId); // mazlíčci (4.94)
   unsubGroupFin(familyId); // finance (5.15)
+  gcUnsub(familyId); // nástěnka a služby (5.26)
   familyId = null; familyData = null;
   familyEvents = [];
   if(unsubFamily) { unsubFamily(); unsubFamily=null; }
@@ -12422,6 +12688,7 @@ window.confirmLeaveGroup = async (gid) => {
       }
     }
     leaveSetStatus(t('grp.leave.leaving'));
+    await bdDelMine(gid); // vlastní vzkazy z nástěnky pryč (5.26)
     left = isMain ? await leaveFamilyNow(gid) : await leaveExtraGroupNow(gid);
     if(!left) leaveSetStatus('');
   } finally {
@@ -13705,7 +13972,7 @@ function forgetExtraGroupLocal(gid) {
   prof.extraGroupIds = extraGroupIds;
   if(unsubExtraGroupDocs[gid]) { unsubExtraGroupDocs[gid](); delete unsubExtraGroupDocs[gid]; }
   if(unsubExtraGroupCals[gid]) { unsubExtraGroupCals[gid](); delete unsubExtraGroupCals[gid]; }
-  unsubGroupShop(gid); unsubGroupMeal(gid); unsubGroupCheck(gid); unsubGroupPantry(gid); unsubGroupPets(gid); unsubGroupFin(gid);
+  unsubGroupShop(gid); unsubGroupMeal(gid); unsubGroupCheck(gid); unsubGroupPantry(gid); unsubGroupPets(gid); unsubGroupFin(gid); gcUnsub(gid);
   delete extraGroupsData[gid]; delete extraGroupEvents[gid];
 }
 // Odebere vedlejší skupinu z profilu a z paměti (po odchodu nebo odebrání)
@@ -16103,6 +16370,8 @@ function pcReset() {
   pcList = []; _pcAt = 0; _pcLoadP = null; _pcSheet = null; _isAppAdmin = false; _pcAdminChecked = ''; _pcAdm = null; _admOv = null;
 }
 window.addEventListener('online', () => { if(CU && prof && !_pcAt) pcLoad(); });
+// Služby (5.26): stav „offline“ u tlačítka Hotovo
+['online', 'offline'].forEach(n => window.addEventListener(n, () => { if(CU) chrRender(); }));
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState !== 'visible' || !CU || !prof) return;
   if(Date.now() - _pcAt > PC_LIST_TTL) pcLoad();
@@ -18305,6 +18574,7 @@ function renderGroupFeed() {
     ? `<div class="seg seg--block gf-groups" role="group" aria-label="${tH('gf.pickGroup')}">${gids.map(g =>
         `<button type="button" class="seg-btn${g === gid ? ' active' : ''}" aria-pressed="${g === gid}" data-a0="${esc(g)}" onclick="gfPickGroup(this.dataset.a0)">${esc(cutName(groupDataOf(g)?.groupName, 20) || t('gf.group'))}</button>`).join('')}</div>`
     : '';
+  bdFeedRender(); // nástěnka nad aktivitou (5.26)
   // Čipy: sdílené moduly skupiny + moduly, které ve feedu jsou
   const items = _gf.items || [];
   if(_gf.mod && gid !== familyId && !gfModVisible(gid, _gf.mod)) _gf.mod = null;
@@ -19235,7 +19505,7 @@ window.mealplanToShopping = async () => {
   const addedCount = toAdd.length + upd.length, firstAdded = toAdd[0]?.name || '', recRefs = winP ? [] : null;
   const mergedName = shopItemsOf(shopFid).find(i => i.id === upd[0]?.id)?.name || '';
   // Toast: „Přidáno N, sečteno M“ (5.25), bez sčítání jako dřív
-  const toShopMsg = () => upd.length ? t('mp.toShopMerged', {n: toAdd.length, m: upd.length, rec: tN('pl.recipesGen', foundRecipes.length)}) : tN('mp.toShop', addedCount, {rec: tN('pl.recipesGen', foundRecipes.length)});
+  const toShopMsg = () => upd.length ? t(toAdd.length ? 'mp.toShopMerged' : 'mp.toShopSum', {n: toAdd.length, m: upd.length, rec: tN('pl.recipesGen', foundRecipes.length)}) : tN('mp.toShop', addedCount, {rec: tN('pl.recipesGen', foundRecipes.length)});
   if(addedCount) { _mpShopBusy = true; shopBusyUntil(shopBatchAdd(shopFid, toAdd, recRefs, upd), document.querySelector('[onclick="mealplanToShopping()"]'), () => { _mpShopBusy = false; }); }
   if(recRefs) recRefs.forEach((r, i) => { recIt[i].ref = r; });
   // Aktivita jednou za celou dávku (počet místo 20 volání)
@@ -20145,6 +20415,7 @@ function clChanged() {
   taskRemSyncSoon();
 }
 function renderChecklist() {
+  chrRender(); // Služby (5.26) nad seznamy
   _tkVer++; // úkoly (5.15): data checklistů se mohla změnit → Domů a kalendář překreslit
   tkViewsRefresh();
   ctSync(); // karta „Co teď“ na Domů (4.72)
@@ -21348,14 +21619,16 @@ function showDaySheet(ds) {
   const ae = document.activeElement, fk = modal && ae && modal.contains(ae) && ae.dataset?.a1 ? {c: ae.className, a0: ae.dataset.a0, a1: ae.dataset.a1} : null;
   const evHtml = dayEvs.map(ev => {
     const author = getEventAuthorName(ev);
-    return '<div style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--card2);border-radius:10px;margin-bottom:8px">'
+    return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;background:var(--card2);border-radius:10px;margin-bottom:8px">'
       + '<div style="font-size:22px">' + esc(getEvIcon(ev.type, ev)) + '</div>'
       + '<div style="flex:1;min-width:0">'
       + '<div style="font-weight:600;color:var(--text1);overflow-wrap:anywhere">' + evGrpPrefix(ev) + esc(ev.name) + '</div>'
       + '<div style="font-size:12px;color:var(--text3)">' + esc(getEvLabel(ev.type, ev)) + (okEvTime(ev.time) ? ' · ⏰ ' + esc(ev.time) : '') + (ev.repeat === 'yes' ? ' · ' + tH('cal.yearly') : '') + (author ? ' · ' + tH('cal.by', {name: author}) : '') + '</div>'
+      + evXtraLines(ev)
       + '</div>'
       + '<button type="button" class="ev-act" data-a0="' + esc(JSON.stringify(ev)) + '" aria-label="' + tH('a11y.editName', {name: ev.name}) + '" onclick="openEditEvent(JSON.parse(this.dataset.a0));document.getElementById(\'m-day-events\')?.remove();">✏️</button>'
       + '<button type="button" class="ev-act ev-del" data-a0="' + esc(ev.id) + '" aria-label="' + tH('a11y.delName', {name: ev.name}) + '" onclick="delEvent(this.dataset.a0);document.getElementById(\'m-day-events\')?.remove();">🗑️</button>'
+      + drvBtnsHTML(ev, 'ev-drv-acts--day') // odvoz na celou šířku pod řádkem (úzký displej)
       + '</div>';
   }).join('');
   const add = _tkDayAdd === ds;
@@ -23087,7 +23360,7 @@ const FIN_CAT_EMS = ['📦', '🏠', '🛒', '🚗', '🧸', '💊', '🎉', '�
 const FIN_CHIPS_EXP = [['rent', '🏠', 'home'], ['energy', '💡', 'home'], ['phone', '📱', 'home'], ['insur', '🛡️', 'other'], ['subs', '📺', 'fun'], ['school', '🧸', 'kids'], ['car', '🚗', 'car']];
 const FIN_CHIPS_INC = ['salary', 'salary2', 'pension', 'parental', 'benefit'];
 const FIN_ID_RE = /^[a-z0-9]{1,20}$/, FIN_YM_RE = /^20\d\d-(0[1-9]|1[0-2])$/;
-const FIN_MAX = {budgets: 5, cats: 20, rec: 40, ver: 60, wish: 50, one: 100, adds: 300};
+const FIN_MAX = {budgets: 5, cats: 20, rec: 40, ver: 60, wish: 50, one: 100, adds: 300, subs: 30, save: 10, slog: 50};
 const FIN_AMT_MAX = 100000000000;
 const finErr = e => toast('⚠️ ' + userErr(e, 'finance'));
 
@@ -23239,8 +23512,32 @@ function finNorm(r, id, gid) {
     wish[wid] = {name, price: finAmt(w.price), prio: [1, 2, 3].includes(w.prio) ? w.prio : 2, cat: finCid(w.cat), order: finOrd(w.order), ai: w.ai === true,
       createdAt: finOrd(w.createdAt), by: finStr(w.by, 128), bought: bo};
   }
+  // Předplatná a spořicí cíle (5.26)
+  const subs = {};
+  for(const [sid, x] of Object.entries(finObj(r.subs))) {
+    if(Object.keys(subs).length >= FIN_MAX.subs) break;
+    if(!FIN_ID_RE.test(sid) || !x || typeof x !== 'object') continue;
+    const name = finStr(x.name, 40), amt = finAmt(x.amt);
+    if(!name || !(amt > 0) || !isDS(x.next)) continue;
+    subs[sid] = {name, em: FIN_SUB_EMS.includes(x.em) ? x.em : FIN_SUB_EMS[0], amt, per: x.per === 'y' ? 'y' : 'm', next: x.next,
+      day: Number.isInteger(x.day) && x.day >= 1 && x.day <= 31 ? x.day : +x.next.slice(8), order: finOrd(x.order), by: finStr(x.by, 128)};
+  }
+  const save = {};
+  for(const [vid, x] of Object.entries(finObj(r.save))) {
+    if(Object.keys(save).length >= FIN_MAX.save) break;
+    if(!FIN_ID_RE.test(vid) || !x || typeof x !== 'object') continue;
+    const name = finStr(x.name, 40), goal = finAmt(x.goal);
+    if(!name || !(goal > 0)) continue;
+    const log = {};
+    Object.entries(finObj(x.log)).slice(0, FIN_MAX.slog * 2).forEach(([lid, l]) => {
+      if(FIN_ID_RE.test(lid) && l && typeof l === 'object' && isDS(l.d) && Number.isInteger(l.amt) && Math.abs(l.amt) <= FIN_AMT_MAX) log[lid] = {d: l.d, amt: l.amt, by: finStr(l.by, 128)};
+    });
+    // saved roste přes increment: souběžný výběr může skončit pod nulou → zobrazí se 0
+    save[vid] = {name, em: FIN_SAV_EMS.includes(x.em) ? x.em : FIN_SAV_EMS[0], goal, saved: Number.isFinite(x.saved) ? Math.max(0, Math.min(FIN_AMT_MAX, Math.round(x.saved))) : 0,
+      due: isDS(x.due) ? x.due : null, done: isDS(x.done) ? x.done : null, order: finOrd(x.order), by: finStr(x.by, 128), log};
+  }
   return {id, _gid: gid || null, name: finStr(r.name, 40) || t('fin.new.defName'), emoji: FIN_EMS.includes(r.emoji) ? r.emoji : '💰', cur: FIN_CURS.includes(r.cur) ? r.cur : 'CZK',
-    firstYm: FIN_YM_RE.test(r.firstYm) ? r.firstYm : finYm(), cats, rec, wish, owner: typeof r.owner === 'string' ? r.owner : '', order: finOrd(r.order), createdAt: finOrd(r.createdAt)};
+    firstYm: FIN_YM_RE.test(r.firstYm) ? r.firstYm : finYm(), cats, rec, wish, subs, save, owner: typeof r.owner === 'string' ? r.owner : '', order: finOrd(r.order), createdAt: finOrd(r.createdAt)};
 }
 function finMonthNorm(r) {
   const o = {one: {}, base: {}, adds: {}, ovr: {}};
@@ -23272,7 +23569,7 @@ function finMonthNorm(r) {
 function finDataOut(b, owner) {
   const cats = {};
   Object.entries(b.cats).forEach(([k, c]) => { cats[k] = {name: c.name, emoji: c.emoji, order: c.order}; if(c.arch) cats[k].arch = true; });
-  return {name: b.name, emoji: b.emoji, cur: b.cur, firstYm: b.firstYm, cats, rec: JSON.parse(JSON.stringify(b.rec)), wish: JSON.parse(JSON.stringify(b.wish)),
+  return {name: b.name, emoji: b.emoji, cur: b.cur, firstYm: b.firstYm, cats, rec: JSON.parse(JSON.stringify(b.rec)), wish: JSON.parse(JSON.stringify(b.wish)), subs: JSON.parse(JSON.stringify(b.subs || {})), save: JSON.parse(JSON.stringify(b.save || {})),
     owner: owner || b.owner || CU.uid, order: b.order, createdAt: b.createdAt || Date.now(), updatedAt: Date.now()};
 }
 // Jedna pravidelná položka k zápisu (bez pomocných polí)
@@ -23417,7 +23714,7 @@ function finMemberNames(gid) {
 }
 function finLastCat(bid) { const v = lsGet('lp_fin_lastcat', null); return v && v.u === CU?.uid && v.m && typeof v.m[bid] === 'string' ? v.m[bid] : null; }
 function finLastCatSave(bid, cid) { const v = lsGet('lp_fin_lastcat', null); const m = v && v.u === CU?.uid && v.m && typeof v.m === 'object' ? v.m : {}; m[bid] = cid; lsSave('lp_fin_lastcat', {u: CU?.uid, m}); }
-const finTabGet = () => (lsGet('lp_fin_tab', 'month') === 'wish' ? 'wish' : 'month');
+const finTabGet = () => { const v = lsGet('lp_fin_tab', 'month'); return FIN_TABS.some(x => x[0] === v) ? v : 'month'; };
 const finByName = (b, uid) => (b._gid && uid ? memberName(b._gid, uid) : '');
 // Výchozí datum položky: v aktuálním měsíci dnešek, jinak 1. den měsíce
 const finDefDay = ym => (ym === finYm() ? toDS() : ym + '-01');
@@ -23427,7 +23724,7 @@ const finMonEnd = ym => toDS(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0));
 const _finDetOpen = new Set();
 window.finDet = el => { const k = el?.dataset?.a0; if(k) { if(el.open) _finDetOpen.add(k); else _finDetOpen.delete(k); } };
 window.finSelect = id => { if(!finFind(id)) return; finSelSave(id); finViewYm = null; renderFin(); };
-window.finTab = v => { if(v !== 'month' && v !== 'wish') return; lsSave('lp_fin_tab', v); renderFin(); document.querySelector('#fin-content .fin-tabs .seg-btn.active')?.focus(); };
+window.finTab = v => { if(!FIN_TABS.some(x => x[0] === v)) return; lsSave('lp_fin_tab', v); renderFin(); document.getElementById('fin-tab-' + v)?.focus(); };
 window.finMonthGo = n => {
   const b = finCur();
   if(!b) return;
@@ -23457,9 +23754,11 @@ function renderFin() {
   const b = finCur(all), tab = finTabGet();
   let h = '';
   if(all.length > 1) h += '<div class="fin-switch">' + all.map(x => '<button type="button" class="fin-pill" data-a0="' + esc(x.id) + '" aria-current="' + (x.id === b.id) + '" onclick="finSelect(this.dataset.a0)"><span aria-hidden="true">' + esc(x.emoji) + '</span> ' + esc(x.name) + '</button>').join('') + '</div>';
-  h += finSeg([['month', tH('fin.tab.month')], ['wish', tH('fin.tab.wish')]], tab, 'finTab', t('mod.finance'), ' fin-tabs');
-  h += tab === 'wish' ? finWishHTML(b) : finMonthHTML(b);
+  h += finTabsHTML(tab); // 5.26: čtyři záložky jako posuvné čipy (na 360 px se segment nevejde)
+  h += tab === 'wish' ? finWishHTML(b) : tab === 'subs' ? finSubsHTML(b) : tab === 'save' ? finSavHTML(b) : finMonthHTML(b);
   box.innerHTML = h;
+  const tb = document.getElementById('fin-tab-' + tab); // vybraná záložka viditelná i na úzkém displeji
+  if(tb?.parentElement) tb.parentElement.scrollLeft = Math.max(0, tb.offsetLeft - tb.parentElement.offsetLeft - 16);
 }
 // Řádek položky: tlačítko na úpravu
 function finRowHTML(fn, id, em, name, sub, amt, cls = '') {
@@ -23617,6 +23916,249 @@ function finWidgetHTML() {
     + (all.length > 1 ? '<div class="fin-sub fin-sub--s">' + tNH('dash.fin.more', all.length - 1) + '</div>' : '')
     + '<button type="button" class="fin-dw-add" onclick="event.stopPropagation();finAddOpen(\'\',1)">' + tH('fin.add.spend') + '</button></div>';
 }
+
+// ── Předplatná a spořicí cíle (5.26): pole subs a save v dokumentu rozpočtu (sdílení zdědí s rozpočtem) ──
+const FIN_TABS = [['month', '📅'], ['wish', '🛍️'], ['subs', '📺'], ['save', '🐷']];
+const FIN_SUB_EMS = ['💳', '📺', '🎵', '☁️', '📱', '🏋️', '📰', '🎮'];
+const FIN_SAV_EMS = ['🐷', '🏖️', '🚗', '🏠', '🎁', '🎓', '💻', '🚲'];
+const FIN_SUB_CHIPS = ['Netflix', 'Spotify', 'Disney+', 'YouTube', 'iCloud', 'Google One', 'phone', 'gym'];
+// Další platba o periodu dál; day = původní den v měsíci (31. 1. + měsíc = 28./29. 2., pak zase 31. 3.)
+function finAddPer(ds, per, day) {
+  const [y, m] = ds.split('-').map(Number);
+  const ny = per === 'y' ? y + 1 : y + (m === 12 ? 1 : 0), nm = per === 'y' ? m : (m % 12) + 1;
+  const last = new Date(ny, nm, 0).getDate();
+  return ny + '-' + String(nm).padStart(2, '0') + '-' + String(Math.min(day, last)).padStart(2, '0');
+}
+// Nejbližší platba ode dneška (včetně); minulé termíny se posunou o celé periody
+function finSubNext(next, per, day, today) {
+  if(!isDS(next)) return null;
+  let d = next, g = 0;
+  while(d < today && g++ < 1200) d = finAddPer(d, per, day);
+  return d;
+}
+// Součet předplatných v setinách: měsíčně (roční / 12) a ročně
+function finSubSum(subs) {
+  let m = 0, y = 0;
+  for(const s of Object.values(subs || {})) { if(s.per === 'y') { m += Math.round(s.amt / 12); y += s.amt; } else { m += s.amt; y += s.amt * 12; } }
+  return {m, y};
+}
+// Spořicí cíl: zbývá, celé měsíce do termínu (min. 1) a kolik měsíčně (zaokrouhleno nahoru na celé jednotky)
+function finSavCalc(g, today) {
+  const left = Math.max(0, g.goal - g.saved), pct = g.goal > 0 ? Math.min(100, Math.floor(g.saved / g.goal * 100)) : 0;
+  if(!left || !g.due) return {left, pct, late: false, per: null, months: null};
+  if(g.due < today) return {left, pct, late: true, per: null, months: null};
+  const [y1, m1, d1] = today.split('-').map(Number), [y2, m2, d2] = g.due.split('-').map(Number);
+  const months = Math.max(1, (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0));
+  return {left, pct, late: false, months, per: Math.ceil(left / months / 100) * 100};
+}
+const finSubChipName = k => (k === 'phone' || k === 'gym' ? t('fin.sub.chip.' + k) : k);
+const _finSubAdv = new Set();
+// Prošlý termín platby: posunout a zapsat jednou (idempotentní, výsledek u všech členů stejný)
+function finSubAdvance(b, today) {
+  const up = {};
+  for(const [id, s] of Object.entries(b.subs)) {
+    if(s.next >= today) continue;
+    const nx = finSubNext(s.next, s.per, s.day, today), k = b.id + '/' + id + '/' + nx;
+    if(!nx || _finSubAdv.has(k)) continue;
+    _finSubAdv.add(k);
+    up['subs.' + id + '.next'] = nx;
+  }
+  if(CU && Object.keys(up).length) updateDoc(finRef(b), up).catch(e => console.warn('[LP] fin subs advance:', e?.code || e?.name));
+}
+// Dnešní platby předplatných (karta Dnes), z dat v paměti
+function finSubsToday(today = toDS()) {
+  if(!hasMod('finance')) return [];
+  const out = [];
+  for(const b of allFin()) for(const s of Object.values(b.subs)) if(finSubNext(s.next, s.per, s.day, today) === today) out.push({name: s.name, amt: finFmt(s.amt, b.cur)});
+  return out.slice(0, 2);
+}
+function finTabsHTML(tab) {
+  return '<div class="lp-tabs fin-tabs2" role="tablist" aria-label="' + tH('mod.finance') + '">' + FIN_TABS.map(([k, em]) =>
+    '<button type="button" class="lp-chip" role="tab" id="fin-tab-' + k + '" aria-selected="' + (k === tab) + '" data-a0="' + k + '" onclick="finTab(this.dataset.a0)"><span class="lp-emo" aria-hidden="true">' + em + ' </span>' + tH('fin.tabs.' + k) + '</button>').join('') + '</div>';
+}
+function finSubsHTML(b) {
+  const today = toDS(), F = (v, o) => esc(finFmt(v, b.cur, o));
+  finSubAdvance(b, today);
+  const list = Object.entries(b.subs).map(([id, s]) => ({...s, id, next: finSubNext(s.next, s.per, s.day, today) || s.next}))
+    .sort((a, z) => a.next.localeCompare(z.next) || a.order - z.order);
+  if(!list.length) return '<div class="lp-empty"><div class="lp-empty-ic" aria-hidden="true">' + gcIc('card', '📺') + '</div><p class="lp-empty-t">' + tH('fin.sub.empty.t') + '</p>'
+    + '<p class="lp-meta">' + tH('fin.sub.empty.d') + '</p><button type="button" class="btn-p fin-big-btn" onclick="finSubNew()">' + tH('fin.sub.add') + '</button></div>';
+  const sum = finSubSum(b.subs);
+  let h = '<div class="fin-sec"><div class="fin-big fin-big--n fin-big--m">' + tH('fin.sub.sumM', {amt: finFmt(sum.m, b.cur, {round: true})}) + '</div>'
+    + '<p class="fin-sub">' + tH('fin.sub.sumY', {amt: finFmt(sum.y, b.cur, {round: true})}) + '</p></div>';
+  h += '<div class="fin-sec"><ul class="lp-list">' + list.map(s => {
+    const dd = chrDiff(today, s.next), soon = dd <= 3;
+    const when = dd === 0 ? t('fin.sub.today') : dd === 1 ? t('fin.sub.tmrw') : soon ? tN('fin.sub.inDays', dd) : t('fin.sub.nextLine', {date: fmtDate(s.next, 'dM')});
+    const per = t('fin.sub.per.' + s.per + 'L');
+    return '<li><button type="button" class="fin-row fin-row--btn fin-sub-row" data-a0="' + esc(s.id) + '" onclick="finSubEdit(this.dataset.a0)" aria-label="' + tH('fin.sub.rowAria', {name: s.name, amt: finFmt(s.amt, b.cur), per, when}) + '">'
+      + '<span class="fin-row-em" aria-hidden="true">' + icLpc('card') + '<span class="lp-emo">' + esc(s.em) + '</span></span><span class="fin-row-main"><span class="fin-row-n">' + esc(s.name) + '</span>'
+      + '<span class="fin-row-d">' + esc(per) + ', <span' + (soon ? ' class="lp-soon"' : '') + '>' + esc(when) + '</span></span></span><span class="fin-amt">' + F(s.amt) + '</span></button></li>';
+  }).join('') + '</ul></div>';
+  return h + '<div class="fin-bar fin-bar--in"><button type="button" class="btn-p" onclick="finSubNew()">' + tH('fin.sub.add') + '</button></div>';
+}
+function finSavHTML(b) {
+  const today = toDS(), F = (v, o) => esc(finFmt(v, b.cur, o));
+  const list = Object.entries(b.save).map(([id, g]) => ({...g, id})).sort((a, z) => a.order - z.order);
+  if(!list.length) return '<div class="lp-empty"><div class="lp-empty-ic" aria-hidden="true">' + gcIc('piggy', '🐷') + '</div><p class="lp-empty-t">' + tH('fin.sav.empty.t') + '</p>'
+    + '<p class="lp-meta">' + tH('fin.sav.empty.d') + '</p><button type="button" class="btn-p fin-big-btn" onclick="finSavNew()">' + tH('fin.sav.add') + '</button>'
+    + '<p class="lp-meta fin-sav-vs">' + tH('fin.sav.vsWish') + '</p></div>';
+  let h = '';
+  for(const g of list) {
+    const c = finSavCalc(g, today);
+    h += '<section class="fin-sec fin-sav" aria-labelledby="fsv-' + esc(g.id) + '"><div class="fin-sav-hd"><span class="fin-row-em" aria-hidden="true">' + icLpc('piggy') + '<span class="lp-emo">' + esc(g.em) + '</span></span>'
+      + '<h3 class="fin-sav-n" id="fsv-' + esc(g.id) + '">' + esc(g.name) + '</h3>'
+      + '<button type="button" class="lp-ibtn" data-a0="' + esc(g.id) + '" aria-label="' + tH('a11y.editName', {name: g.name}) + '" onclick="finSavEdit(this.dataset.a0)">' + gcIc('pen', '✏️') + '</button></div>'
+      + '<p class="fin-sub">' + tH('fin.sav.line', {saved: finFmt(g.saved, b.cur, {round: true}), goal: finFmt(g.goal, b.cur, {round: true})}) + '</p>'
+      + '<div class="fin-sav-p"><div class="lp-prog" role="progressbar" aria-valuenow="' + c.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + tH('fin.sav.pAria', {name: g.name, n: c.pct}) + '"><i style="width:' + c.pct + '%"></i></div>'
+      + '<span class="fin-sav-pct" aria-hidden="true">' + c.pct + ' %</span></div>';
+    if(!c.left) h += '<p class="fin-sub lp-ok">' + tH('fin.sav.reached') + '</p>';
+    else if(c.late) h += '<p class="fin-sub">' + tH('fin.sav.late', {date: fmtDate(g.due, 'dM'), left: finFmt(c.left, b.cur, {round: true})}) + ' <button type="button" class="lp-link" data-a0="' + esc(g.id) + '" onclick="finSavEdit(this.dataset.a0)">' + tH('fin.sav.changeDue') + '</button></p>';
+    else if(c.per) h += '<p class="fin-sub">' + tH('fin.sav.rate', {date: fmtDate(g.due, 'dM'), left: finFmt(c.left, b.cur, {round: true}), per: finFmt(c.per, b.cur, {round: true})}) + '</p>';
+    else h += '<p class="fin-sub">' + tH('fin.sav.leftOnly', {left: finFmt(c.left, b.cur, {round: true})}) + '</p>';
+    h += '<button type="button" class="btn-s fin-sav-dep" data-a0="' + esc(g.id) + '" onclick="finSavDep(this.dataset.a0)">' + tH('fin.sav.dep') + '</button></section>';
+  }
+  if(list.length < FIN_MAX.save) h += '<div class="fin-bar fin-bar--in"><button type="button" class="btn-p" onclick="finSavNew()">' + tH('fin.sav.add') + '</button></div>';
+  return h;
+}
+const finRadio = (id, opts, cur, fn, lbl) => '<div class="flbl" id="' + id + '-l">' + lbl + '</div><div class="lp-chips" role="radiogroup" aria-labelledby="' + id + '-l" id="' + id + '">'
+  + opts.map(([v, l, aria]) => '<button type="button" class="lp-chip' + (aria ? ' lp-chip--sq' : '') + '" role="radio" aria-checked="' + (v === cur) + '"' + (aria ? ' aria-label="' + esc(aria) + '"' : '') + ' data-a0="' + esc(v) + '" onclick="' + fn + '(this.dataset.a0)">' + l + '</button>').join('') + '</div>';
+const finRadioMark = (id, v) => document.querySelectorAll('#' + id + ' .lp-chip').forEach(b => b.setAttribute('aria-checked', String(b.dataset.a0 === v)));
+
+// Předplatné: přidat / upravit (#m-finsub)
+let _finSub = null;
+window.finSubNew = () => { const b = finCur(); if(b) finSubOpen(b, null); };
+window.finSubEdit = id => { const b = finCur(); if(b?.subs[id]) finSubOpen(b, id); };
+function finSubOpen(b, id) {
+  const s = id ? b.subs[id] : null;
+  if(!id && Object.keys(b.subs).length >= FIN_MAX.subs) { toast(t('fin.max', {n: FIN_MAX.subs})); return; }
+  _finSub = {bid: b.id, id, per: s?.per || 'm', em: s?.em || FIN_SUB_EMS[0]};
+  let h = '<div class="mtitle">' + tH(id ? 'fin.sub.editT' : 'fin.sub.newT') + '</div>';
+  if(!id) h += '<div class="lp-chips fin-sub-chips" role="group" aria-label="' + tH('fin.sub.chipsAria') + '">' + FIN_SUB_CHIPS.map(k => '<button type="button" class="lp-chip" data-a0="' + esc(k) + '" onclick="finSubChip(this.dataset.a0)">' + esc(finSubChipName(k)) + '</button>').join('') + '</div>';
+  h += '<div class="fg"><label class="flbl" for="fs-name">' + tH('fin.sub.name') + '</label><input class="finp" id="fs-name" maxlength="40" autocomplete="off" enterkeyhint="next" value="' + esc(s?.name || '') + '"></div>'
+    + '<div class="fg"><label class="flbl" for="fs-amt">' + tH('fin.sub.amt') + '</label>' + finAmtInp('fs-amt', b.cur, s ? finPlain(s.amt) : '', 'aria-describedby="fs-amt-e"') + '<div class="lp-meta lp-err" id="fs-amt-e" aria-live="polite"></div></div>'
+    + finRadio('fs-per', [['m', tH('fin.sub.per.m')], ['y', tH('fin.sub.per.y')]], _finSub.per, 'finSubPer', tH('fin.sub.per'))
+    + '<div class="fg"><label class="flbl" for="fs-next">' + tH('fin.sub.next') + '</label><input class="finp" type="date" id="fs-next" value="' + esc(s ? finSubNext(s.next, s.per, s.day, toDS()) || s.next : toDS()) + '"></div>'
+    + '<div class="lp-emo-pick">' + finRadio('fs-em', FIN_SUB_EMS.map((e, i) => [e, e, t('fin.emAria', {n: i + 1})]), _finSub.em, 'finSubEm', tH('fin.sub.em')) + '</div>'
+    + '<div class="macts">' + (id ? '<button type="button" class="btn-s fin-del-btn" data-a0="' + esc(id) + '" onclick="finClose(\'m-finsub\');finSubDel(this.dataset.a0)">' + gcIc('trash', '🗑️') + ' ' + tH('common.delete') + '</button>' : '')
+    + '<button type="button" class="btn-s" onclick="finClose(\'m-finsub\')">' + tH('common.cancel') + '</button><button type="button" class="btn-p" onclick="finSubSave()">' + tH('common.save') + '</button></div>';
+  finSheet('m-finsub', h, t(id ? 'fin.sub.editT' : 'fin.sub.newT'));
+  setTimeout(() => document.getElementById(id ? 'fs-name' : 'fs-name')?.focus(), 100);
+}
+window.finSubChip = k => { const el = document.getElementById('fs-name'); if(el && FIN_SUB_CHIPS.includes(k)) { el.value = finSubChipName(k); document.getElementById('fs-amt')?.focus(); } };
+window.finSubPer = v => { if(_finSub && (v === 'm' || v === 'y')) { _finSub.per = v; finRadioMark('fs-per', v); } };
+window.finSubEm = v => { if(_finSub && FIN_SUB_EMS.includes(v)) { _finSub.em = v; finRadioMark('fs-em', v); } };
+window.finSubSave = () => {
+  const s = _finSub, b = s && finFind(s.bid);
+  if(!CU || !b) { finClose('m-finsub'); return; }
+  const name = cutName(finVal('fs-name'), 40), amt = finParse(finVal('fs-amt')), next = finVal('fs-next');
+  const er = document.getElementById('fs-amt-e');
+  if(!name) { toast(t('common.nameReq')); document.getElementById('fs-name')?.focus(); return; }
+  if(amt === null || amt <= 0) { if(er) er.textContent = t('fin.amt.err'); document.getElementById('fs-amt')?.focus(); return; }
+  if(!isDS(next)) { toast(t('fin.sub.nextErr')); document.getElementById('fs-next')?.focus(); return; }
+  if(s.id && !b.subs[s.id]) { finClose('m-finsub'); return; }
+  const id = s.id || genId(), f = {name, em: s.em, amt, per: s.per, next, day: +next.slice(8)};
+  const up = s.id ? Object.fromEntries(Object.entries(f).map(([k, v]) => ['subs.' + id + '.' + k, v]))
+    : {['subs.' + id]: {...f, order: Object.values(b.subs).reduce((mx, x) => Math.max(mx, x.order), -1) + 1, by: CU.uid}};
+  updateDoc(finRef(b), {...up, updatedAt: Date.now()}).catch(finErr);
+  _finSub = null; finClose('m-finsub');
+  toast(t('fin.saved'));
+};
+window.finSubDel = id => {
+  const b = finCur(), s = b?.subs[id];
+  if(!CU || !s) return;
+  const snap = JSON.parse(JSON.stringify(s));
+  updateDoc(finRef(b), {['subs.' + id]: deleteField(), updatedAt: Date.now()}).catch(finErr);
+  undoNote(t('fin.deleted', {name: s.name}), () => {
+    const cur = finFind(b.id);
+    if(!cur) return;
+    toast(t('undo.done'));
+    return updateDoc(finRef(cur), {['subs.' + id]: snap, updatedAt: Date.now()});
+  });
+};
+
+// Spořicí cíl: přidat / upravit (#m-finsav), vklad a výběr (#m-findep)
+let _finSav = null, _finDep = null;
+window.finSavNew = () => { const b = finCur(); if(b) finSavOpen(b, null); };
+window.finSavEdit = id => { const b = finCur(); if(b?.save[id]) finSavOpen(b, id); };
+function finSavOpen(b, id) {
+  const g = id ? b.save[id] : null;
+  if(!id && Object.keys(b.save).length >= FIN_MAX.save) { toast(t('fin.max', {n: FIN_MAX.save})); return; }
+  _finSav = {bid: b.id, id, em: g?.em || FIN_SAV_EMS[0]};
+  const h = '<div class="mtitle">' + tH(id ? 'fin.sav.editT' : 'fin.sav.newT') + '</div>'
+    + '<div class="fg"><label class="flbl" for="fv-name">' + tH('fin.sav.name') + '</label><input class="finp" id="fv-name" maxlength="40" autocomplete="off" enterkeyhint="next" placeholder="' + tH('fin.sav.namePh') + '" value="' + esc(g?.name || '') + '"></div>'
+    + '<div class="fg"><label class="flbl" for="fv-goal">' + tH('fin.sav.goal') + '</label>' + finAmtInp('fv-goal', b.cur, g ? finPlain(g.goal) : '', 'aria-describedby="fv-goal-e"') + '<div class="lp-meta lp-err" id="fv-goal-e" aria-live="polite"></div></div>'
+    + '<div class="fg"><label class="flbl" for="fv-due">' + tH('fin.sav.due') + '</label><input class="finp" type="date" id="fv-due" min="' + esc(toDS()) + '" value="' + esc(g?.due || '') + '"></div>'
+    + '<div class="lp-emo-pick">' + finRadio('fv-em', FIN_SAV_EMS.map((e, i) => [e, e, t('fin.emAria', {n: i + 1})]), _finSav.em, 'finSavEm', tH('fin.sub.em')) + '</div>'
+    + '<div class="macts">' + (id ? '<button type="button" class="btn-s fin-del-btn" data-a0="' + esc(id) + '" onclick="finClose(\'m-finsav\');finSavDel(this.dataset.a0)">' + gcIc('trash', '🗑️') + ' ' + tH('common.delete') + '</button>' : '')
+    + '<button type="button" class="btn-s" onclick="finClose(\'m-finsav\')">' + tH('common.cancel') + '</button><button type="button" class="btn-p" onclick="finSavSave()">' + tH('common.save') + '</button></div>';
+  finSheet('m-finsav', h, t(id ? 'fin.sav.editT' : 'fin.sav.newT'));
+  setTimeout(() => document.getElementById('fv-name')?.focus(), 100);
+}
+window.finSavEm = v => { if(_finSav && FIN_SAV_EMS.includes(v)) { _finSav.em = v; finRadioMark('fv-em', v); } };
+window.finSavSave = () => {
+  const s = _finSav, b = s && finFind(s.bid);
+  if(!CU || !b) { finClose('m-finsav'); return; }
+  const name = cutName(finVal('fv-name'), 40), goal = finParse(finVal('fv-goal')), due = finVal('fv-due');
+  const er = document.getElementById('fv-goal-e');
+  if(!name) { toast(t('common.nameReq')); document.getElementById('fv-name')?.focus(); return; }
+  if(goal === null || goal <= 0) { if(er) er.textContent = t('fin.amt.err'); document.getElementById('fv-goal')?.focus(); return; }
+  const old = s.id ? b.save[s.id] : null;
+  if(s.id && !old) { finClose('m-finsav'); return; }
+  const id = s.id || genId(), f = {name, em: s.em, goal, due: isDS(due) ? due : null};
+  let up;
+  if(old) {
+    up = Object.fromEntries(Object.entries(f).map(([k, v]) => ['save.' + id + '.' + k, v]));
+    up['save.' + id + '.done'] = old.saved >= goal ? (old.done || toDS()) : null;
+  } else up = {['save.' + id]: {...f, saved: 0, done: null, log: {}, order: Object.values(b.save).reduce((mx, x) => Math.max(mx, x.order), -1) + 1, by: CU.uid}};
+  updateDoc(finRef(b), {...up, updatedAt: Date.now()}).catch(finErr);
+  _finSav = null; finClose('m-finsav');
+  toast(t('fin.saved'));
+};
+window.finSavDel = id => {
+  const b = finCur(), g = b?.save[id];
+  if(!CU || !g) return;
+  const snap = JSON.parse(JSON.stringify(g));
+  updateDoc(finRef(b), {['save.' + id]: deleteField(), updatedAt: Date.now()}).catch(finErr);
+  undoNote(t('fin.deleted', {name: g.name}), () => {
+    const cur = finFind(b.id);
+    if(!cur) return;
+    toast(t('undo.done'));
+    return updateDoc(finRef(cur), {['save.' + id]: snap, updatedAt: Date.now()});
+  });
+};
+const FIN_DEP_CHIPS = {CZK: [500, 1000, 5000], EUR: [20, 50, 100], USD: [20, 50, 100]};
+window.finSavDep = id => {
+  const b = finCur(), g = b?.save[id];
+  if(!CU || !g) return;
+  _finDep = {bid: b.id, id};
+  const h = '<div class="mtitle">' + tH('fin.sav.depT', {name: g.name}) + '</div>'
+    + '<p class="fin-sub fin-sub--s">' + tH('fin.sav.line', {saved: finFmt(g.saved, b.cur, {round: true}), goal: finFmt(g.goal, b.cur, {round: true})}) + '</p>'
+    + '<div class="fg"><label class="flbl" for="fd-amt">' + tH('fin.sav.depAmt') + '</label>' + finAmtInp('fd-amt', b.cur, '', 'aria-describedby="fd-amt-e"') + '<div class="lp-meta lp-err" id="fd-amt-e" aria-live="polite"></div></div>'
+    + '<div class="lp-chips" role="group" aria-label="' + tH('fin.sav.quick') + '">' + (FIN_DEP_CHIPS[b.cur] || FIN_DEP_CHIPS.CZK).map(v => '<button type="button" class="lp-chip" data-a0="' + v + '" onclick="finDepChip(this.dataset.a0)">+' + esc(finFmt(v * 100, b.cur, {round: true})) + '</button>').join('') + '</div>'
+    + '<div class="macts">' + (g.saved > 0 ? '<button type="button" class="btn-s" onclick="finDepSave(-1)">' + tH('fin.sav.withdraw') + '</button>' : '')
+    + '<button type="button" class="btn-s" onclick="finClose(\'m-findep\')">' + tH('common.cancel') + '</button><button type="button" class="btn-p" onclick="finDepSave(1)">' + tH('fin.sav.depAdd') + '</button></div>';
+  finSheet('m-findep', h, t('fin.sav.depT', {name: g.name}));
+  setTimeout(() => document.getElementById('fd-amt')?.focus(), 100);
+};
+window.finDepChip = v => { const el = document.getElementById('fd-amt'), add = (Number(v) || 0) * 100, cur = finParse(el?.value) || 0; if(el && add > 0) el.value = finPlain(cur + add); };
+// Vklad přes increment (souběžné vklady členů se sečtou, offline fronta v pořádku); výběr nejvýš do naspořené částky
+window.finDepSave = sign => {
+  const s = _finDep, b = s && finFind(s.bid), g = b?.save[s.id];
+  if(!CU || !g) { finClose('m-findep'); return; }
+  let amt = finParse(finVal('fd-amt'));
+  const er = document.getElementById('fd-amt-e');
+  if(amt === null || amt <= 0) { if(er) er.textContent = t('fin.amt.err'); document.getElementById('fd-amt')?.focus(); return; }
+  if(+sign < 0) { amt = -Math.min(amt, g.saved); if(!amt) { finClose('m-findep'); return; } }
+  const lid = genId(), p = 'save.' + s.id + '.';
+  const up = {[p + 'saved']: increment(amt), [p + 'log.' + lid]: {d: toDS(), amt, by: CU.uid}, updatedAt: Date.now()};
+  const logs = Object.entries(g.log).sort((a, z) => a[1].d.localeCompare(z[1].d));
+  if(logs.length >= FIN_MAX.slog) logs.slice(0, logs.length - FIN_MAX.slog + 1).forEach(([k]) => { up[p + 'log.' + k] = deleteField(); });
+  const after = Math.max(0, g.saved + amt), reached = after >= g.goal && !g.done;
+  if(reached) up[p + 'done'] = toDS(); else if(after < g.goal && g.done) up[p + 'done'] = null;
+  updateDoc(finRef(b), up).catch(finErr);
+  _finDep = null; finClose('m-findep');
+  toast(reached ? t('fin.sav.done') : t(amt > 0 ? 'fin.sav.depAdded' : 'fin.sav.wdDone', {amt: finFmt(Math.abs(amt), b.cur)}), reached ? 5000 : 3000);
+};
 
 // ── Založení rozpočtu (#m-finnew, 3 kroky) ──
 let _finNew = null;
@@ -24409,6 +24951,663 @@ function finWishSum(b) {
   return {n: ws.length, total: ws.reduce((s, w) => s + w.price, 0)};
 }
 
+// ── RODINA (5.26): nástěnka vzkazů a služby (střídání domácích prací) ──
+// families/{gid}/board/{id} a families/{gid}/chores/{id}: čte a zapisuje každý člen (obecné pravidlo podkolekcí skupiny),
+// kdo smí mazat a upravovat, hlídá jen klient. Data skupiny jsou cizí vstup → normalizace při čtení (délky, typy).
+// rotateGroupCode kopíruje podkolekce sám (listCollections), nic dalšího se při změně kódu dělat nemusí.
+const GC_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const _gc = {board: {}, chores: {}}; // druh → gid → {list, ready, unsub, err}
+// Bez řídicích znaků (kromě nového řádku)
+const gcCtl = s => String(s ?? '').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '');
+const gcMyName = () => cutName(prof?.prezdivka || prof?.nickname || CU?.displayName || '', 40);
+function gcSub(kind, gid) {
+  if(!CU || !okFamilyCode(gid) || grpSubBlocked(_gc[kind][gid])) return;
+  const e = _gc[kind][gid] = {list: [], ready: false, unsub: null, err: 0};
+  const q = kind === 'board' ? query(collection(db, 'families', gid, 'board'), orderBy('at', 'desc'), limit(BD_READ))
+    : query(collection(db, 'families', gid, 'chores'), limit(CHR_MAX));
+  e.unsub = onSnapshot(q, {includeMetadataChanges: kind === 'board'}, snap => {
+    if(_gc[kind][gid] !== e) return;
+    e.list = snap.docs.map(d => (kind === 'board' ? bdNorm : chrNorm)(d.data(), d.id, gid, !!d.metadata?.hasPendingWrites)).filter(Boolean);
+    e.ready = true; e.err = 0;
+    gcRefresh(kind, gid);
+  }, err => {
+    familyListenErr(err);
+    if(_gc[kind][gid] !== e) return;
+    if(e.unsub) e.unsub();
+    e.unsub = null; e.ready = false; e.list = []; e.err = Date.now();
+    gcRefresh(kind, gid);
+  });
+}
+function gcEnsure(kind) { if(CU) myGroupIds().forEach(g => gcSub(kind, g)); }
+// Bez překreslení (volá se při odchodu ze skupiny); překreslí renderAfterFamilyChange / rDash
+function gcUnsub(gid) { for(const k of ['board', 'chores']) { const e = _gc[k][gid]; if(e?.unsub) e.unsub(); delete _gc[k][gid]; } }
+function gcReset() { for(const k of ['board', 'chores']) Object.keys(_gc[k]).forEach(gcUnsub); _bdClean.clear(); _chrBusy.clear(); }
+function gcList(kind, gid) { return _gc[kind][gid]?.list || []; }
+// Stav načtení přes všechny moje skupiny: 'ok' | 'loading' | 'err'
+function gcState(kind) {
+  const es = myGroupIds().map(g => _gc[kind][g]);
+  if(es.some(e => e?.ready)) return 'ok';
+  return es.length && es.every(e => e && !e.ready && e.err) ? 'err' : 'loading';
+}
+function gcRefresh(kind, gid) {
+  if(kind === 'board') {
+    if(gid) bdClean(gid);
+    bdDashRefresh();
+    if(document.getElementById('m-grpfeed')?.classList.contains('open') && _gf.gid === gid) bdFeedRender();
+  } else chrRender();
+  tdRefresh();
+}
+// Překreslení bloku se zachováním fokusu (třída + data-a0 + data-a1, nebo id)
+function gcKeepFocus(el, html) {
+  const ae = document.activeElement, had = !!ae && el.contains(ae);
+  const fk = had ? (ae.id ? {id: ae.id} : {c: ae.className, a0: ae.dataset?.a0, a1: ae.dataset?.a1}) : null;
+  el.innerHTML = html;
+  if(fk && !el.contains(document.activeElement)) {
+    const b = fk.id ? document.getElementById(fk.id) : [...el.querySelectorAll('button')].find(x => x.className === fk.c && x.dataset.a0 === fk.a0 && x.dataset.a1 === fk.a1);
+    if(b && el.contains(b)) b.focus({preventScroll: true});
+  }
+}
+// List (sheet) přes mountGroupSheet: Esc a klik vedle zavřou, fokus se vrátí na spouštěcí prvek
+function gcSheet(id, inner, label) {
+  document.getElementById(id)?.remove();
+  const m = document.createElement('div');
+  m.id = id; m.className = 'moverlay open';
+  m.innerHTML = '<div class="modal pet-modal lp-sheet" role="dialog" aria-modal="true" aria-label="' + esc(label) + '">' + inner + '</div>';
+  const opener = document.activeElement;
+  mountGroupSheet(m, () => (opener?.isConnected ? opener : null));
+  return m;
+}
+const gcClose = id => document.getElementById(id)?.remove();
+window.gcClose = gcClose;
+// Výběr skupiny v listu (jen při víc skupinách): radiové čipy
+function gcGroupPick(gids, cur, fn, lblKey) {
+  if(gids.length < 2) return '';
+  return '<div class="flbl" id="gc-gp-l">' + tH(lblKey) + '</div><div class="lp-chips" role="radiogroup" aria-labelledby="gc-gp-l">'
+    + gids.map(g => '<button type="button" class="lp-chip" role="radio" aria-checked="' + (g === cur) + '" data-a0="' + esc(g) + '" onclick="' + fn + '(this.dataset.a0)">' + esc(grpName(g)) + '</button>').join('') + '</div>';
+}
+// Ikona: čárová v Čistém, emoji jinde (emoji jen dekorace, význam nese text)
+const gcIc = (n, em) => icLpc(n) + '<span class="lp-emo" aria-hidden="true">' + esc(em) + '</span>';
+
+// ── Nástěnka vzkazů ──
+const BD_MAX = 280, BD_PIN_MAX = 3, BD_READ = 50, BD_EDIT_MS = 15 * 60000;
+const BD_EXP = {today: 0, '3d': 2, week: 6, none: null}; // „platí do“: poslední den = dnes + n
+const _bdClean = new Set(); // skupiny, kde už proběhl úklid prošlých (jednou za relaci)
+let _bdW = null; // rozepsaný vzkaz {gid, id?, exp}
+function bdNorm(r, id, gid, pend) {
+  if(!r || typeof r !== 'object' || !GC_ID_RE.test(id)) return null;
+  const text = cutName(gcCtl(typeof r.text === 'string' ? r.text : ''), BD_MAX);
+  if(!text) return null;
+  const likes = {};
+  if(r.likes && typeof r.likes === 'object') Object.entries(r.likes).slice(0, 20).forEach(([u, v]) => { if(v === true && u.length <= 128) likes[u] = true; });
+  return {id, gid, text, uid: typeof r.uid === 'string' ? r.uid.slice(0, 128) : '', name: cutName(gcCtl(r.name), 40), at: Number.isFinite(r.at) ? r.at : 0,
+    pin: r.pin === true, exp: isDS(r.exp) ? r.exp : null, likes, pend: !!pend};
+}
+const bdVisible = (n, today) => !n.exp || n.exp >= today;
+// Platné vzkazy: připnuté první, pak nejnovější
+function bdSorted(list, today = toDS()) { return list.filter(n => bdVisible(n, today)).sort((a, b) => (b.pin - a.pin) || (b.at - a.at)); }
+const bdFind = (gid, id) => gcList('board', gid).find(n => n.id === id) || null;
+const bdRef = (gid, id) => doc(db, 'families', gid, 'board', id);
+const bdCanMod = n => !!CU && (n.uid === CU.uid || petIsAdmin(n.gid));
+const bdCanEdit = n => !!CU && n.uid === CU.uid && Date.now() - n.at < BD_EDIT_MS;
+const bdErr = e => toast(t('bd.err.save', {err: userErr(e, 'board')}));
+const bdWho = n => (n.uid === CU?.uid ? t('bd.you') : (mbName(n.gid, n.uid, n.name) || t('grp.member')));
+// „dnes 7:40“, „včera“, „po 12. 1.“
+function bdWhen(at) {
+  if(!at) return '';
+  const d = new Date(at);
+  if(!Number.isFinite(d.getTime())) return '';
+  const ds = toDS(d), td = toDS();
+  if(ds === td) return t('bd.when.today', {time: d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')});
+  if(ds === addDays(td, -1)) return t('bd.when.yday');
+  return fmtDate(ds, 'wShortDm');
+}
+// Připnuté vzkazy všech mých skupin pro kartu Dnes (z paměti), nejvýš 2
+function bdPinnedToday() {
+  const today = toDS();
+  return myGroupIds().flatMap(g => gcList('board', g)).filter(n => n.pin && bdVisible(n, today)).sort((a, b) => b.at - a.at).slice(0, 2);
+}
+function bdRowHTML(n, o = {}) {
+  const who = bdWho(n), mine = n.uid === CU?.uid, nl = Object.keys(n.likes).length, liked = !!(CU && n.likes[CU.uid]);
+  const meta = [who, bdWhen(n.at), o.multi ? grpName(n.gid) : ''].filter(Boolean).join(', ');
+  let h = '<li class="bd-it' + (n.pin ? ' pin' : '') + '">'
+    + '<div class="bd-hd">' + (n.pin ? '<span class="bd-pin">' + gcIc('pin', '📌') + '<span class="sr-only">' + tH('bd.pinned') + ', </span></span>' : '')
+    + mbTagHTML(n.uid, mine ? gcMyName() || who : who) + '<span class="bd-who">' + esc(meta) + '</span></div>'
+    + '<p class="bd-tx' + (o.clamp ? ' clamp' : '') + '">' + esc(n.text) + '</p><div class="bd-ft">'
+    + (n.pend ? '<span class="lp-meta">' + tH('bd.pending') + '</span>' : '') + '<span class="bd-sp"></span>';
+  if(mine) { if(nl) h += '<span class="lp-meta bd-likes">' + gcIc('thumb', '👍') + ' ' + nl + '<span class="sr-only"> ' + tNH('bd.likedN', nl) + '</span></span>'; }
+  else h += '<button type="button" class="lp-ibtn bd-like" aria-pressed="' + liked + '" data-a0="' + esc(n.gid) + '" data-a1="' + esc(n.id) + '" aria-label="'
+    + (nl ? tNH('bd.likeAria', nl) : tH('bd.like')) + '" onclick="bdLike(this.dataset.a0,this.dataset.a1)">' + gcIc('thumb', '👍') + (nl ? '<span class="bd-ln">' + nl + '</span>' : '') + '</button>';
+  if(bdCanMod(n)) h += '<button type="button" class="lp-ibtn bd-more" data-a0="' + esc(n.gid) + '" data-a1="' + esc(n.id) + '" aria-haspopup="dialog" aria-label="' + tH('bd.more', {name: who}) + '" onclick="bdMore(this.dataset.a0,this.dataset.a1)">' + gcIc('more', '⋯') + '</button>';
+  return h + '</div></li>';
+}
+function bdEmptyHTML(gid) {
+  return '<div class="lp-empty"><div class="lp-empty-ic" aria-hidden="true">' + gcIc('pin', '📌') + '</div><p class="lp-empty-t">' + tH('bd.empty.t') + '</p><p class="lp-meta">' + tH('bd.empty.d') + '</p></div>';
+}
+// Karta Domů „Vzkazy“ (jen ve skupině)
+function bdDashHTML() {
+  const gids = myGroupIds();
+  if(!CU || !gids.length) return '';
+  gcEnsure('board');
+  const st = gcState('board'), vis = bdSorted(gids.flatMap(g => gcList('board', g)));
+  let h = '<section class="dw bd-card" role="region" aria-labelledby="bd-h" style="cursor:default"><div class="dw-head"><h2 class="dw-title" id="bd-h">' + gcIc('pin', '📌') + ' ' + tH('dash.card.board') + '</h2></div>';
+  if(st === 'loading' && !vis.length) h += '<p class="lp-meta bd-st">' + tH('bd.loading') + '</p>';
+  else if(st === 'err') h += '<p class="lp-meta bd-st">' + tH('bd.err.load') + '</p>';
+  else if(!vis.length) h += bdEmptyHTML();
+  else h += '<ul class="bd-list">' + vis.slice(0, 3).map(n => bdRowHTML(n, {clamp: true, multi: gids.length > 1})).join('') + '</ul>';
+  h += '<div class="bd-acts"><button type="button" class="btn-s bd-write" id="bd-dash-write" onclick="bdWrite(\'\')">' + tH('bd.write') + '</button>'
+    + (vis.length ? '<button type="button" class="btn-s" onclick="bdOpen(\'\')">' + tH('bd.all', {n: vis.length}) + '</button>' : '') + '</div>';
+  return h + '</section>';
+}
+function bdDashRefresh() {
+  const el = document.getElementById('bd-dash');
+  if(!el || !document.getElementById('p-dashboard')?.classList.contains('active')) return;
+  gcKeepFocus(el, bdDashHTML());
+}
+// Blok „Nástěnka“ nad aktivitou v okně Co je nového (zvolená skupina _gf.gid)
+function bdFeedRender() {
+  const el = document.getElementById('gf-board'), gid = _gf.gid;
+  if(!el) return;
+  if(!gid || !myGroupIds().includes(gid)) { el.innerHTML = ''; return; }
+  gcSub('board', gid);
+  const e = _gc.board[gid], vis = bdSorted(gcList('board', gid));
+  let h = '<section class="bd-feed" aria-labelledby="bd-feed-h"><div class="bd-feed-hd"><h3 class="lp-sec-h" id="bd-feed-h">' + tH('bd.title') + '</h3>'
+    + '<button type="button" class="btn-s bd-write" id="bd-feed-write" data-a0="' + esc(gid) + '" onclick="bdWrite(this.dataset.a0)">' + tH('bd.write') + '</button></div>';
+  if(!e?.ready) h += '<p class="lp-meta bd-st">' + tH(e?.err ? 'bd.err.load' : 'bd.loading') + '</p>';
+  else if(!vis.length) h += bdEmptyHTML(gid);
+  else h += '<ul class="bd-list">' + vis.map(n => bdRowHTML(n)).join('') + '</ul>';
+  gcKeepFocus(el, h + '</section>');
+}
+// Klepnutí na kartu / „Všechny vzkazy“: okno Co je nového se skupinou, kde vzkazy jsou
+window.bdOpen = gid => {
+  const gids = myGroupIds();
+  if(!gids.includes(gid)) gid = gids.find(g => bdSorted(gcList('board', g)).length) || familyId || gids[0];
+  if(gid) window.openGroupFeed(gid);
+};
+// Úklid prošlých: autor maže své prošlé víc než 7 dní, správce prošlé víc než 30 dní od kohokoli (max. 20 naráz)
+function bdClean(gid) {
+  if(!CU || _bdClean.has(gid) || navigator.onLine === false || !_gc.board[gid]?.ready) return;
+  _bdClean.add(gid);
+  const today = toDS(), adm = petIsAdmin(gid);
+  const old = gcList('board', gid).filter(n => n.exp && !n.pend && ((n.uid === CU.uid && n.exp < addDays(today, -7)) || (adm && n.exp < addDays(today, -30)))).slice(0, 20);
+  if(!old.length) return;
+  const b = writeBatch(db);
+  old.forEach(n => b.delete(bdRef(gid, n.id)));
+  b.commit().catch(e => console.warn('[LP] board cleanup:', e?.code || e?.name));
+}
+// Vlastní vzkazy pryč (odchod ze skupiny, smazání účtu); chyba nebrání odchodu
+async function bdDelMine(gid) {
+  if(!CU || !okFamilyCode(gid)) return;
+  try {
+    const sn = await getDocs(query(collection(db, 'families', gid, 'board'), where('uid', '==', CU.uid), limit(100)));
+    if(!sn.docs.length) return;
+    const b = writeBatch(db);
+    sn.docs.forEach(d => b.delete(d.ref));
+    await b.commit();
+  } catch(e) { console.warn('[LP] board leave cleanup:', e?.code || e?.name); }
+}
+const bdPinCount = gid => bdSorted(gcList('board', gid)).filter(n => n.pin).length;
+
+// Nový vzkaz / úprava (#m-board)
+window.bdWrite = gid => {
+  const gids = myGroupIds();
+  if(!CU || !gids.length) { toast(t('bd.noGroup')); return; }
+  if(!gids.includes(gid)) gid = (_gf.gid && gids.includes(_gf.gid) && document.getElementById('m-grpfeed')?.classList.contains('open')) ? _gf.gid : (familyId && gids.includes(familyId) ? familyId : gids[0]);
+  _bdW = {gid, id: null, exp: '3d'};
+  bdSheet('');
+};
+function bdSheet(text) {
+  const s = _bdW, edit = !!s.id, gids = myGroupIds(), off = navigator.onLine === false;
+  let h = '<div class="mtitle">' + tH(edit ? 'bd.editT' : 'bd.newT') + '</div>';
+  if(!edit) h += '<div id="bd-gp">' + gcGroupPick(gids, s.gid, 'bdPickGroup', 'bd.group') + '</div>';
+  h += '<div class="fg"><label class="flbl" for="bd-txt">' + tH('bd.lbl') + '</label>'
+    + '<textarea class="finp bd-ta" id="bd-txt" maxlength="' + BD_MAX + '" rows="3" aria-describedby="bd-cnt" oninput="bdTxtIn()">' + esc(text) + '</textarea>'
+    + '<div class="lp-meta bd-cnt" id="bd-cnt">' + tH('bd.count', {n: text.length, max: BD_MAX}) + '</div></div>';
+  if(!edit) {
+    h += '<div class="flbl" id="bd-exp-l">' + tH('bd.exp') + '</div><div class="lp-chips" role="radiogroup" aria-labelledby="bd-exp-l" id="bd-exp">'
+      + Object.keys(BD_EXP).map(k => '<button type="button" class="lp-chip" role="radio" aria-checked="' + (k === s.exp) + '" data-a0="' + k + '" onclick="bdExp(this.dataset.a0)">' + tH('bd.exp.' + k) + '</button>').join('') + '</div>'
+      + '<label class="lp-check"><input type="checkbox" id="bd-pin"><span>' + tH('bd.pin') + '</span></label>';
+    if(s.gid === familyId) h += '<label class="lp-check"><input type="checkbox" id="bd-ntf"' + (off ? ' disabled' : '') + ' aria-describedby="bd-ntf-h"><span>' + tH('bd.notify') + '</span></label>'
+      + '<p class="lp-meta bd-ntf-h" id="bd-ntf-h">' + tH(off ? 'bd.notifyOff' : 'bd.notifyHint') + '</p>';
+  }
+  h += '<div class="macts"><button type="button" class="btn-s" onclick="gcClose(\'m-board\')">' + tH('common.cancel') + '</button>'
+    + '<button type="button" class="btn-p" id="bd-save" onclick="bdSave()"' + (text.trim() ? '' : ' disabled') + '>' + tH(edit ? 'common.save' : 'bd.add') + '</button></div>';
+  gcSheet('m-board', h, t(edit ? 'bd.editT' : 'bd.newT'));
+  setTimeout(() => document.getElementById('bd-txt')?.focus(), 80);
+}
+window.bdPickGroup = g => {
+  if(!_bdW || !myGroupIds().includes(g)) return;
+  _bdW.gid = g;
+  bdSheet(document.getElementById('bd-txt')?.value || '');
+  document.querySelector('#m-board #bd-gp .lp-chip[aria-checked="true"]')?.focus();
+};
+window.bdExp = k => {
+  if(!_bdW || !(k in BD_EXP)) return;
+  _bdW.exp = k;
+  document.querySelectorAll('#bd-exp .lp-chip').forEach(b => b.setAttribute('aria-checked', String(b.dataset.a0 === k)));
+};
+// Počítadlo: čtečka ho hlásí až od 240 znaků (ne při každém písmenu)
+window.bdTxtIn = () => {
+  const v = document.getElementById('bd-txt')?.value || '', n = v.length, c = document.getElementById('bd-cnt'); // n ve stejných jednotkách jako maxlength
+  if(c) { c.textContent = t('bd.count', {n, max: BD_MAX}); if(n >= 240) c.setAttribute('aria-live', 'polite'); else c.removeAttribute('aria-live'); }
+  const b = document.getElementById('bd-save');
+  if(b) b.disabled = !v.trim();
+};
+const notifyFamilyFn = callableFn('notifyFamily');
+window.bdSave = () => {
+  const s = _bdW;
+  if(!s || !CU) { gcClose('m-board'); return; }
+  const text = cutName(gcCtl(document.getElementById('bd-txt')?.value || ''), BD_MAX);
+  if(!text) { document.getElementById('bd-txt')?.focus(); return; }
+  if(!myGroupIds().includes(s.gid)) { toast(t('bd.noGroup')); gcClose('m-board'); return; }
+  if(s.id) {
+    const n = bdFind(s.gid, s.id);
+    if(!n || !bdCanEdit(n)) { toast(t('bd.editLate')); gcClose('m-board'); return; }
+    updateDoc(bdRef(s.gid, s.id), {text}).catch(bdErr);
+    _bdW = null; gcClose('m-board'); toast(t('bd.saved'));
+    return;
+  }
+  const pin = !!document.getElementById('bd-pin')?.checked;
+  if(pin && bdPinCount(s.gid) >= BD_PIN_MAX) { toast(t('bd.pinMax'), 5000); return; }
+  const add = BD_EXP[s.exp], exp = add == null ? null : addDays(toDS(), add);
+  const ntf = s.gid === familyId && !!document.getElementById('bd-ntf')?.checked && navigator.onLine !== false;
+  const data = {text, uid: CU.uid, name: gcMyName(), at: Date.now(), ts: serverTimestamp(), pin, exp,
+    expireAt: exp ? Timestamp.fromMillis(new Date(exp + 'T23:59:59').getTime() + 7 * 864e5) : null, likes: {}};
+  const gid = s.gid;
+  // Bez await: offline se zapíše z fronty; upozornění až po potvrzeném zápisu
+  setDoc(doc(collection(db, 'families', gid, 'board')), data).then(() => {
+    if(!ntf) return;
+    notifyFamilyFn({message: text, type: 'family-notify', lang: LANG})
+      .catch(e => toast(t(e?.code === 'functions/resource-exhausted' ? 'bd.notifyRate' : 'bd.notifyErr'), 5000));
+  }).catch(bdErr);
+  _bdW = null; gcClose('m-board');
+  toast(t('bd.added'));
+};
+window.bdLike = (gid, id) => {
+  const n = bdFind(gid, id);
+  if(!CU || !n || n.uid === CU.uid) return;
+  const on = !n.likes[CU.uid];
+  if(on) n.likes[CU.uid] = true; else delete n.likes[CU.uid]; // hned v paměti, snapshot potvrdí
+  bdDashRefresh(); bdFeedRender();
+  updateDoc(bdRef(gid, id), {['likes.' + CU.uid]: on ? true : deleteField()}).catch(bdErr);
+};
+// Menu „Další akce“: připnout / odepnout, upravit (autor do 15 min), smazat
+window.bdMore = (gid, id) => {
+  const n = bdFind(gid, id);
+  if(!n || !bdCanMod(n)) return;
+  const a = 'data-a0="' + esc(gid) + '" data-a1="' + esc(id) + '"';
+  const h = '<div class="mtitle">' + tH('bd.moreT') + '</div><p class="lp-meta bd-more-tx">' + esc(cutName(n.text, 80)) + '</p><div class="lp-acts">'
+    + '<button type="button" class="btn-s" ' + a + ' onclick="bdPin(this.dataset.a0,this.dataset.a1)">' + gcIc('pin', '📌') + ' ' + tH(n.pin ? 'bd.unpin' : 'bd.pin') + '</button>'
+    + (bdCanEdit(n) ? '<button type="button" class="btn-s" ' + a + ' onclick="bdEdit(this.dataset.a0,this.dataset.a1)">' + gcIc('pen', '✏️') + ' ' + tH('bd.edit') + '</button>' : '')
+    + '<button type="button" class="btn-s lp-danger" ' + a + ' onclick="bdDel(this.dataset.a0,this.dataset.a1)">' + gcIc('trash', '🗑️') + ' ' + tH('bd.del') + '</button></div>'
+    + '<div class="macts"><button type="button" class="btn-s" onclick="gcClose(\'m-bdmore\')">' + tH('common.close') + '</button></div>';
+  gcSheet('m-bdmore', h, t('bd.moreT'));
+  setTimeout(() => document.querySelector('#m-bdmore .lp-acts button')?.focus(), 60);
+};
+window.bdPin = (gid, id) => {
+  const n = bdFind(gid, id);
+  gcClose('m-bdmore');
+  if(!n || !bdCanMod(n)) return;
+  if(!n.pin && bdPinCount(gid) >= BD_PIN_MAX) { toast(t('bd.pinMax'), 5000); return; }
+  updateDoc(bdRef(gid, id), {pin: !n.pin}).catch(bdErr);
+  toast(t(n.pin ? 'bd.unpinned' : 'bd.pinnedT'));
+};
+window.bdEdit = (gid, id) => {
+  const n = bdFind(gid, id);
+  gcClose('m-bdmore');
+  if(!n || !bdCanEdit(n)) { toast(t('bd.editLate')); return; }
+  _bdW = {gid, id, exp: '3d'};
+  bdSheet(n.text);
+};
+// Smazání bez dotazu, se Zpět (obnoví stejný dokument); fokus na „Napsat vzkaz“
+window.bdDel = (gid, id) => {
+  const n = bdFind(gid, id);
+  gcClose('m-bdmore');
+  if(!CU || !n || !bdCanMod(n)) return;
+  const snap = {text: n.text, uid: n.uid, name: n.name, at: n.at, ts: serverTimestamp(), pin: n.pin, exp: n.exp,
+    expireAt: n.exp ? Timestamp.fromMillis(new Date(n.exp + 'T23:59:59').getTime() + 7 * 864e5) : null, likes: {...n.likes}};
+  deleteDoc(bdRef(gid, id)).catch(bdErr);
+  undoNote(t('bd.deleted'), () => {
+    if(!myGroupIds().includes(gid)) return;
+    toast(t('undo.done'));
+    return setDoc(bdRef(gid, id), snap);
+  });
+  setTimeout(() => (document.getElementById('bd-feed-write') || document.getElementById('bd-dash-write'))?.focus({preventScroll: true}), 80);
+};
+
+// ── Služby: střídání domácích prací ──
+// rot 'done' = po splnění (turn = počet splnění, posun transakcí), 'week' = každé pondělí, 'day' = každý den na řadě (z data, base + anchor).
+// rep: {t:'daily'} | {t:'days', d:[1..7]} | {t:'week', d:1..7} (1 = pondělí; „jednou týdně“ platí od dne d do neděle, dokud není hotovo).
+const CHR_MAX = 30, CHR_PPL = 8;
+const CHR_EMS = ['🗑️', '🧺', '🍽️', '🧹', '🐕', '🪴', '🛁', '🧽', '🚗', '🛒', '♻️', '🐈'];
+const CHR_ROT = ['done', 'week', 'day'];
+const _chrBusy = new Set();
+let _chrEd = null;
+function chrRepNorm(x) {
+  if(x && x.t === 'days' && Array.isArray(x.d)) {
+    const d = [...new Set(x.d.filter(v => Number.isInteger(v) && v >= 1 && v <= 7))].sort((a, b) => a - b);
+    if(d.length) return {t: 'days', d};
+  }
+  if(x && x.t === 'week' && Number.isInteger(x.d) && x.d >= 1 && x.d <= 7) return {t: 'week', d: x.d};
+  return {t: 'daily'};
+}
+function chrNorm(r, id, gid) {
+  if(!r || typeof r !== 'object' || !GC_ID_RE.test(id)) return null;
+  const name = cutName(gcCtl(r.name), 40);
+  if(!name) return null;
+  const ppl = (Array.isArray(r.ppl) ? r.ppl : []).slice(0, CHR_PPL).map(p => {
+    if(!p || typeof p !== 'object') return null;
+    if(typeof p.u === 'string' && p.u && p.u.length <= 128) return {u: p.u};
+    const n = cutName(gcCtl(p.n), 20);
+    return n ? {n} : null;
+  }).filter(Boolean);
+  const l = r.last;
+  const last = l && typeof l === 'object' && isDS(l.d) ? {d: l.d, u: typeof l.u === 'string' ? l.u.slice(0, 128) : '', n: cutName(gcCtl(l.n), 40),
+    i: Number.isInteger(l.i) ? l.i : -1, by: typeof l.by === 'string' ? l.by.slice(0, 128) : ''} : null;
+  const int0 = v => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : 0);
+  return {id, gid, name, em: CHR_EMS.includes(r.em) ? r.em : '🔁', ppl, rot: CHR_ROT.includes(r.rot) ? r.rot : 'done', rep: chrRepNorm(r.rep),
+    turn: int0(r.turn), base: int0(r.base), anchor: isDS(r.anchor) ? r.anchor : '', last, at: Number.isFinite(r.at) ? r.at : 0, order: Number.isFinite(r.order) ? r.order : 0,
+    by: typeof r.by === 'string' ? r.by.slice(0, 128) : ''};
+}
+// Den v týdnu 1 = pondělí … 7 = neděle (poledne místního času, přechod času nevadí)
+const chrDow = ds => { const g = new Date(ds + 'T12:00:00').getDay(); return g === 0 ? 7 : g; };
+const chrMon = ds => addDays(ds, 1 - chrDow(ds));
+// Rozdíl dnů b − a podle kalendáře (UTC, bez letního času)
+function chrDiff(a, b) { const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number); return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5); }
+const chrMod = (a, n) => ((a % n) + n) % n;
+// Lidé, kteří se střídají: jméno bez appky vždy, člen jen dokud je ve skupině (odešlý se přeskočí)
+function chrAct(c, mem) { return c.ppl.filter(p => p.n || (p.u && mem && Object.prototype.hasOwnProperty.call(mem, p.u))); }
+function chrDue(c, day) {
+  const w = chrDow(day);
+  if(c.rep.t === 'days') return c.rep.d.includes(w);
+  if(c.rep.t === 'week') return w >= c.rep.d;
+  return true;
+}
+// Počet dnů, kdy je služba na řadě, v intervalu [a, b) (b ≥ a); celé týdny naráz
+function chrDueCount(c, a, b) {
+  let n = 0, d = a;
+  const total = chrDiff(a, b);
+  if(total <= 0) return 0;
+  const weeks = Math.floor(total / 7);
+  if(weeks) { n = weeks * (c.rep.t === 'days' ? c.rep.d.length : 7); d = addDays(a, weeks * 7); }
+  for(; d < b; d = addDays(d, 1)) if(c.rep.t !== 'days' || chrDue(c, d)) n++;
+  return n;
+}
+// Index na řadě v seznamu aktivních (n lidí) pro den day
+function chrIdx(c, day, n) {
+  if(!n) return -1;
+  if(c.rot === 'done') return chrMod(c.turn, n);
+  const an = c.anchor || day;
+  if(c.rot === 'week' || c.rep.t === 'week') return chrMod(c.base + Math.floor(chrDiff(chrMon(an), chrMon(day)) / 7), n);
+  return chrMod(c.base + (day >= an ? chrDueCount(c, an, day) : -chrDueCount(c, day, an)), n);
+}
+// Kdo je na řadě: index nad celým pořadím (odchod člena neposune ostatní), odešlý se přeskočí dopředu; k = počet přeskočených
+function chrWho(c, day, mem) {
+  const n = c.ppl.length, i0 = chrIdx(c, day, n);
+  if(i0 < 0) return null;
+  const on = p => !!p.n || (!!p.u && !!mem && Object.prototype.hasOwnProperty.call(mem, p.u));
+  for(let k = 0; k < n; k++) { const i = (i0 + k) % n; if(on(c.ppl[i])) return {...c.ppl[i], i, k}; }
+  return null;
+}
+function chrIsDone(c, day) {
+  const l = c.last;
+  if(!l) return false;
+  return c.rep.t === 'week' ? l.d >= chrMon(day) && l.d <= day : l.d === day;
+}
+// Nejbližší další den na řadě (do 14 dní), jinak ''
+function chrNextDay(c, day) { for(let k = 1; k <= 14; k++) { const d = addDays(day, k); if(chrDue(c, d) && (c.rep.t !== 'week' || chrDow(d) === c.rep.d)) return d; } return ''; }
+// Kdo je na řadě příště: po splnění další v pořadí, jinak podle dalšího dne
+function chrNextWho(c, day, mem) {
+  const a = chrAct(c, mem);
+  if(!a.length) return null;
+  if(c.rot === 'done') { const w = chrWho(c, day, mem); return w ? chrWho({...c, turn: c.turn + w.k + 1}, day, mem) : null; }
+  const nd = chrNextDay(c, day);
+  return nd ? chrWho(c, nd, mem) : null;
+}
+const chrMem = gid => groupDataOf(gid)?.members || {};
+const chrName = (gid, p) => (!p ? '' : p.u ? (p.u === CU?.uid ? (gcMyName() || t('grp.member')) : (mbName(gid, p.u, '') || t('grp.member'))) : p.n);
+const chrRef = (gid, id) => doc(db, 'families', gid, 'chores', id);
+const chrFind = (gid, id) => gcList('chores', gid).find(c => c.id === id) || null;
+function chrRepText(c) {
+  if(c.rep.t === 'days') { const w = weekdayNames('short'); return c.rep.d.map(d => w[d - 1]).join(', '); }
+  if(c.rep.t === 'week') return t('chr.rep.weekOn', {day: weekdayNames('short', true)[c.rep.d - 1]});
+  return t('chr.rep.daily');
+}
+// Stav služby pro dnešek (čistá funkce nad daty v paměti)
+function chrState(c, today = toDS()) {
+  const mem = chrMem(c.gid), act = chrAct(c, mem), who = chrWho(c, today, mem), due = chrDue(c, today), done = chrIsDone(c, today);
+  return {act, who, due, done, next: chrNextWho(c, today, mem), nextDay: due ? '' : chrNextDay(c, today), mine: !!who && who.u === CU?.uid};
+}
+// Moje dnešní nesplněné služby (karta Dnes)
+function chrMineToday() {
+  const today = toDS();
+  return myGroupIds().flatMap(g => gcList('chores', g)).map(c => ({c, s: chrState(c, today)})).filter(x => x.s.mine && x.s.due && !x.s.done);
+}
+function chrRowHTML(c, multi) {
+  const s = chrState(c), busy = _chrBusy.has(c.gid + '/' + c.id), off = c.rot === 'done' && navigator.onLine === false;
+  const whoN = chrName(c.gid, s.who);
+  let meta;
+  if(!s.act.length) meta = t('chr.noPpl');
+  else if(s.done) meta = t('chr.doneBy', {name: c.last?.n || chrName(c.gid, s.who)});
+  else if(!s.due) meta = s.nextDay ? t('chr.next', {day: weekdayNames('long', true)[chrDow(s.nextDay) - 1], name: chrName(c.gid, chrWho(c, s.nextDay, chrMem(c.gid)))}) : chrRepText(c);
+  else meta = c.rot === 'done' && s.next && s.act.length > 1 ? t('chr.then', {rep: chrRepText(c), name: chrName(c.gid, s.next)}) : chrRepText(c) + ', ' + t('chr.rot.' + c.rot + 'S');
+  if(multi) meta = grpName(c.gid) + ', ' + meta;
+  let h = '<li class="chr-it' + (s.done ? ' done' : '') + '"><button type="button" class="lp-row chr-main" data-a0="' + esc(c.gid) + '" data-a1="' + esc(c.id) + '" onclick="chrEdit(this.dataset.a0,this.dataset.a1)" aria-label="'
+    + tH('chr.rowAria', {name: c.name, who: s.mine ? t('chr.mine') : whoN, meta}) + '">'
+    + '<span class="chr-ic" aria-hidden="true">' + icLpc('repeat') + '<span class="lp-emo">' + esc(c.em) + '</span></span>'
+    + '<span class="chr-tx"><span class="chr-n">' + esc(c.name) + '</span><span class="lp-meta">' + esc(meta) + '</span></span>'
+    + (s.who ? '<span class="chr-who">' + mbTagHTML(s.who.u || ('n:' + s.who.n), whoN) + '<span>' + esc(s.mine ? t('chr.you') : whoN) + '</span></span>' : '') + '</button>';
+  if(s.due && !s.done && s.who) h += '<div class="chr-act"><button type="button" class="btn-s chr-done-btn" data-a0="' + esc(c.gid) + '" data-a1="' + esc(c.id) + '"'
+    + (busy ? ' disabled aria-busy="true"' : '') + (off ? ' aria-disabled="true" aria-describedby="chr-off-' + esc(c.id) + '"' : '')
+    + ' aria-label="' + tH('chr.doneAria', {name: c.name, who: whoN}) + '" onclick="chrDoneTap(this.dataset.a0,this.dataset.a1)">' + tH('chr.doneBtn') + '</button>'
+    + (off ? '<span class="lp-meta" id="chr-off-' + esc(c.id) + '">' + tH('chr.offlineHint') + '</span>' : '') + '</div>';
+  return h + '</li>';
+}
+// Sekce Služby nad seznamy v Úkolech / Checklistu (jen ve skupině)
+function chrRender() {
+  const box = document.getElementById('chr-box');
+  if(!box) return;
+  const gids = myGroupIds();
+  if(!CU || !gids.length) { box.hidden = true; box.innerHTML = ''; return; }
+  if(document.getElementById('p-checklist')?.classList.contains('active') || tdOn()) gcEnsure('chores');
+  box.hidden = false;
+  const st = gcState('chores');
+  const list = gids.flatMap(g => gcList('chores', g)).sort((a, b) => (a.order - b.order) || (a.at - b.at));
+  let h = '<section class="chr" aria-labelledby="chr-h"><div class="chr-hd"><h2 class="lp-sec-h" id="chr-h">' + tH('chr.title') + '</h2>'
+    + (list.length ? '<button type="button" class="btn-s chr-add" onclick="chrEdit(\'\',\'\')">' + tH('chr.add') + '</button>' : '') + '</div>';
+  if(st === 'loading' && !list.length) h += '<p class="lp-meta">' + tH('chr.loading') + '</p>';
+  else if(st === 'err') h += '<p class="lp-meta">' + tH('chr.err.load') + '</p>';
+  else if(!list.length) h += '<div class="lp-empty"><div class="lp-empty-ic" aria-hidden="true">' + gcIc('repeat', '🔁') + '</div><p class="lp-empty-t">' + tH('chr.empty.t') + '</p><p class="lp-meta">' + tH('chr.empty.d') + '</p>'
+    + '<button type="button" class="btn-p chr-add" onclick="chrEdit(\'\',\'\')">' + tH('chr.add') + '</button></div>';
+  else h += '<ul class="chr-list">' + list.map(c => chrRowHTML(c, gids.length > 1)).join('') + '</ul>';
+  gcKeepFocus(box, h + '</section>');
+}
+// Splnění: po splnění transakcí (pořadí se nesmí posunout dvakrát, offline ne), časové střídání jen zápis last (idempotentní)
+window.chrDoneTap = async (gid, id) => {
+  const key = gid + '/' + id;
+  if(!CU || _chrBusy.has(key)) return;
+  const c = chrFind(gid, id);
+  if(!c) return;
+  const today = toDS(), s = chrState(c, today);
+  if(!s.who || !s.due || s.done) return;
+  if(c.rot === 'done' && navigator.onLine === false) { toast(t('chr.offline')); return; }
+  const whoN = chrName(gid, s.who), last = {d: today, u: s.who.u || '', n: cutName(whoN, 40), i: s.who.i, by: CU.uid};
+  const prev = c.last ? {...c.last} : null, shown = c.turn, nt = shown + s.who.k + 1; // další po tom, kdo byl na řadě
+  _chrBusy.add(key); chrRender();
+  try {
+    if(c.rot === 'done') {
+      await runTransaction(db, async tx => {
+        const sn = await tx.get(chrRef(gid, id));
+        if(!sn.exists()) throw {code: 'not-found'};
+        const d = chrNorm(sn.data(), id, gid);
+        if(!d || d.turn !== shown || chrIsDone(d, today)) throw {code: 'chr-moved'};
+        tx.update(sn.ref, {turn: nt, last});
+      });
+    } else updateDoc(chrRef(gid, id), {last}).catch(e => toast(t('chr.err')));
+    logGroupActivity(gid, 'check', 'done', cutName(c.name, 60));
+    const nx = c.rot === 'done' ? chrNextWho({...c, turn: shown}, today, chrMem(gid)) : chrNextWho(c, today, chrMem(gid));
+    const msg = s.mine ? t('chr.doneT') : t('chr.doneFor', {name: whoN}); // zastoupení: splnit smí kdokoli ze skupiny
+    undoNote(msg + (nx && s.act.length > 1 ? ' ' + t('chr.doneNext', {name: chrName(gid, nx)}) : ''), () => chrUndo(gid, id, c.rot, shown, prev, today, nt));
+  } catch(e) {
+    toast(t(e?.code === 'chr-moved' ? 'chr.moved' : e?.code === 'not-found' ? 'chr.gone' : 'chr.err'), 5000);
+  } finally { _chrBusy.delete(key); chrRender(); }
+};
+// Zpět: po splnění jen když se pořadí mezitím nezměnilo
+async function chrUndo(gid, id, rot, shown, prev, today, nt) {
+  if(!myGroupIds().includes(gid)) return;
+  unlogGroupActivity(gid, 'check', 'done', cutName(chrFind(gid, id)?.name || '', 60));
+  if(rot !== 'done') { toast(t('undo.done')); return updateDoc(chrRef(gid, id), {last: prev}); }
+  try {
+    await runTransaction(db, async tx => {
+      const sn = await tx.get(chrRef(gid, id));
+      if(!sn.exists()) throw {code: 'not-found'};
+      const d = sn.data() || {};
+      if(d.turn !== nt || d.last?.d !== today) throw {code: 'chr-moved'};
+      tx.update(sn.ref, {turn: shown, last: prev});
+    });
+    toast(t('undo.done'));
+  } catch(e) { toast(t(e?.code === 'chr-moved' ? 'chr.moved' : 'chr.err'), 5000); }
+}
+
+// Úprava služby (#m-chore)
+window.chrEdit = (gid, id) => {
+  const gids = myGroupIds();
+  if(!CU || !gids.length) return;
+  const c = id ? chrFind(gid, id) : null;
+  if(id && !c) return;
+  if(!c && gcList('chores', gid).length >= CHR_MAX) { toast(t('fin.max', {n: CHR_MAX})); return; }
+  if(!c && !gids.includes(gid)) gid = familyId && gids.includes(familyId) ? familyId : gids[0];
+  _chrEd = c ? {gid, id, name: c.name, em: c.em, rot: c.rot, rep: {...c.rep, d: Array.isArray(c.rep.d) ? [...c.rep.d] : c.rep.d}, ppl: chrEdPpl(gid, c), now: null}
+    : {gid, id: '', name: '', em: CHR_EMS[0], rot: 'done', rep: {t: 'daily'}, ppl: chrEdPpl(gid, null), now: null};
+  if(c) { const w = chrWho(c, toDS(), chrMem(gid)); _chrEd.now = w ? (w.u ? 'u:' + w.u : 'n:' + w.n) : null; }
+  chrEdRender();
+  setTimeout(() => document.getElementById('chr-name')?.focus(), 80);
+};
+// Pořadí v úpravě: uložení lidé (odešlý člen s poznámkou), pak ostatní členové skupiny vypnutí (u nové služby zapnutí)
+function chrEdPpl(gid, c) {
+  const mem = chrMem(gid), out = [];
+  (c?.ppl || []).forEach(p => out.push({...p, on: true, gone: !!p.u && !Object.prototype.hasOwnProperty.call(mem, p.u)}));
+  Object.keys(mem).filter(u => mem[u] && typeof mem[u] === 'object' && !out.some(p => p.u === u)).forEach(u => out.push({u, on: !c, gone: false}));
+  return out.slice(0, 16);
+}
+const chrPKey = p => (p.u ? 'u:' + p.u : 'n:' + p.n);
+function chrEdRead() {
+  const s = _chrEd;
+  if(!s) return;
+  const n = document.getElementById('chr-name');
+  if(n) s.name = n.value;
+}
+function chrEdRender() {
+  const s = _chrEd;
+  if(!s) return;
+  const gids = myGroupIds(), on = s.ppl.filter(p => p.on), ae = document.activeElement?.id;
+  const nm = p => chrName(s.gid, p);
+  let h = '<div class="mtitle">' + tH(s.id ? 'chr.edit' : 'chr.new') + '</div>';
+  if(!s.id) h += gcGroupPick(gids, s.gid, 'chrEdGroup', 'chr.group');
+  h += '<div class="fg"><label class="flbl" for="chr-name">' + tH('chr.name') + '</label><input class="finp" id="chr-name" maxlength="40" autocomplete="off" enterkeyhint="done" value="' + esc(s.name) + '" placeholder="' + tH('chr.namePh') + '"></div>';
+  h += '<div class="lp-emo-pick"><div class="flbl" id="chr-em-l">' + tH('chr.em') + '</div><div class="lp-chips chr-ems" role="radiogroup" aria-labelledby="chr-em-l">'
+    + CHR_EMS.map((e, i) => '<button type="button" class="lp-chip lp-chip--sq" role="radio" aria-checked="' + (e === s.em) + '" aria-label="' + tH('chr.emAria', {n: i + 1}) + '" data-a0="' + i + '" onclick="chrEdEm(this.dataset.a0)">' + e + '</button>').join('') + '</div></div>'; // Čistý: bez výběru emoji (čárová ikona)
+  h += '<div class="flbl" id="chr-ppl-l">' + tH('chr.ppl') + '</div><ul class="chr-ppl" aria-labelledby="chr-ppl-l">' + s.ppl.map((p, i) => {
+    const n = nm(p);
+    return '<li class="chr-p' + (p.on ? '' : ' off') + '"><label class="lp-check chr-p-on"><input type="checkbox" id="chr-p-' + i + '" data-a0="' + i + '"' + (p.on ? ' checked' : '') + ' onchange="chrEdOn(this.dataset.a0,this.checked)">'
+      + mbTagHTML(p.u || 'n:' + p.n, n) + '<span>' + esc(n) + (p.gone ? ' <span class="lp-meta">' + tH('chr.goneMember') + '</span>' : '') + '</span></label>'
+      + '<button type="button" class="lp-ibtn" id="chr-up-' + i + '" data-a0="' + i + '" aria-label="' + tH('chr.up', {name: n}) + '" onclick="chrEdMove(this.dataset.a0,-1)"' + (i ? '' : ' disabled') + '>' + gcIc('up', '▲') + '</button>'
+      + '<button type="button" class="lp-ibtn" id="chr-dn-' + i + '" data-a0="' + i + '" aria-label="' + tH('chr.down', {name: n}) + '" onclick="chrEdMove(this.dataset.a0,1)"' + (i < s.ppl.length - 1 ? '' : ' disabled') + '>' + gcIc('down', '▼') + '</button></li>';
+  }).join('') + '</ul>';
+  if(s.ppl.length < 16) h += '<div class="chr-addp"><label class="sr-only" for="chr-addp">' + tH('chr.pplAdd') + '</label><input class="finp" id="chr-addp" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="' + tH('chr.pplAddPh') + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault();chrEdAddP()}">'
+    + '<button type="button" class="btn-s" onclick="chrEdAddP()">' + tH('chr.pplAddBtn') + '</button></div>';
+  if(on.length < 2) h += '<p class="lp-meta chr-hint">' + tH('chr.min2') + '</p>';
+  if(on.length > CHR_PPL) h += '<p class="lp-meta chr-hint">' + tH('chr.maxPpl', {n: CHR_PPL}) + '</p>';
+  h += '<div class="flbl" id="chr-rot-l">' + tH('chr.rot') + '</div><div class="lp-chips" role="radiogroup" aria-labelledby="chr-rot-l">'
+    + CHR_ROT.map(r => '<button type="button" class="lp-chip" role="radio" aria-checked="' + (r === s.rot) + '" data-a0="' + r + '" onclick="chrEdRot(this.dataset.a0)">' + tH('chr.rot.' + r) + '</button>').join('') + '</div>';
+  h += '<div class="flbl" id="chr-rep-l">' + tH('chr.rep') + '</div><div class="lp-chips" role="radiogroup" aria-labelledby="chr-rep-l">'
+    + ['daily', 'days', 'week'].map(r => '<button type="button" class="lp-chip" role="radio" aria-checked="' + (r === s.rep.t) + '" data-a0="' + r + '" onclick="chrEdRep(this.dataset.a0)">' + tH('chr.rep.' + r) + '</button>').join('') + '</div>';
+  if(s.rep.t !== 'daily') {
+    const w = weekdayNames('short'), wl = weekdayNames('long'), multi = s.rep.t === 'days';
+    h += '<div class="lp-chips chr-days" role="' + (multi ? 'group' : 'radiogroup') + '" aria-label="' + tH(multi ? 'chr.daysAria' : 'chr.dayAria') + '">' + w.map((d, i) => {
+      const v = i + 1, sel = multi ? (s.rep.d || []).includes(v) : s.rep.d === v;
+      return '<button type="button" class="lp-chip lp-chip--sq" ' + (multi ? 'aria-pressed="' + sel + '"' : 'role="radio" aria-checked="' + sel + '"') + ' aria-label="' + esc(wl[i]) + '" data-a0="' + v + '" onclick="chrEdDay(this.dataset.a0)">' + esc(d) + '</button>';
+    }).join('') + '</div>';
+  }
+  if(on.length) h += '<div class="flbl" id="chr-now-l">' + tH('chr.now') + '</div><div class="lp-chips" role="radiogroup" aria-labelledby="chr-now-l">'
+    + on.slice(0, CHR_PPL).map(p => { const k = chrPKey(p); return '<button type="button" class="lp-chip" role="radio" aria-checked="' + (k === (s.now || chrPKey(on[0]))) + '" data-a0="' + esc(k) + '" onclick="chrEdNow(this.dataset.a0)">' + esc(nm(p)) + '</button>'; }).join('') + '</div>';
+  h += '<div class="macts">' + (s.id ? '<button type="button" class="btn-s lp-danger" onclick="chrDel()">' + gcIc('trash', '🗑️') + ' ' + tH('common.delete') + '</button>' : '')
+    + '<button type="button" class="btn-s" onclick="gcClose(\'m-chore\')">' + tH('common.cancel') + '</button><button type="button" class="btn-p" onclick="chrSave()">' + tH('common.save') + '</button></div>';
+  const m = document.getElementById('m-chore');
+  if(m) { m.querySelector('.modal').innerHTML = h; if(ae) document.getElementById(ae)?.focus({preventScroll: true}); }
+  else gcSheet('m-chore', h, t(s.id ? 'chr.edit' : 'chr.new'));
+}
+const chrEdUp = fn => { if(!_chrEd) return; chrEdRead(); fn(_chrEd); chrEdRender(); };
+window.chrEdGroup = g => { if(!myGroupIds().includes(g)) return; chrEdUp(s => { s.gid = g; s.ppl = chrEdPpl(g, null); s.now = null; }); document.querySelector('#m-chore [role="radiogroup"] .lp-chip[aria-checked="true"]')?.focus(); };
+window.chrEdEm = i => { const e = CHR_EMS[+i]; if(e) chrEdUp(s => { s.em = e; }); document.querySelector('#m-chore .chr-ems .lp-chip[aria-checked="true"]')?.focus(); };
+window.chrEdOn = (i, v) => chrEdUp(s => { const p = s.ppl[+i]; if(p) p.on = !!v; if(!v && s.now === chrPKey(p)) s.now = null; });
+window.chrEdMove = (i, d) => {
+  i = +i; d = +d;
+  chrEdUp(s => { const j = i + d; if(j < 0 || j >= s.ppl.length) return; [s.ppl[i], s.ppl[j]] = [s.ppl[j], s.ppl[i]]; });
+  const j = i + d, b = document.getElementById((d < 0 ? 'chr-up-' : 'chr-dn-') + j);
+  (b && !b.disabled ? b : document.getElementById('chr-p-' + j))?.focus({preventScroll: true});
+};
+window.chrEdAddP = () => {
+  const inp = document.getElementById('chr-addp'), n = cutName(gcCtl(inp?.value), 20);
+  if(!n) { inp?.focus(); return; }
+  chrEdUp(s => { if(s.ppl.length < 16 && !s.ppl.some(p => p.n === n)) s.ppl.push({n, on: true}); });
+  document.getElementById('chr-addp')?.focus();
+};
+window.chrEdRot = r => { if(CHR_ROT.includes(r)) chrEdUp(s => { s.rot = r; }); };
+window.chrEdRep = r => chrEdUp(s => { s.rep = r === 'days' ? {t: 'days', d: [chrDow(toDS())]} : r === 'week' ? {t: 'week', d: chrDow(toDS())} : {t: 'daily'}; });
+window.chrEdDay = v => {
+  v = +v;
+  if(!(v >= 1 && v <= 7)) return;
+  chrEdUp(s => {
+    if(s.rep.t === 'days') { const d = new Set(s.rep.d); if(d.has(v)) { if(d.size > 1) d.delete(v); } else d.add(v); s.rep.d = [...d].sort((a, b) => a - b); }
+    else if(s.rep.t === 'week') s.rep.d = v;
+  });
+  document.querySelector('#m-chore .chr-days .lp-chip[data-a0="' + v + '"]')?.focus();
+};
+window.chrEdNow = k => chrEdUp(s => { s.now = k; });
+window.chrSave = () => {
+  const s = _chrEd;
+  if(!s || !CU) { gcClose('m-chore'); return; }
+  chrEdRead();
+  const name = cutName(gcCtl(s.name), 40);
+  if(!name) { toast(t('common.nameReq')); document.getElementById('chr-name')?.focus(); return; }
+  if(!myGroupIds().includes(s.gid)) { gcClose('m-chore'); return; }
+  const ppl = s.ppl.filter(p => p.on).slice(0, CHR_PPL).map(p => (p.u ? {u: p.u} : {n: p.n}));
+  const today = toDS(), mem = chrMem(s.gid);
+  // „Teď je na řadě“ → index v celém pořadí (odešlí členové se při výpočtu přeskočí)
+  const act = chrAct({ppl}, mem), want = s.now || (act[0] ? chrPKey(act[0]) : '');
+  const idx = Math.max(0, ppl.findIndex(p => chrPKey(p) === want));
+  const rep = chrRepNorm(s.rep);
+  const f = {name, em: CHR_EMS.includes(s.em) ? s.em : CHR_EMS[0], ppl, rot: s.rot, rep, turn: idx, base: idx, anchor: s.rot === 'week' || rep.t === 'week' ? chrMon(today) : today};
+  if(s.id) {
+    const old = chrFind(s.gid, s.id);
+    if(!old) { toast(t('chr.gone')); gcClose('m-chore'); return; }
+    // Pořadí a „na řadě“ beze změny → turn/base nepřepisovat (souběžné splnění jiného člena se zachová)
+    const same = JSON.stringify(old.ppl) === JSON.stringify(ppl) && old.rot === f.rot && JSON.stringify(old.rep) === JSON.stringify(rep)
+      && (() => { const w = chrWho(old, today, mem); return !w || chrPKey(w) === want; })();
+    const up = same ? {name: f.name, em: f.em} : f;
+    updateDoc(chrRef(s.gid, s.id), up).catch(() => toast(t('chr.err')));
+  } else {
+    const order = gcList('chores', s.gid).reduce((m, c) => Math.max(m, c.order), -1) + 1;
+    setDoc(doc(collection(db, 'families', s.gid, 'chores')), {...f, last: null, by: CU.uid, at: Date.now(), order}).catch(() => toast(t('chr.err')));
+  }
+  _chrEd = null; gcClose('m-chore');
+  toast(t('chr.saved'));
+};
+window.chrDel = () => {
+  const s = _chrEd, c = s && chrFind(s.gid, s.id);
+  gcClose('m-chore');
+  if(!CU || !c) return;
+  const gid = c.gid, id = c.id;
+  const snap = {name: c.name, em: c.em, ppl: c.ppl, rot: c.rot, rep: c.rep, turn: c.turn, base: c.base, anchor: c.anchor, last: c.last, at: c.at, order: c.order, by: c.by || CU.uid}; // Zpět: původní autor
+  deleteDoc(chrRef(gid, id)).catch(() => toast(t('chr.err')));
+  _chrEd = null;
+  undoNote(t('chr.deleted', {name: c.name}), () => {
+    if(!myGroupIds().includes(gid)) return;
+    toast(t('undo.done'));
+    return setDoc(chrRef(gid, id), snap);
+  });
+};
+
 let _weeklyReportIv=null;
 let _appStarted=false; // initApp proběhl (5.14.1: obrazovka souhlasu appku nespouští, viz refreshProfileFromServer)
 async function initApp(){
@@ -25145,7 +26344,7 @@ function simpleModOrder(){
 // 5.15: karta Hlavní úkol (focus) nahrazena kartou Úkoly (tasks) na stejném místě
 // 5.18: Cíl dne (goal) na prvním místě, i v uložených rozvrženích (dashMerged ji vloží na začátek)
 // 5.24: karta Dnes (today) úplně nahoře; zapnutí drží prof.dashToday (výchozí podle vzhledu), ne dashLayout.hidden
-const DASH_CARDS=[{id:'today',em:'🕘'},{id:'goal',em:'🎯'},{id:'habits',em:'🔥'},{id:'water',em:'💧'},{id:'tasks',em:'✅'},{id:'pc',em:'🏅'},{id:'ch',em:'🤝'},
+const DASH_CARDS=[{id:'today',em:'🕘'},{id:'goal',em:'🎯'},{id:'habits',em:'🔥'},{id:'water',em:'💧'},{id:'tasks',em:'✅'},{id:'pc',em:'🏅'},{id:'ch',em:'🤝'},{id:'board',em:'📌'},
   {id:'journal',em:'📒'},{id:'goals',em:'🏆'},{id:'calendar',em:'🗓️'},{id:'cooking',em:'👨‍🍳'},{id:'shopping',em:'🧺'},{id:'pets',em:'🐾'},{id:'finance',em:'💰'},
   {id:'mood',em:'😊'},{id:'quote',em:'💬'},{id:'energy',em:'⭐'},{id:'report',em:'📊'},{id:'streaks',em:'🔥'}];
 // Ve výchozím stavu (bez vlastního dashLayout) schované herní karty: energie parťáka a Aktivní série (5.10)
@@ -25198,6 +26397,7 @@ function dashEditAvail(){
       case 'water': return waterOn();
       case 'pc': return unlD('pc')||pcJoined();
       case 'ch': case 'quote': case 'report': return true;
+      case 'board': return myGroupIds().length > 0; // Vzkazy (5.26) jen ve skupině
       case 'energy': return rexEnergyVisible();
       case 'streaks': return mods.includes('habits');
       default: return mods.includes(id);
@@ -25405,7 +26605,7 @@ function tdItems(today){
       if(!ev||!ev.name) continue;
       const g=ev.shared&&ev.groupId&&groupDataOf(ev.groupId)?ev.groupId:'';
       const by=g&&ev.addedBy&&ev.addedBy!==CU?.uid?mbName(g,ev.addedBy,''):'';
-      const it={kind:'ev',id:ev.id||'',name:ev.name,by,byUid:by?ev.addedBy:'',meta:multi&&g?grpName(g):''};
+      const it={kind:'ev',id:ev.id||'',name:ev.name,by,byUid:by?ev.addedBy:'',meta:multi&&g?grpName(g):'',ev}; // ev: odvoz (5.26)
       if(okEvTime(ev.time)&&!ev.dateEnd&&ev.repeat!=='yes'){ it.t=ev.time; it.past=tdPlus60(ev.time)<=now; timed.push(it); }
       else any.push(it);
     }
@@ -25443,6 +26643,12 @@ function tdItems(today){
     const gid=shopHomeGid()||shopGid(), n=shopPendingOf(gid);
     if(n) any.unshift({kind:'shop',gid:gid||'',n,names:shopItemsOf(gid).filter(i=>!i.done&&i.name).map(i=>String(i.name))});
   }
+  // 5.26: moje dnešní služby, připnuté vzkazy skupin (nahoře) a dnešní platby předplatných (z dat v paměti)
+  if(myGroupIds().length){
+    for(const x of chrMineToday()) any.unshift({kind:'chore',c:x.c,s:x.s,name:x.c.name});
+    for(const p of bdPinnedToday().reverse()) any.unshift({kind:'board',n:p,name:p.text});
+  }
+  for(const p of finSubsToday(today)) any.push({kind:'sub',name:p.name,amt:p.amt});
   return {timed,any,checkN,doneN,ready,now};
 }
 function tdRowHTML(it,inTl){
@@ -25469,7 +26675,17 @@ function tdRowHTML(it,inTl){
     const btn=`<button type="button" class="td-row"${role} data-a0="${esc(a0)}"${a1?` data-a1="${esc(a1)}"`:''} aria-label="${esc(aria+pastA)}" onclick="${fn}"><span class="${cb}" aria-hidden="true">${mark}</span><span class="td-tt">${esc(nm)}</span>${note}${extra}</button>`;
     return inTl?li(btn):`<div class="td-ai${it.done?' done':''}">${btn}</div>`;
   }
-  let a0, a1='', fn, tag='', meta='', aria=[lab], ic=tdIc('calendar','📅');
+  let a0, a1='', fn, tag='', meta='', aria=[lab], ic=tdIc('calendar','📅'), take='';
+  if(it.kind==='chore'){ // služba (5.26): zaškrtnutí = splnění (chrDoneTap), meta „Tvoje služba, další je Adam“
+    const c=it.c, nx=it.s.next, busy=_chrBusy.has(c.gid+'/'+c.id);
+    const note=nx&&it.s.act.length>1?t('td.chore.next',{name:chrName(c.gid,nx)}):t('td.chore');
+    return `<div class="td-ai"><button type="button" class="td-row td-chore" role="checkbox" aria-checked="false" data-a0="${esc(c.gid)}" data-a1="${esc(c.id)}" aria-label="${esc(nm+', '+note)}"${busy?' disabled aria-busy="true"':''} onclick="chrDoneTap(this.dataset.a0,this.dataset.a1)"><span class="td-cb" aria-hidden="true"></span><span class="td-tw"><span class="td-tt">${esc(nm)}</span><span class="td-meta" aria-hidden="true">${esc(note)}</span></span></button></div>`; // poznámka pod názvem (název nesmí zmizet)
+  }
+  if(it.kind==='board'){ // připnutý vzkaz: klepnutí otevře nástěnku skupiny
+    const n=it.n, who=bdWho(n);
+    return `<button type="button" class="td-ev td-board" data-a0="${esc(n.gid)}" aria-label="${tH('td.boardAria',{name:who,text:n.text})}" onclick="bdOpen(this.dataset.a0)"><span class="td-ev-top"><span class="td-ev-t">${tdIc('pin','📌')}<span class="td-evn">${esc(n.text)}</span></span>${mbTagHTML(n.uid,n.uid===CU?.uid?gcMyName()||who:who)}</span><span class="td-meta"><span class="td-ml">${tH('td.board',{name:who})}</span></span></button>`;
+  }
+  if(it.kind==='sub') return `<button type="button" class="td-ev td-sub" onclick="tdSub()"><span class="td-ev-top"><span class="td-ev-t">${tdIc('card','💳')}<span class="td-evn">${tH('td.sub',{name:it.name,amt:it.amt})}</span></span></span></button>`;
   if(it.kind==='shop'){
     const shown=it.names.slice(0,3), rest=it.n-shown.length;
     meta=esc(rest>0?t('td.shopList',{list:shown.join(', '),n:rest}):shown.join(', '));
@@ -25478,7 +26694,10 @@ function tdRowHTML(it,inTl){
   if(it.kind==='ev'){
     a0=toDS(); a1=it.id; fn='calDayClick(this.dataset.a0)';
     if(it.by){ tag=mbTagHTML(it.byUid,it.by); aria.push(t('td.byAria',{name:it.by})); }
-    if(it.meta) meta=esc(it.meta);
+    const dl=drvLine(it.ev); // odvoz (5.26): „Vezeš ty, vyzvedne Adam“, chybějící řidič + tlačítko vedle karty
+    if(dl) aria.push(dl);
+    if(it.meta||dl) meta=`<span class="td-ml${drvMissing(it.ev)?' lp-soon':''}">${esc([it.meta,dl].filter(Boolean).join(', '))}</span>`;
+    take=drvBtnsHTML(it.ev,'td-drv');
   } else {
     const x=it.x, m=[];
     a0=x.id; fn='xcOpenEv(this.dataset.a0)';
@@ -25487,8 +26706,8 @@ function tdRowHTML(it,inTl){
     else { m.push(t('td.readOnly')); aria.push(t('td.readOnly')); }
     meta=tdIc('lock','🔒')+`<span class="td-ml">${esc(m.join(', '))}</span>`;
   }
-  const b=`<button type="button" class="td-ev" data-a0="${esc(a0)}"${a1?` data-a1="${esc(a1)}"`:''} aria-label="${esc(aria.join(', ')+pastA)}" onclick="${fn}"><span class="td-ev-top"><span class="td-ev-t">${ic}<span class="td-evn">${esc(nm)}</span></span>${tag}</span>${meta?`<span class="td-meta">${meta}</span>`:''}</button>`;
-  return inTl?li(b):b;
+  const b=`<button type="button" class="td-ev" data-a0="${esc(a0)}"${a1?` data-a1="${esc(a1)}"`:''} aria-label="${esc(aria.join(', ')+pastA)}" onclick="${fn}"><span class="td-ev-top"><span class="td-ev-t">${ic}<span class="td-evn">${esc(nm)}</span></span>${tag}</span>${meta?`<span class="td-meta">${meta}</span>`:''}</button>`+take;
+  return inTl?li(b):(take?`<div class="td-ev-w">${b}</div>`:b);
 }
 function tdDashInner(){
   const today=toDS();
@@ -25552,6 +26771,7 @@ function tdTick(){
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') tdTick(); else tdStop(); });
 window.tdMore=v=>{ _tdOpen=!!v; tdRefresh(); document.getElementById('td-more')?.focus({preventScroll:true}); };
+window.tdSub=()=>{ lsSave('lp_fin_tab','subs'); window.sp('finance'); }; // platba předplatného (5.26)
 window.tdShop=gid=>{ window.setShopView(gid||''); window.sp('shopping'); }; // '' = osobní nákup
 // Prázdný den: pole karty Úkoly, když je na Domů; jinak seznam Úkoly
 window.tdAddTask=()=>{ if(document.getElementById('tk-inp')) window.tkFocusInput(); else window.tkGoList(); };
@@ -25649,7 +26869,7 @@ function rDash(){
   let html=ydCardHTML(); // Doplň včerejšek (5.09): nahoře, i v jednoduchém režimu (mimo sloty)
   if(!slots){
   // Pevné pásmo nahoře: karta Začínáme (nováček), nabídky a novinky, týdenní souhrn
-  if(tdOn()){ if(tkDataOn()) tkEnsureSubs(); mw.today='<div id="td-dash">'+tdDashHTML()+'</div>'; } // Dnes (5.24), obal překreslí tdRefresh
+  if(tdOn()){ if(tkDataOn()) tkEnsureSubs(); gcEnsure('board'); gcEnsure('chores'); mw.today='<div id="td-dash">'+tdDashHTML()+'</div>'; } // Dnes (5.24), obal překreslí tdRefresh
   if(tkCardOn()&&!dHid.has('tasks')){ tkEnsureSubs(); mw.tasks=tkDashHTML(); } // Úkoly (5.15) místo Hlavního úkolu
   if(glCardOn()&&!dHid.has('goal')){ tkEnsureSubs(); mw.goal='<div id="gl-dash">'+glDashHTML()+'</div>'; } // Cíl dne (5.18), obal překreslí glDashRefresh
   mw.water=waterWidgetHTML();
@@ -25666,6 +26886,7 @@ function rDash(){
   if(unlD('pc')||pcJoined()) mw.pc='<div id="pc-dash">'+pcDashHTML()+'</div>';
   // Společné výzvy ve skupinách (4.43)
   if(!dHid.has('ch')) mw.ch='<div id="ch-dash">'+chDashHTML()+'</div>';
+  if(!dHid.has('board')&&myGroupIds().length) mw.board='<div id="bd-dash">'+bdDashHTML()+'</div>'; // Vzkazy (5.26)
 
   // Mini Rex energy widget; nováček ho uvidí až po první aktivitě (prázdný ukazatel nemotivuje)
   const rexEn = getRexEnergy();
@@ -27300,11 +28521,15 @@ function buildChatContext(question=''){
       const c=finCalc(b,finMonData(b,ym),ym), p=finMonData(b,pym); // minulý měsíc jen z cache, bez nového čtení
       const top=Object.entries(c.cats).sort((x,y)=>y[1].total-x[1].total).slice(0,3).map(([k,v])=>ctxT(b.cats[k]?.name||'',30)+' '+R(v.total)).join(', ');
       const w=finWishSum(b);
+      // Předplatná a spoření (5.26): jen součet a procenta cílů
+      const sn=Object.keys(b.subs).length, sm=finSubSum(b.subs), sv=Object.values(b.save), svp=sv.length?Math.round(sv.reduce((a,g)=>a+finSavCalc(g,toDS()).pct,0)/sv.length):0; // bez názvů cílů
       return '- '+ctxT(b.name,40)+(b._gid?tA('aip.ctx.fin.shared',{group:ctxGrp(b._gid)}):'')+' · '+finYmLabel(ym)+': '
         +tA('aip.ctx.fin.sum',{inc:R(c.inc),exp:R(c.exp),left:R(c.left)})
         +(p&&pym>=b.firstYm?tA('aip.ctx.fin.prev',{left:R(finCalc(b,p,pym).left)}):'')
         +(top?tA('aip.ctx.fin.top',{list:top}):'')
-        +(w.n?tA('aip.ctx.fin.wish',{n:w.n,total:R(w.total)}):'');
+        +(w.n?tA('aip.ctx.fin.wish',{n:w.n,total:R(w.total)}):'')
+        +(sn?tA('aip.ctx.fin.subs',{n:sn,total:R(sm.m)}):'')
+        +(sv.length?tA('aip.ctx.fin.save',{n:sv.length,pct:svp}):'');
     });
   });
 
@@ -28205,7 +29430,7 @@ window.shopItemAssign = (id, uid) => {
   // Bez await: offline se zápis zařadí do fronty; Kdokoli = pole pryč (starší data bez přiřazení vypadají stejně)
   updateDoc(doc(db,'families',gid,'shopItems',id), uid ? {assignee: uid, assigneeName: nm} : {assignee: deleteField(), assigneeName: deleteField()})
     .catch(e => toast(t('common.saveFailed',{err:userErr(e)})));
-  if(uid) logGroupActivity(gid, 'shop', 'edit', cutName(it.name, 44) + ' (→ ' + cutName(nm || t('grp.member'), 12) + ')'); // jako úprava množství
+  if(uid) logGroupActivity(gid, 'shop', 'edit', cutName(it.name, 43) + ' (→ ' + cutName(nm || t('grp.member'), 12) + ')'); // jako úprava množství
 };
 
 // ── MNOŽSTVÍ PŘI PSANÍ (4.45) ── „2 mléka“, „mléko 2l“, „3x rohlík“, „500 g mouky“ → {name, qty}
