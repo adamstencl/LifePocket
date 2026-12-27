@@ -124,9 +124,98 @@ service cloud.firestore {
     }
 
     // Rodinné podkomunity (shopItems, events, meals…) — jen členové skupiny.
-    // Kromě activity, shared, reactions, challenges a xcal: pravidla se sčítají (OR), ty mají vlastní přísnější pravidla níže.
+    // Kromě activity, shared, reactions, challenges, xcal, board a chores: pravidla se sčítají (OR), ty mají vlastní přísnější pravidla níže.
     match /families/{familyId}/{subcollection}/{docId} {
-      allow read, write: if !(subcollection in ['activity', 'shared', 'reactions', 'challenges', 'xcal']) && isFamMember(familyId);
+      allow read, write: if !(subcollection in ['activity', 'shared', 'reactions', 'challenges', 'xcal', 'board', 'chores']) && isFamMember(familyId);
+    }
+
+    // Nástěnka vzkazů (5.26, pravidla 5.27): čtou členové. Zakládá autor (uid = já); Zpět po smazání obnoví stejný dokument
+    // s původním uid → cizí uid smí zapsat jen správce (maže i cizí vzkazy). Text max 280 znaků (klient řeže v UTF-16, size() ≤ to).
+    // Úpravy: autor text a připnutí (15 min na úpravu hlídá jen klient), správce jen připnutí, kdokoli z členů jen svůj klíč v likes.
+    // uid, jméno, čas ani platnost po založení nejde změnit. Mazat smí autor (i po odchodu) a správce (úklid prošlých).
+    function bdText(t) { return t is string && t.size() >= 1 && t.size() <= 280; }
+    function validBoardNew(fid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['text', 'uid', 'name', 'at', 'ts', 'pin', 'exp', 'expireAt', 'likes'])
+        && d.keys().hasAll(['text', 'uid', 'name', 'at', 'ts', 'pin', 'exp', 'expireAt', 'likes'])
+        && bdText(d.text)
+        && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+        && (d.uid == request.auth.uid || isFamAdmin(fid))
+        && d.name is string && d.name.size() <= 40
+        // at = čas klienta v ms (Zpět vrací původní); nanejvýš den dopředu kvůli posunu hodin
+        && d.at is number && d.at >= 0 && d.at <= request.time.toMillis() + 86400000
+        && d.ts == request.time
+        && d.pin is bool
+        && (d.exp == null || (d.exp is string && d.exp.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (d.expireAt == null || (d.expireAt is timestamp && d.expireAt <= request.time + duration.value(31, 'd')))
+        && d.likes is map && d.likes.size() <= 20;
+    }
+    function bdLikeOnly() {
+      let nl = request.resource.data.get('likes', {});
+      return nl is map
+        && nl.diff(resource.data.get('likes', {})).affectedKeys().hasOnly([request.auth.uid])
+        && (!(request.auth.uid in nl) || nl[request.auth.uid] == true);
+    }
+    match /families/{familyId}/board/{id} {
+      allow read: if isFamMember(familyId);
+      allow create: if isFamMember(familyId) && validBoardNew(familyId);
+      allow update: if isFamMember(familyId) && (
+        // Autor: text a připnutí
+        (resource.data.uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'pin'])
+          && bdText(request.resource.data.text) && request.resource.data.pin is bool)
+        // Správce: jen připnutí
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pin'])
+          && request.resource.data.pin is bool && isFamAdmin(familyId))
+        // Kdokoli z členů: palec nahoru (jen vlastní klíč, hodnota true nebo smazání)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']) && bdLikeOnly()));
+      // resource == null: souběžný úklid téhož vzkazu (autor + správce) nesmí shodit dávku
+      allow delete: if request.auth != null
+        && (resource == null || resource.data.uid == request.auth.uid || isFamAdmin(familyId));
+    }
+
+    // Služby (5.26, pravidla 5.27): členové smí vše, co dovoluje UI (založit, upravit, splnit za kohokoli, smazat, Zpět).
+    // Pravidla hlídají tvar: povolené klíče, typy a délky, nejvýš 12 lidí v pořadí. by (autor) je jen informace:
+    // při založení libovolné uid (Zpět po smazání vrací původního autora), po založení se nemění, stejně jako at a order.
+    function chrDs(x) { return x is string && x.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function chrInt(x) { return x is int && x >= 0 && x < 1000000000; }
+    function chrRep(r) {
+      return r is map && r.keys().hasOnly(['t', 'd']) && r.get('t', '') in ['daily', 'days', 'week']
+        && (!('d' in r) || (r.d is list && r.d.size() <= 7) || (r.d is int && r.d >= 1 && r.d <= 7));
+    }
+    function chrLast(l) {
+      return l == null || (l is map && l.keys().hasOnly(['d', 'u', 'n', 'i', 'by'])
+        && chrDs(l.get('d', ''))
+        && l.get('u', '') is string && l.get('u', '').size() <= 128
+        && l.get('n', '') is string && l.get('n', '').size() <= 40
+        && l.get('i', 0) is int
+        && l.get('by', '') is string && l.get('by', '').size() <= 128);
+    }
+    // Pole, která smí měnit úprava a splnění; kontrolují se jen ta změněná (k = affectedKeys nebo všechny klíče)
+    function chrFieldsOk(d, k) {
+      return (!('name' in k) || (d.name is string && d.name.size() >= 1 && d.name.size() <= 40))
+        && (!('em' in k) || (d.em is string && d.em.size() <= 16))
+        && (!('ppl' in k) || (d.ppl is list && d.ppl.size() <= 12))
+        && (!('rot' in k) || d.rot in ['done', 'week', 'day'])
+        && (!('rep' in k) || chrRep(d.rep))
+        && (!('turn' in k) || chrInt(d.turn))
+        && (!('base' in k) || chrInt(d.base))
+        && (!('anchor' in k) || (d.anchor is string && d.anchor.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$')))
+        && (!('last' in k) || chrLast(d.last));
+    }
+    match /families/{familyId}/chores/{id} {
+      allow read: if isFamMember(familyId);
+      allow create: if isFamMember(familyId)
+        && request.resource.data.keys().hasOnly(['name', 'em', 'ppl', 'rot', 'rep', 'turn', 'base', 'anchor', 'last', 'by', 'at', 'order'])
+        && request.resource.data.keys().hasAll(['name', 'em', 'ppl', 'rot', 'rep', 'turn', 'base', 'anchor', 'last', 'by', 'at', 'order'])
+        && chrFieldsOk(request.resource.data, request.resource.data.keys())
+        && request.resource.data.by is string && request.resource.data.by.size() >= 1 && request.resource.data.by.size() <= 128
+        && request.resource.data.at is number && request.resource.data.at >= 0 && request.resource.data.at <= request.time.toMillis() + 86400000
+        && request.resource.data.order is number && request.resource.data.order >= 0 && request.resource.data.order < 1000000;
+      allow update: if isFamMember(familyId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'em', 'ppl', 'rot', 'rep', 'turn', 'base', 'anchor', 'last'])
+        && chrFieldsOk(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+      allow delete: if isFamMember(familyId);
     }
 
     // Sdílený propojený kalendář (5.22): výřez zapisuje jen server (icalFetch, Admin SDK). Členové čtou,
