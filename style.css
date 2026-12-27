@@ -2047,6 +2047,9 @@ button.tk-chip{cursor:pointer}
 .cl-tab{background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;color:var(--text2);transition:all .15s}
 .cl-tab.active{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .cl-tab-add{font-size:18px;padding:4px 10px}
+/* 5.27.1: záložka sdíleného seznamu skupiny (dřív inline barva, Čistý ji nepřebil) */
+.cl-tab.cl-tab-grp{border-color:var(--green);color:var(--green)}
+.cl-tab.cl-tab-grp.active{border-color:var(--green);color:var(--on-accent)}
 .cl-tab{min-height:44px} /* 5.13: dotyková plocha 44 px */
 .cl-tab-add{min-width:44px}
 .cl-header{margin-bottom:10px}

@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.27';
+const APP_VERSION = '5.27.1';
 const CHANGELOG = [
+  { v:'5.27.1', items:[
+    '🛠️ Opravená nečitelná záložka sdíleného seznamu ve vzhledu Čistý'
+  ], en:[
+    '🛠️ Fixed an unreadable shared list tab in the Clean style'
+  ]},
   { v:'5.27', items:[
     '✅ Vlastní předlohy checklistů: u seznamu klepni na Uložit jako předlohu a příště ho založíš i se všemi položkami. Předlohy (i ty od LifePocketu) upravíš přes + → Upravit předlohy',
     '🔤 Domů má sjednocené písmo: stejná velikost textu ve všech kartách, citát i týdenní report vypadají jako ostatní karty. Sjednocené písmo tlačítek a polí v celé appce',
@@ -20552,7 +20557,7 @@ function renderChecklist() {
   el.innerHTML = `
     <div class="cl-tabs">
       ${checklists.map(c => { const sg = clSharedGid(c); return `<button class="cl-tab ${c.id === activeChecklist ? 'active' : ''}" data-a0="${esc(c.id)}" onclick="switchChecklist(this.dataset.a0)"${sg ? ` aria-label="${tH('cl.tabAria', {name: c.name || '', grp: grpName(sg)})}"` : ''}>${sg ? `<span aria-hidden="true">${esc(grpEmoji(sg))}</span> ` : ''}${esc(c.name)}</button>`; }).join('')}
-      ${groupChecklists().map(c => `<button class="cl-tab ${c.id === activeChecklist ? 'active' : ''}" data-a0="${esc(c.id)}" onclick="switchChecklist(this.dataset.a0)" aria-label="${tH('cl.tabAria', {name: c.name || '', grp: grpName(c._gid)})}" style="border-color:var(--green);color:${c.id===activeChecklist?'var(--on-accent)':'var(--green)'}"><span aria-hidden="true">${esc(grpEmoji(c._gid))}</span> ${esc(c.name)}</button>`).join('')}
+      ${groupChecklists().map(c => `<button class="cl-tab cl-tab-grp ${c.id === activeChecklist ? 'active' : ''}" data-a0="${esc(c.id)}" onclick="switchChecklist(this.dataset.a0)" aria-label="${tH('cl.tabAria', {name: c.name || '', grp: grpName(c._gid)})}"><span aria-hidden="true">${esc(grpEmoji(c._gid))}</span> ${esc(c.name)}</button>`).join('')}
       <button class="cl-tab cl-tab-add" onclick="addChecklist()">+</button>
     </div>
     <div class="cl-header">
