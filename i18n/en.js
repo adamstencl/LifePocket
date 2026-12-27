@@ -198,6 +198,7 @@ export default {
   'nav.more': 'More',
   'nav.moreMine': 'Your modules',
   'nav.moreAdd': 'Turned-off modules · tap to turn on',
+  'nav.moreAddClean': 'Turned-off modules, tap to turn on', // Clean (5.27)
   'nav.modOffTag': 'Off',
   'nav.cat.home': 'Home',
   'nav.cat.me': 'Me',
@@ -2489,6 +2490,11 @@ export default {
   'wt.of': 'of {goal} · {pct}%',
   'wt.left': '{v} to go',
   'wt.leftCups': '≈ {n}× {em} {v}',
+  // Clean style (5.27)
+  'dash.h.streakClean': { one: '{n} day in a row', other: '{n} days in a row' },
+  'wt.ofClean': 'of {goal}, {pct}%',
+  'wt.ofCleanZe': 'of {goal}, {pct}%',
+  'wt.leftCupsClean': 'about {n}× {v}',
   'wt.doneShort': '✓ Today’s goal reached',
   'wt.goalDone': '💧 Done! Today’s goal is reached.',
   'wt.extra': '+{v} extra',
@@ -3593,6 +3599,7 @@ export default {
   'tk.openList': 'Open the Tasks list',
   'tk.cntToday': '{done}/{n} today',
   'tk.sec.over': 'Overdue · {n}',
+  'tk.sec.overClean': 'Overdue ({n})', // Clean (5.27)
   'tk.sec.today': 'Today',
   'tk.sec.tmrw': 'Tomorrow',
   'tk.sec.later': 'Later',

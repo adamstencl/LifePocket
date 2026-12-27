@@ -199,6 +199,7 @@ export default {
   'nav.more': 'Více',
   'nav.moreMine': 'Tvoje moduly',
   'nav.moreAdd': 'Vypnuté moduly · klepnutím zapneš',
+  'nav.moreAddClean': 'Vypnuté moduly, klepnutím zapneš', // Čistý (5.27): bez „·“
   'nav.modOffTag': 'Vypnuto',
   'nav.cat.home': 'Domácnost',
   'nav.cat.me': 'Já',
@@ -2524,6 +2525,11 @@ export default {
   'wt.of': 'z {goal} · {pct} %',
   'wt.left': 'Zbývá {v}',
   'wt.leftCups': '≈ {n}× {em} {v}',
+  // Čistý (5.27): bez „·“, „≈“ a emoji; předložka podle čísla (ze 2 l, z 1,5 l)
+  'dash.h.streakClean': { one: '{n} den v řadě', few: '{n} dny v řadě', other: '{n} dní v řadě' },
+  'wt.ofClean': 'z {goal}, {pct} %',
+  'wt.ofCleanZe': 'ze {goal}, {pct} %',
+  'wt.leftCupsClean': 'to je asi {n}× po {v}',
   'wt.doneShort': '✓ Dnešní cíl splněn',
   'wt.goalDone': '💧 Hotovo! Dnešní cíl máš splněný.',
   'wt.extra': '+{v} navíc',
@@ -3644,6 +3650,7 @@ export default {
   'tk.openList': 'Otevřít seznam Úkoly',
   'tk.cntToday': '{done}/{n} dnes',
   'tk.sec.over': 'Po termínu · {n}',
+  'tk.sec.overClean': 'Po termínu ({n})', // Čistý (5.27)
   'tk.sec.today': 'Dnes',
   'tk.sec.tmrw': 'Zítra',
   'tk.sec.later': 'Později',

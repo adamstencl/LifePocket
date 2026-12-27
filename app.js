@@ -75,12 +75,14 @@ const CHANGELOG = [
     '📌 Vzkazy pro skupinu: krátký vzkaz na nástěnku (na přehledu a v aktivitě skupiny), s platností do dne, připnutím a palcem nahoru',
     '🔁 Služby v Úkolech: koš, myčka nebo pes se střídají mezi členy (i dětmi bez aplikace). Appka ukáže, kdo je dnes na řadě',
     '🚗 Kroužky a odvozy: u události vybereš, kdo veze a kdo vyzvedne, ostatní se přihlásí tlačítkem Vezmu to. Nově i opakování každý týden',
-    '💳 Ve financích nové záložky Předplatná (kolik stojí měsíčně a ročně, kdy se platí) a Spoříme (cíl, termín a kolik dávat stranou)'
+    '💳 Ve financích nové záložky Předplatná (kolik stojí měsíčně a ročně, kdy se platí) a Spoříme (cíl, termín a kolik dávat stranou)',
+    '✨ Čistý vzhled je klidnější: písmo telefonu, jednotné čárové ikony místo emoji v nadpisech i tlačítkách a méně rámečků. Noví uživatelé ho mají jako výchozí.'
   ], en:[
     '📌 Group notes: a short note on the board (on the overview and in group activity), valid until a day you pick, pinnable, with a thumbs up',
     '🔁 Chores in Tasks: bin, dishwasher or the dog rotate between members (kids without the app too). The app shows whose turn it is today',
     '🚗 Clubs and rides: on an event pick who drives there and who picks up, others sign up with I’ll drive. Events can now repeat every week',
-    '💳 Finance has new tabs Subscriptions (monthly and yearly cost, next payment) and Savings (goal, date and how much to set aside)'
+    '💳 Finance has new tabs Subscriptions (monthly and yearly cost, next payment) and Savings (goal, date and how much to set aside)',
+    '✨ The Clean look is calmer: your phone\'s own font, consistent line icons instead of emoji in titles and buttons, and fewer boxes. It is now the default for new users.'
   ]},
   { v:'5.25', items:[
     '🛒 Ve sdíleném nákupu u položky vybereš, kdo ji koupí (✏️ u položky). Nad seznamem pak filtr Moje, Nepřiřazené a jednotliví členové',
@@ -5109,7 +5111,7 @@ function renderCal(){
     const mg=calMigrateGids(), mn=calMigratable().length;
     migrBtn.style.display=(mg.length&&mn>0)?'':'none';
     // Jedna cílová skupina = její název přímo v tlačítku, víc skupin = výběr po klepnutí
-    migrBtn.textContent=mg.length===1?t('cal.migrateBtnTo',{n:mn,to:grpLabel(mg[0])}):t('cal.migrateBtn',{n:mn});
+    migrBtn.textContent=mg.length===1?t('cal.migrateBtnTo',{n:mn,to:isClean()?grpName(mg[0]):grpLabel(mg[0])}):t('cal.migrateBtn',{n:mn});
   }
   xcRowRender();
   renderEvList();
@@ -8042,15 +8044,26 @@ function loadTheme() {
 // Zařízení: lp_style (nastaví ho už inline skript v <head> před vykreslením); účet: profile.style (zapisuje jen volba v Nastavení
 // a nový účet). Profil bez style = účet z doby před 5.20 → Domácí, ať se stávajícím uživatelům vzhled nezmění.
 const MODERN_FONT_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap';
-const CLEAN_FONT_URL = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap';
 const STYLE_IDS = ['home', 'modern', 'clean'];
 const curStyle = () => isClean() ? 'clean' : isModern() ? 'modern' : 'home';
-// Písmo se stahuje jen pro zvolený styl (ostatní vzhledy nezpomalí)
+const BASE_FONT_URL = 'https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&display=swap';
+// Písmo se stahuje jen pro Moderní (ostatní vzhledy nezpomalí); Čistý má od 5.27 systémové písmo.
+// Crimson/Playfair (Domácí) vynechá inline skript v Čistém, po přepnutí na jiný styl se doplní.
+// Vloží Crimson/Playfair, pokud chybí (Čistý je při startu nestahuje); Promise = načtení stylu (nebo hned)
+let _baseFontP = null;
+function ensureBaseFont() {
+  const ex = document.getElementById('lp-font-base');
+  if (ex) return _baseFontP || Promise.resolve();
+  const l = document.createElement('link'); l.id = 'lp-font-base'; l.rel = 'stylesheet'; l.href = BASE_FONT_URL;
+  _baseFontP = new Promise(r => { l.onload = r; l.onerror = r; });
+  document.head.appendChild(l);
+  return _baseFontP;
+}
 function ensureStyleFont(id) {
-  const fid = id === 'clean' ? 'lp-font-clean' : 'lp-font-modern';
-  if (document.getElementById(fid)) return;
+  if (id !== 'clean') ensureBaseFont();
+  if (id !== 'modern' || document.getElementById('lp-font-modern')) return;
   const l = document.createElement('link');
-  l.id = fid; l.rel = 'stylesheet'; l.href = id === 'clean' ? CLEAN_FONT_URL : MODERN_FONT_URL;
+  l.id = 'lp-font-modern'; l.rel = 'stylesheet'; l.href = MODERN_FONT_URL;
   document.head.appendChild(l);
 }
 function renderStyleCards() {
@@ -8064,13 +8077,19 @@ function applyStyle(id, opts = {}) {
   const changed = id !== curStyle();
   document.documentElement.classList.toggle('style-modern', id !== 'home');
   document.documentElement.classList.toggle('style-clean', id === 'clean');
-  if (id !== 'home') ensureStyleFont(id);
+  ensureStyleFont(id);
   if (changed) {
     loadTheme(); // barvy hlavičky, ikona přepínače, theme-color podle stylu
     const pe = document.getElementById('pass-eye-btn'); if (pe) passEyeSet(pe);
     const ml = document.getElementById('auth-mode-lbl'); if (ml && _authMode) ml.textContent = authModeLbl(_authMode === 'register');
   }
   renderStyleCards();
+  syncTitleEm();
+  // Texty a ikony závislé na stylu (5.27): aktivní obrazovka znovu jako při sp(); Nastavení (fokus na kartě) a parťák (úvod AI) ne
+  if (changed && CU && prof) {
+    const cur = document.querySelector('.page.active')?.id?.slice(2);
+    if (cur && cur !== 'settings' && cur !== 'avatar') try { _origSp(cur); } catch (e) {}
+  }
   if (!opts.local && CU && prof && !_accDeleting && !_accDeleted && prof.style !== id) {
     prof.style = id;
     setDoc(doc(db,'users',CU.uid,'profile','main'), {style:id}, {merge:true}).catch(e => console.warn('[LP] styl profilu:', e?.code||e?.name));
@@ -8078,6 +8097,67 @@ function applyStyle(id, opts = {}) {
   if (!opts.silent && changed) toast(t(id === 'clean' ? 'set.style.toastClean' : id === 'modern' ? 'set.style.toastModern' : 'set.style.toastHome'));
 }
 window.setStyle = id => applyStyle(id);
+// Čistý (5.27): emoji v nadpisech a ovládání („💧 Pitný režim“, „🔔 Nastavit upozornění“) zabalí do span.lp-tem, CSS ho
+// v Čistém schová; známé emoji nahradí čárová ikona (span.lp-tic.lpc). Překlady se nemění; obsah vykreslený později hlídá
+// MutationObserver (jen v Čistém, jen přidané uzly). Samotné emoji (výběr emoji, nálady, ikona návyku) zůstává, kromě TEM_ONLY.
+// tlačítka jen vyjmenovaná (jinde v tlačítku může být obsah uživatele, třeba název návyku nebo receptu)
+const TEM_SEL = '.lp-es-more,.ptitle,.dw-title,.setsec-t,.setgrp-s>span:first-child,.set-jump-b,.wt-rem-row>span:first-child,'
+  + '.dash-edit,.invite-hint-btn,#habit-month-btn,.hb-pend-chip,.cal-fchip,#cal-migrate-btn,.xc-row,.gh .btn-s,.cook-tab,.cl-share-btn,.btn-cook-gen,.cook-opt-btn,.gf-chip,#wt-undo,'
+  + '.grp-add,.share-app-btn,.cf-submit,.cf-img-btn,.acc-export-btn,.acc-del-link,.sup-copy,.mp-act,.vedit,.mp-slot-l,'
+  + '.tognm,.flbl,.set-sub,.gn-lbl,.gn-h,.gn-hint,.sec-lbl,.seg-l,.ev-author,.cta-what-t,.streak-badge,.habit-streak>span,#notif-toggles label>span,.gn-check>span,.cook-tab>span,.nav-chip>span,.dl-set>span,#notif-status-box';
+// celé emoji pryč (ovládací prvek s ikonou nebo popisem v aria-label)
+const TEM_ONLY = '.invite-hint-em,.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip>span,.habit-streak-fire,.nav-chip>span,.habit-group-emoji,.cta-tip-em';
+// všechna emoji v textu (metadata „📅 dnes · ⏰ 12:00“)
+const TEM_ALL = '.cl-due,.tk-meta';
+// bez náhradní ikony (seznamy modulů: emoji modulu ≠ ikona v liště)
+const TEM_NOIC = '.mp-slot-l,.cook-opt-btn,.cal-fchip,.gf-chip,.nav-chip>span,.gn-lbl,.gf-chip,#notif-toggles label>span';
+const TEM_Q = TEM_SEL + ',' + TEM_ONLY + ',' + TEM_ALL;
+const LEAD_EM = /^\s*\p{Extended_Pictographic}[\uFE0F\u200D\u20E3\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*\s*/u;
+const ALL_EM = /\p{Extended_Pictographic}[\uFE0F\u200D\u20E3\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*\s?/gu;
+const EM_IC = {'🔔':'bell','📅':'calendar','🗓':'calendar','⏰':'clock','⏳':'clock','🗑':'trash','🎤':'mic','📷':'camera','⏭':'skip','🔥':'flame',
+  '👥':'users','👤':'user','✏':'pen','🔒':'lock','🛒':'cart','🔗':'link','📤':'share','✅':'check','🍳':'utensils','📊':'chart','🔄':'repeat',
+  '🏠':'home','↩':'undo','☀':'sun','🌙':'moon','💡':'spark','➕':'plus','🌅':'sun'};
+function temSpan(em, noIc) {
+  const f = document.createDocumentFragment();
+  const sp = document.createElement('span'); sp.className = 'lp-tem'; sp.setAttribute('aria-hidden', 'true'); sp.textContent = em; f.appendChild(sp);
+  const ic = !noIc && lookupOr(EM_IC, em.trim().replace(/\uFE0F/g, ''), '');
+  if (ic) { const i = document.createElement('span'); i.className = 'lp-tic lpc'; i.setAttribute('aria-hidden', 'true'); i.innerHTML = icSvg(ic); f.appendChild(i); }
+  return f;
+}
+function temWrap(el) {
+  const noIc = el.matches(TEM_NOIC);
+  if (el.matches(TEM_ALL)) {
+    for (const n of [...el.childNodes]) {
+      if (n.nodeType !== 3 || !ALL_EM.test(n.data)) continue;
+      ALL_EM.lastIndex = 0;
+      const f = document.createDocumentFragment(); let i = 0, m;
+      while ((m = ALL_EM.exec(n.data))) { if (m.index > i) f.appendChild(document.createTextNode(n.data.slice(i, m.index))); f.appendChild(temSpan(m[0], noIc)); i = m.index + m[0].length; }
+      if (i < n.data.length) f.appendChild(document.createTextNode(n.data.slice(i)));
+      el.replaceChild(f, n);
+    }
+    return;
+  }
+  const n = el.firstChild; if (!n || n.nodeType !== 3) return;
+  const m = LEAD_EM.exec(n.data); if (!m || !m[0].trim()) return;
+  if (m[0].length >= n.data.length && !el.matches(TEM_ONLY)) return; // samotné emoji (výběr, nálada) nech
+  n.data = n.data.slice(m[0].length); el.insertBefore(temSpan(m[0], noIc), n);
+}
+// Krátký štítek bez emoji v Čistém („Dnes 🔥“ → „Dnes“)
+const noEmClean = s => isClean() ? String(s).replace(/\s*\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*/gu, '').trim() : s;
+function temScan(root) {
+  if (root.nodeType !== 1 || root.classList.contains('lp-tem') || root.classList.contains('lp-tic')) return;
+  if (root.matches(TEM_Q)) temWrap(root);
+  root.querySelectorAll(TEM_Q).forEach(temWrap);
+}
+let _temObs = null;
+function syncTitleEm() {
+  const app = document.getElementById('app'); if (!app || typeof MutationObserver === 'undefined') return;
+  if (!isClean()) { _temObs?.disconnect(); _temObs = null; return; }
+  temScan(app);
+  if (_temObs) return;
+  _temObs = new MutationObserver(recs => { for (const r of recs) { if (r.target.nodeType === 1 && r.target.matches(TEM_Q)) temWrap(r.target); for (const n of r.addedNodes) temScan(n); } });
+  _temObs.observe(app, {childList: true, subtree: true});
+}
 // Po načtení profilu: uložený styl účtu, nebo Domácí u účtu z doby před 5.20
 function syncProfileStyle() {
   const st = prof?.style;
@@ -8087,6 +8167,7 @@ function syncProfileStyle() {
 // (modul běží až po parsování DOM, meta theme-color i #toast už existují)
 loadTheme();
 renderStyleCards();
+syncTitleEm();
 
 
 // ════════════════════════════════════════════════════════════
@@ -9774,6 +9855,10 @@ function wtMl(ds){
 function wtGoalOf(ds){ if(ds===toDS()) return waterCfg()?.goal||2000; const g=Number(wtDay(ds)?.goal); return g>=500&&g<=6000?g:(waterCfg()?.goal||2000); }
 function waterToday(){ const ds=toDS(); return {ds,ml:wtMl(ds),goal:waterCfg()?.goal||2000}; }
 function wtCupEm(ml,cfg=waterCfg()){ return (cfg?.cups||[]).find(c=>c.ml===ml)?.emoji||'💧'; }
+// Čistý (5.27): ikona šálku podle objemu (vlastní emoji šálku zůstává v Domácím a Moderním a v nastavení šálků)
+const wtCupIc=ml=>ml<=250?'glass':ml<=350?'cup':'bottle';
+// „ze 2 l“, „ze 3 l“, ale „z 1,5 l“, „z 5 dl“ (podle první číslice; angličtina má obě varianty stejné)
+const wtZe=v=>/^[23467]/.test(String(v));
 // n nejčastějších šálků za 14 dní (shoda podle ml), jinak nejmenší; výsledek seřazený podle velikosti
 function waterTopCups(cfg,n){
   const cnt={}, today=toDS();
@@ -10046,7 +10131,7 @@ function wtDwTxt(ml,goal){
 function waterWidgetHTML(){
   const cfg=waterCfg(); if(!cfg) return '';
   const {ml,goal}=waterToday();
-  const cups=waterTopCups(cfg,2).map(c=>`<button type="button" class="wt-cup wt-cup--sm" data-a0="${c.ml}" onclick="event.stopPropagation();wtCup(this)" aria-label="${tH('wt.addAria',{v:fmtMl(c.ml)})}"><span class="em" aria-hidden="true">${esc(c.emoji)}</span><span class="ml">${esc(fmtMl(c.ml))}</span></button>`).join('');
+  const cups=waterTopCups(cfg,2).map(c=>`<button type="button" class="wt-cup wt-cup--sm" data-a0="${c.ml}" onclick="event.stopPropagation();wtCup(this)" aria-label="${tH('wt.addAria',{v:fmtMl(c.ml)})}"><span class="em" aria-hidden="true">${esc(c.emoji)}</span>${icLpc(wtCupIc(c.ml))}<span class="ml">${esc(fmtMl(c.ml))}</span></button>`).join('');
   return `<div class="dw wt-dw" id="wt-dw" role="button" tabindex="0" onclick="sp('water')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();sp('water')}">
     <div class="dw-head"><div class="dw-title">${tH('wt.title')}</div><div class="dw-arrow">→</div></div>
     <div class="wt-dw-row"><span class="wt-dw-b">${waterBottleSVG(ml/goal,'sm')}</span><div class="wt-dw-txt">${wtDwTxt(ml,goal)}</div>${cups}</div>
@@ -10135,21 +10220,25 @@ function renderWater(){
   if(bw){ if(!bw.querySelector('svg')) bw.innerHTML=waterBottleSVG(pct,'lg'); else wtSetLevel(bw,pct); }
   const set=(id,h)=>{ const el=document.getElementById(id); if(el) el.innerHTML=h; };
   set('wt-num',esc(fmtMl(ml)));
-  set('wt-of',tH('wt.of',{goal:fmtMl(goal),pct:Math.round(pct*100)}));
+  // Čistý (5.27): bez „·“ a „≈“, předložka z/ze podle čísla
+  set('wt-of',isClean()?tH(wtZe(fmtMl(goal))?'wt.ofCleanZe':'wt.ofClean',{goal:fmtMl(goal),pct:Math.round(pct*100)}):tH('wt.of',{goal:fmtMl(goal),pct:Math.round(pct*100)}));
+  const pg=document.querySelector('#wt-prog>i'); if(pg) pg.style.width=Math.min(100,Math.round(pct*100))+'%';
   if(done) set('wt-left',`<span class="wt-done-pill">${tH('wt.doneShort')}</span>${ml>goal?`<div class="wt-extra">${tH('wt.extra',{v:fmtMl(ml-goal)})}</div>`:''}`);
   else {
     const top=waterTopCups(cfg,1)[0], left=goal-ml;
-    set('wt-left',tH('wt.left',{v:fmtMl(left)})+(top?`<div class="wt-left-cups">${tH('wt.leftCups',{n:Math.ceil(left/top.ml),em:top.emoji,v:fmtMl(top.ml)})}</div>`:''));
+    const lc=top&&(isClean()?tH('wt.leftCupsClean',{n:Math.ceil(left/top.ml),v:fmtMl(top.ml)}):tH('wt.leftCups',{n:Math.ceil(left/top.ml),em:top.emoji,v:fmtMl(top.ml)}));
+    set('wt-left',tH('wt.left',{v:fmtMl(left)})+(top?`<div class="wt-left-cups">${lc}</div>`:''));
   }
   // Šálky podle velikosti; ＋ otevře nastavení šálků (do 5)
-  const cups=[...cfg.cups].sort((a,b)=>a.ml-b.ml).map(c=>`<button type="button" class="wt-cup" data-a0="${c.ml}" onclick="wtCup(this)" aria-label="${tH('wt.addAria',{v:fmtMl(c.ml)})}"><span class="em" aria-hidden="true">${esc(c.emoji)}</span><span class="ml">${esc(fmtMl(c.ml))}</span></button>`).join('')
-    +(cfg.cups.length<WT_MAX_CUPS?`<button type="button" class="wt-cup wt-cup--add" onclick="openWaterSettings('cups')" aria-label="${tH('wt.addCup')}"><span class="em" aria-hidden="true">＋</span></button>`:'');
+  const cups=[...cfg.cups].sort((a,b)=>a.ml-b.ml).map(c=>`<button type="button" class="wt-cup" data-a0="${c.ml}" onclick="wtCup(this)" aria-label="${tH('wt.addAria',{v:fmtMl(c.ml)})}"><span class="em" aria-hidden="true">${esc(c.emoji)}</span>${icLpc(wtCupIc(c.ml))}<span class="ml">${esc(fmtMl(c.ml))}</span></button>`).join('')
+    +(cfg.cups.length<WT_MAX_CUPS?`<button type="button" class="wt-cup wt-cup--add" onclick="openWaterSettings('cups')" aria-label="${tH('wt.addCup')}"><span class="em" aria-hidden="true">＋</span>${icLpc('plus')}</button>`:'');
   const cw=document.getElementById('wt-cups');
   if(cw&&cw.dataset.k!==JSON.stringify(cfg.cups)+LANG){ cw.innerHTML=cups; cw.dataset.k=JSON.stringify(cfg.cups)+LANG; } // beze změny nepřekreslovat (fokus)
+  if(cw){ cw.style.setProperty('--n',cfg.cups.length); cw.classList.toggle('wt-cups--full',cfg.cups.length>=WT_MAX_CUPS); cw.classList.toggle('wt-cups--many',cfg.cups.length>=4); } // Čistý: sloupce šálků (+ ＋ do 5)
   const es=wtEntries(ds).sort((a,b)=>b.t-a.t);
   const ub=document.getElementById('wt-undo');
   if(ub){ ub.hidden=!es.length; if(es.length) ub.textContent=t('wt.undo',{v:fmtMl(es[0].ml),t:wtClock(es[0].t)}); }
-  set('wt-list',es.length?es.map(e=>`<li><span class="tm">${esc(wtClock(e.t))}</span><span class="wh">${esc(wtCupEm(e.ml,cfg))} ${esc(fmtMl(e.ml))}</span><button type="button" class="rm" data-a0="${e.t}" onclick="undoWater(+this.dataset.a0)" aria-label="${tH('wt.rmAria',{v:fmtMl(e.ml),t:wtClock(e.t)})}">✕</button></li>`).join('')
+  set('wt-list',es.length?es.map(e=>`<li><span class="tm">${esc(wtClock(e.t))}</span><span class="wh"><span class="em">${esc(wtCupEm(e.ml,cfg))} </span>${icLpc(wtCupIc(e.ml))}${esc(fmtMl(e.ml))}</span><button type="button" class="rm" data-a0="${e.t}" onclick="undoWater(+this.dataset.a0)" aria-label="${tH('wt.rmAria',{v:fmtMl(e.ml),t:wtClock(e.t)})}">✕</button></li>`).join('')
     :`<li class="wt-empty">${tH('wt.empty')}</li>`);
   renderWaterWeek(cfg);
   const rr=document.getElementById('wt-rem-row');
@@ -11338,12 +11427,13 @@ let _scFile=null, _scUrl=null, _scSpec=null, _scSeq=0, _scFocus=false, _scSharin
 async function ensureCardFonts(sample){
   if(!document.fonts?.load) return;
   const tx=String(sample||'')+' \u011b\u0161\u010d\u0159\u017e\u00fd\u00e1\u00ed\u00e9\u016f\u00fa\u0148 0123456789 %\u2013\u201e\u201c'; // vzorek znaků latin-ext (escapy: mimo ráčnu českých textů)
-  const all=Promise.all([
+  // Čistý (5.27) Crimson/Playfair při startu nestahuje: nejdřív styl s písmy, pak samotná písma (vše v limitu 3 s)
+  const all=ensureBaseFont().then(()=>Promise.all([
     document.fonts.load('italic 700 56px "Playfair Display"',tx),
     document.fonts.load('700 170px "Playfair Display"',tx),
     document.fonts.load('600 40px "Crimson Pro"',tx),
     document.fonts.load('italic 400 38px "Crimson Pro"',tx),
-  ]).then(()=>document.fonts.ready);
+  ])).then(()=>document.fonts.ready);
   await Promise.race([all.catch(()=>{}),new Promise(r=>setTimeout(r,3000))]); // offline: záloha Georgia
 }
 // Nastaví písmo a zmenšuje ho, dokud se text nevejde do šířky
@@ -21113,7 +21203,7 @@ function tkDashInner() {
     hidden += Math.max(0, arr.length - n);
     return arr.slice(0, n).map(e => tkRowHTML(e, today)).join('');
   };
-  if (S.over.length) h += `<div class="tk-sec over"><span>${tH('tk.sec.over', {n: overN})}</span>${overN ? `<button type="button" class="tk-secbtn" onclick="tkAllToToday()">${tH('tk.allToday')}</button>` : ''}</div>` + rows('over');
+  if (S.over.length) h += `<div class="tk-sec over"><span>${tH(isClean() ? 'tk.sec.overClean' : 'tk.sec.over', {n: overN})}</span>${overN ? `<button type="button" class="tk-secbtn" onclick="tkAllToToday()">${tH('tk.allToday')}</button>` : ''}</div>` + rows('over');
   h += `<div class="tk-sec"><span>${tH('tk.sec.today')}</span></div>`;
   if (!S.today.length) {
     const nx = [...S.tmrw, ...S.later, ...S.far].find(e => e.due && !e.it.done);
@@ -25077,7 +25167,7 @@ function bdRowHTML(n, o = {}) {
   if(mine) { if(nl) h += '<span class="lp-meta bd-likes">' + gcIc('thumb', '👍') + ' ' + nl + '<span class="sr-only"> ' + tNH('bd.likedN', nl) + '</span></span>'; }
   else h += '<button type="button" class="lp-ibtn bd-like" aria-pressed="' + liked + '" data-a0="' + esc(n.gid) + '" data-a1="' + esc(n.id) + '" aria-label="'
     + (nl ? tNH('bd.likeAria', nl) : tH('bd.like')) + '" onclick="bdLike(this.dataset.a0,this.dataset.a1)">' + gcIc('thumb', '👍') + (nl ? '<span class="bd-ln">' + nl + '</span>' : '') + '</button>';
-  if(bdCanMod(n)) h += '<button type="button" class="lp-ibtn bd-more" data-a0="' + esc(n.gid) + '" data-a1="' + esc(n.id) + '" aria-haspopup="dialog" aria-label="' + tH('bd.more', {name: who}) + '" onclick="bdMore(this.dataset.a0,this.dataset.a1)">' + gcIc('more', '⋯') + '</button>';
+  if(bdCanMod(n)) h += '<button type="button" class="lp-ibtn bd-more" data-a0="' + esc(n.gid) + '" data-a1="' + esc(n.id) + '" aria-haspopup="dialog" aria-label="' + tH('bd.more', {name: who}) + '" onclick="bdMore(this.dataset.a0,this.dataset.a1)">' + gcIc('dots', '⋯') + '</button>';
   return h + '</div></li>';
 }
 function bdEmptyHTML(gid) {
@@ -25699,7 +25789,7 @@ function buildNav(){
   const first=(Object.prototype.hasOwnProperty.call(NAV_TPL,prof.template)?NAV_TPL[prof.template]:[]).map(id=>uMods.find(m=>m.id===id)).filter(Boolean);
   all=[home,...first,...rex,...uMods.filter(m=>!first.includes(m)),settings];
   }
-  const hn=document.getElementById('hnav'); if(hn) hn.innerHTML=all.map(p=>`<button class="nbtn" id="nb-${p.id}" data-a0="${esc(p.id)}" onclick="sp(this.dataset.a0)"><span>${p.emoji}</span><span class="nl">${esc(p.label)}</span></button>`).join('');
+  const hn=document.getElementById('hnav'); if(hn) hn.innerHTML=all.map(p=>`<button class="nbtn" id="nb-${p.id}" data-a0="${esc(p.id)}" onclick="sp(this.dataset.a0)"><span>${p.emoji}</span>${bnmIc(p.id)}<span class="nl">${esc(p.label)}</span></button>`).join('');
   // Build bottom nav - 4 primary + More
   const primary=all.slice(0,nPrim);
   _navBar=primary.slice(1).map(p=>p.id); // výběr v Nastavení ukazuje, co v liště skutečně je
@@ -25715,9 +25805,22 @@ function buildNav(){
   const cur=document.querySelector('.page.active')?.id?.slice(2); if(cur) markBn(cur); // přestavba lišty (změna modulů)
 }
 // Čistý (5.23): čárová ikona v liště místo emoji (třída lpc = jen Čistý; bez ikony zůstane emoji)
-const BN_IC={dashboard:'home',habits:'habit',shopping:'bag',calendar:'calendar',journal:'pen',cooking:'utensils',mealplan:'utensils',goals:'target',
-  avatar:'chat',checklist:'tasks',pets:'paw',finance:'wallet',water:'drop',settings:'gear',more:'more'};
-function bnIc(id){ const n=lookupOr(BN_IC,id,''); return n?`<span class="bn-ic lpc" aria-hidden="true">${icSvg(n)}</span>`:''; }
+const BN_IC={dashboard:'home',habits:'habit',shopping:'bag',calendar:'calendar',journal:'pen',cooking:'utensils',mealplan:'plate',goals:'target',
+  avatar:'chat',rex:'chat',checklist:'tasks',pets:'paw',finance:'wallet',water:'drop',settings:'gear',more:'more'};
+// 5.27: ikony, které se u aktivní položky vyplní (ostatní jen zesílí tah)
+const BN_FILL=new Set(['home','habit','drop','calendar','bag','wallet','chat','paw','plate','gear']);
+function bnIc(id){ const n=lookupOr(BN_IC,id,''); return n?`<span class="bn-ic lpc${BN_FILL.has(n)?' bn-fill':''}" aria-hidden="true">${icSvg(n)}</span>`:''; }
+// Čistý (5.27): karta Domácí v Nastavení → Vzhled ukazuje Playfair; písmo se stáhne, až je sekce na obrazovce
+let _lookIo=null;
+function lookFontWatch(){
+  if(document.getElementById('lp-font-base')||_lookIo) return;
+  const el=document.getElementById('set-sec-look');
+  if(!el||typeof IntersectionObserver==='undefined'){ ensureBaseFont(); return; }
+  _lookIo=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ _lookIo.disconnect(); _lookIo=null; ensureBaseFont(); } },{rootMargin:'200px'});
+  _lookIo.observe(el);
+}
+// Panel Více (5.27): čárová ikona vedle emoji (jen Čistý)
+function bnmIc(id){ const n=lookupOr(BN_IC,id,''); return n?`<span class="bnm-ic lpc" aria-hidden="true">${icSvg(n)}</span>`:''; }
 // ── Upravitelná spodní lišta (5.10) ── prof.navMods: pole id (max. 3) mezi Domů a Více; chybí = výchozí pořadí,
 // [] = jen Domů a Více. Vypnutý modul z výběru vypadne; když nezbude nic z neprázdného výběru, platí výchozí.
 const NAV_MAX=3;
@@ -25763,7 +25866,7 @@ const NAV_TPL={family:['shopping','calendar'],student:['calendar','habits'],heal
 // Kategorie modulů v panelu Více (4.72)
 const MORE_CATS=[{id:'home',mods:['shopping','mealplan','cooking','checklist','pets','finance']},{id:'me',mods:['habits','water','goals','journal']},{id:'time',mods:['calendar']}];
 let _bnMore=[];
-const bnmTile=p=>`<button type="button" class="bn-more-item" id="bnm-${esc(p.id)}" data-a0="${esc(p.id)}" onclick="sp(this.dataset.a0);closeBnMore()"><span class="bn-more-em" aria-hidden="true">${p.emoji}</span><span class="bn-more-lbl">${esc(p.label)}</span></button>`;
+const bnmTile=p=>`<button type="button" class="bn-more-item" id="bnm-${esc(p.id)}" data-a0="${esc(p.id)}" onclick="sp(this.dataset.a0);closeBnMore()"><span class="bn-more-em" aria-hidden="true">${p.emoji}</span>${bnmIc(p.id)}<span class="bn-more-lbl">${esc(p.label)}</span></button>`;
 function renderBnMore(){
   const bmp=document.getElementById('bn-more-panel'); if(!bmp) return;
   // Hledání (5.10): pole nahoře filtruje moduly a sekce Nastavení; obsah pod ním se překresluje bez ztráty fokusu
@@ -25775,13 +25878,13 @@ function bnmBody(q){
   if(q.trim()){ body.innerHTML=bnmResults(q); return; }
   const mods=prof?.modules||[], isMod=p=>MODS.some(m=>m.id===p.id&&m.id!=='rex');
   const rows=_bnMore.filter(p=>!isMod(p)), mine=_bnMore.filter(isMod);
-  let h=rows.map(p=>`<button type="button" class="bnm-row" id="bnm-${esc(p.id)}" data-a0="${esc(p.id)}"${p.aria?` aria-label="${esc(p.aria)}"`:''} onclick="sp(this.dataset.a0);closeBnMore()"><span class="bn-more-em" aria-hidden="true">${p.emoji}</span><span class="bnm-row-l">${esc(p.label)}</span><span class="bnm-row-a" aria-hidden="true">›</span></button>`).join('');
+  let h=rows.map(p=>`<button type="button" class="bnm-row" id="bnm-${esc(p.id)}" data-a0="${esc(p.id)}"${p.aria?` aria-label="${esc(p.aria)}"`:''} onclick="sp(this.dataset.a0);closeBnMore()"><span class="bn-more-em" aria-hidden="true">${p.emoji}</span>${bnmIc(p.id)}<span class="bnm-row-l">${esc(p.label)}</span><span class="bnm-row-a" aria-hidden="true">›</span></button>`).join('');
   if(mine.length) h+=`<div class="bnm-sec">${tH('nav.moreMine')}</div><div class="bnm-grid">${mine.map(bnmTile).join('')}</div>`;
   const cats=MORE_CATS.map(c=>({id:c.id,ms:c.mods.map(id=>MODS.find(m=>m.id===id)).filter(m=>m&&!mods.includes(m.id))})).filter(c=>c.ms.length);
-  if(cats.length) h+=`<div class="bnm-sec">${tH('nav.moreAdd')}</div>`+cats.map(c=>`<div class="bnm-cat"><div class="bnm-cat-l">${tH('nav.cat.'+c.id)}</div><div class="bnm-grid">${c.ms.map(bnmOffTile).join('')}</div></div>`).join('');
+  if(cats.length) h+=`<div class="bnm-sec">${tH(isClean()?'nav.moreAddClean':'nav.moreAdd')}</div>`+cats.map(c=>`<div class="bnm-cat"><div class="bnm-cat-l">${tH('nav.cat.'+c.id)}</div><div class="bnm-grid">${c.ms.map(bnmOffTile).join('')}</div></div>`).join('');
   body.innerHTML=h;
 }
-const bnmOffTile=m=>`<button type="button" class="bn-more-item bnm-off" data-a0="${esc(m.id)}" aria-label="${tH('nav.modAddAria',{name:modName(m)})}" onclick="bnmPick(this.dataset.a0)"><span class="bn-more-em" aria-hidden="true">${m.emoji}</span><span class="bn-more-lbl">${esc(modName(m))}</span><span class="bnm-off-tag" aria-hidden="true">${tH('nav.modOffTag')}</span></button>`;
+const bnmOffTile=m=>`<button type="button" class="bn-more-item bnm-off" data-a0="${esc(m.id)}" aria-label="${tH('nav.modAddAria',{name:modName(m)})}" onclick="bnmPick(this.dataset.a0)"><span class="bn-more-em" aria-hidden="true">${m.emoji}</span>${bnmIc(m.id)}<span class="bn-more-lbl">${esc(modName(m))}</span><span class="bnm-off-tag" aria-hidden="true">${tH('nav.modOffTag')}</span></button>`;
 // Sekce Nastavení pro hledání: [id prvku, klíč názvu, další klíče k prohledání]
 const SET_FIND=[['set-sec-profile','set.profile.title',['set.profile.name','set.profile.changeAv']],['set-sec-mods','set.mods.title',['set.nav.title','set.mods.dash']],
   ['set-sec-notif','set.notif.title',['set.notif.which','set.notif.yday','set.notif.weekly','set.notif.grpT']],['setgrp-gn','set.notif.grpT',['gn.quiet']],
@@ -25800,7 +25903,7 @@ function bnmResults(q){
   const sets=SET_FIND.filter(([, k, ks])=>hit(t(k),...ks.map(x=>t(x))));
   let h='';
   if(onM.length) h+=`<div class="bnm-sec">${tH('nav.moreMine')}</div><div class="bnm-grid">${onM.map(bnmTile).join('')}</div>`;
-  if(offM.length) h+=`<div class="bnm-sec">${tH('nav.moreAdd')}</div><div class="bnm-grid">${offM.map(bnmOffTile).join('')}</div>`;
+  if(offM.length) h+=`<div class="bnm-sec">${tH(isClean()?'nav.moreAddClean':'nav.moreAdd')}</div><div class="bnm-grid">${offM.map(bnmOffTile).join('')}</div>`;
   if(sets.length) h+=`<div class="bnm-sec">${tH('nav.settings')}</div>`+sets.map(([id,k])=>`<button type="button" class="bnm-row" data-a0="${esc(id)}" onclick="closeBnMore();setJump(this.dataset.a0)"><span class="bnm-row-l">${tH(k)}</span><span class="bnm-row-a" aria-hidden="true">›</span></button>`).join('');
   return h||none;
 }
@@ -25877,7 +25980,7 @@ window.sp=id=>{
   const nb=document.getElementById('nb-'+id);if(nb)nb.classList.add('active');
   markBn(id);
   document.getElementById('abody').style.overflowY=id==='avatar'?'hidden':'auto';
-  if(id==='settings'){initSet();rSetMods();loadNotifSettings();setTimeout(checkNotifStatus,100);renderCustomRemindersList();loadSupport();}
+  if(id==='settings'){initSet();rSetMods();loadNotifSettings();setTimeout(checkNotifStatus,100);renderCustomRemindersList();loadSupport();lookFontWatch();}
   if(id==='avatar'){rAvPage();if(!chatH.length)loadChatHistory();aiIntroMaybe();}
   if(id==='mealplan'){
     const tab=getMealTab();
@@ -26956,6 +27059,7 @@ function rDash(){
         <div class="dw-hname">${esc(hb.emoji)} ${esc(hb.name)}</div>
         ${val?`<div class="dw-hval">${val}</div>`:''}
         ${wk?(wk.state==='none'?'':`<div class="dw-hfire"${wk.state==='met'?' style="color:var(--green);font-weight:700"':''}>${wk.state==='met'?'✓':''}${wk.done}/${wk.target}</div>`)
+         :streak>1&&isClean()?`<div class="dw-hfire">${tH('dash.h.streakClean',{n:streak})}</div>` // Čistý (5.27): slovy, bez emoji
          :streak>=30?`<div class="dw-hfire" style="color:var(--accent);font-weight:700">👑${streak}</div>`
          :streak>=7?`<div class="dw-hfire" style="color:var(--green);font-weight:700">🔥${streak}</div>`
          :streak>1?`<div class="dw-hfire">🔥${streak}</div>`:''}
@@ -27040,7 +27144,7 @@ function rDash(){
       const evRows=dwList.slice(0,3).map(ev=>{
         if(ev._xc) return xcDashRowHTML(ev._xc);
         const diff=dsDiff(toDS(todayDate),toDS(ev._date)); // přes kalendářní dny, ne ms (12:00 vs 0:00)
-        const diffLbl=diff===0?t('dash.c.today'):diff===1?t('dash.c.tomorrow'):t('dash.c.inDays',{n:diff});
+        const diffLbl=noEmClean(diff===0?t('dash.c.today'):diff===1?t('dash.c.tomorrow'):t('dash.c.inDays',{n:diff}));
         const isSoon=diff<=2;
         return `<div class="dw-ev-row">
           <div class="dw-ev-ico">${esc(getEvIcon(ev.type,ev))}</div>
@@ -27091,7 +27195,7 @@ function rDash(){
       const firstItems = esc(pending.slice(0,3).map(i=>i.name).join(', ')); // názvy můžou být od členů skupiny
       mw.shopping=`<div class="dw" onclick="sp('shopping')">
         <div class="dw-head">
-          <div class="dw-title">${tH('dash.s.title')}${sgOnly?` <span class="dw-grp">· ${esc(grpLabel(sg))}</span>`:''}</div>
+          <div class="dw-title">${tH('dash.s.title')}${sgOnly?` <span class="dw-grp">${isClean()?esc(grpName(sg)):'· '+esc(grpLabel(sg))}</span>`:''}</div>
           <div style="display:flex;align-items:center;gap:8px">
             <span style="font-size:13px;color:var(--text2)">${tH('dash.s.done',{done,total:shopItemsArr.length})}</span>
             <div class="dw-arrow">→</div>

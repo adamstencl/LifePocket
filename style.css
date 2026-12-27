@@ -3632,14 +3632,14 @@ html.style-modern .err{border-radius:8px}
   html.style-modern .btn-p,html.style-modern #auth-panel input{transition:none}
 }
 /* ═════════════════════════════════════════════════════════════════════
-   STYL ČISTÝ (5.23) – html.style-modern.style-clean, návrh „směr D“ (bílá, jeden modrý akcent, IBM Plex Sans)
+   STYL ČISTÝ (5.23) – html.style-modern.style-clean, návrh „směr D“ (bílá, jeden modrý akcent; od 5.27 systémové písmo)
    Staví na Moderním (ikony, dvě barvy, písmo přes --m-f); Domácí ani Moderní se nemění, vše je pod html.style-modern.style-clean.
    Prvky s třídou .lpc jsou vidět jen v Čistém.
    ═════════════════════════════════════════════════════════════════════ */
 html:not(.style-clean) .lpc{display:none!important}
 html.style-modern.style-clean{
-  --m-f:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --m-mono:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --m-f:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --m-mono:var(--m-f);
   --radius:12px;--radius-lg:16px;--radius-sm:6px;--r-sm:6px;--r:12px;--r-lg:16px;
   --m1:#0F6E6B;--m2:#A3306A;--m3:#835600;--m4:#3A7529;--m5:#B0381F;--m6:#7440A0;
   --bn-h:calc(62px + max(8px, env(safe-area-inset-bottom)));
@@ -3667,7 +3667,7 @@ html.style-modern.style-clean[data-theme="dark-gold"]{
   --wk-miss-bg:rgba(240,138,128,.10);
   --m-grid:transparent;--m-soft:#1C2740;--m-line:rgba(141,176,242,.4);--m-glow:0 0 0 1px #8DB0F2;--m-ok-soft:rgba(92,198,138,.12);
 }
-/* Písmo a základ: Plex všude, čísla tabulková, žádné verzálky */
+/* Písmo a základ: systémové písmo (5.27), čísla tabulková, žádné verzálky */
 html.style-modern.style-clean body{background:var(--bg);font-feature-settings:normal;line-height:1.35}
 html.style-modern.style-clean body .lpm-num{font-family:var(--m-f)!important;letter-spacing:0}
 html.style-modern.style-clean [style*="text-transform:uppercase"]{text-transform:none!important;letter-spacing:0!important}
@@ -3867,15 +3867,15 @@ html.style-modern.style-clean .privacy,html.style-modern.style-clean .lp-age{col
 
 /* ── Nastavení → Vzhled: karta Čistý (náhled barvami návrhu, i v ostatních stylech) ── */
 .style-card--clean{grid-column:1/-1;background:#FFFFFF;border-color:#C9CFD8;border-radius:12px}
-.style-card--clean .style-card-nm{font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;font-weight:600;color:#1F4FA8}
-.style-card--clean .style-card-ds{font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:12px;color:#4A5462}
+.style-card--clean .style-card-nm{font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:16px;font-weight:600;color:#1F4FA8}
+.style-card--clean .style-card-ds{font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:12px;color:#4A5462}
 .style-card-pv{display:flex;align-items:center;gap:6px;width:100%;margin-top:4px}
 .style-card-pv i{flex:none;width:14px;height:14px;border-radius:4px}
 .style-card-pv .sc-cb{background:#1F4FA8}
 .style-card-pv .sc-ln{flex:1;min-width:20px;height:6px;border-radius:3px;background:#E1E5EA}
 .style-card-pv .sc-m1{background:#0F6E6B}
 .style-card-pv .sc-m2{background:#A3306A}
-html.style-modern body .style-card--clean .style-card-nm,html.style-modern body .style-card--clean .style-card-ds{font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif!important}
+html.style-modern body .style-card--clean .style-card-nm,html.style-modern body .style-card--clean .style-card-ds{font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif!important}
 html.style-modern.style-clean .style-card[aria-checked="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 html.style-modern.style-clean .theme-card{border-radius:12px!important}
 html.style-modern.style-clean .theme-card[data-t="dark-gold"]{background:#0F0F12!important;border-color:#2C2E37!important}
@@ -4223,7 +4223,8 @@ html.style-modern.style-clean .lp-emo,html.style-modern.style-clean .lp-emo-pick
 .fin-sav-vs{margin-top:10px}
 .fin-sub--s{margin:0 0 10px}
 html.style-modern.style-clean .fin-row-em .ic{width:20px;height:20px;color:var(--text2)}
-html.style-modern.style-clean .chr,html.style-modern.style-clean .bd-feed{border-color:var(--border2,var(--border))}
+/* Čistý 2: sekce bez karet, oddělení jen čarou */
+html.style-modern.style-clean .chr,html.style-modern.style-clean .bd-feed{border:0;border-radius:0;background:none;padding:0 0 12px;border-bottom:1px solid var(--border)}
 .td-it>.drv-acts{grid-column:3;margin:0 12px 6px 6px}
 .td-meta .lp-soon{white-space:normal}
 .td-tw{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
@@ -4233,3 +4234,234 @@ html.style-modern.style-clean .chr,html.style-modern.style-clean .bd-feed{border
 .lp-sheet .macts>button,.lp-acts>button,.lp-sheet .finp,#m-event .macts>button,#m-event .finp,#m-day-events .macts>button,#m-day-events .btn-s,#m-day-events .btn-p,.fin-modal .macts>button,.fin-modal .finp{min-height:44px}
 .ev-drv-acts--day{flex-basis:100%;margin:0}
 .fin-bar.fin-bar--in{margin:12px 0 0;padding:8px 0}
+/* ═════════════════════════════════════════════════════════════════════
+   ČISTÝ 2 (5.27) – užitková appka: systémové písmo, škála 12/14/16/18/22 (+34 číslo), váhy 400 a 600, mřížka 8 px,
+   okraj 16 px, sekce bez karet oddělené pruhem, modrá jen akce, čárové ikony místo emoji v ovládání.
+   Vše pod html.style-modern.style-clean; Domácí ani Moderní se nemění.
+   ═════════════════════════════════════════════════════════════════════ */
+html.style-modern.style-clean{
+  --fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:18px;--fs-xl:22px;--fs-num:34px;
+  --fw:400;--fw-b:600;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
+  --page-x:16px;--band:var(--card);
+  --bn-h:calc(64px + max(8px, env(safe-area-inset-bottom)));
+  /* ikony jako maska (tlačítka s emoji ve statickém HTML) – kresba stejná jako ve spritu */
+  --ic-chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E");
+  --ic-gear:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'/%3E%3C/svg%3E");
+  --ic-plus:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+  --ic-pen:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z'/%3E%3C/svg%3E");
+  --ic-bell:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0'/%3E%3C/svg%3E");
+}
+html.style-modern.style-clean body{font-size:var(--fs-md);line-height:1.5;font-variant-numeric:tabular-nums}
+/* dvě váhy: tučné (700) z inline stylů a obecných pravidel na 600 */
+html.style-modern.style-clean b,html.style-modern.style-clean strong,html.style-modern.style-clean h1,html.style-modern.style-clean h2,html.style-modern.style-clean h3,
+html.style-modern.style-clean [style*="font-weight:700"],html.style-modern.style-clean [style*="font-weight: 700"],html.style-modern.style-clean [style*="font-weight:800"]{font-weight:var(--fw-b)!important}
+html.style-modern.style-clean [style*="font-weight:500"]{font-weight:var(--fw)!important}
+html.style-modern.style-clean [style*="font-style:italic"]{font-style:normal!important}
+/* žádné verzálky ani prostrkání (eyebrow popisky) */
+html.style-modern.style-clean :is(.slabel,.sth-lbl,.sec-lbl,.vlbl,.sg-section-lbl,.varea-lbl,.av-chat-status,.bnm-sec,.bnm-off-tag,.cal-day-names span,.hd-month-name,.cook-filter-label,.cook-section,.grp-sec-h,.shop-cat-label,.dw-title,.ct-lbl,.tk-sec,.tk-lbl,.gf-day,.shc-sec,.gs-sec,.ch-h,.wt-sec-h,.pet-subt,.flbl){text-transform:none;letter-spacing:0}
+
+/* ── Rám: hlavička 56 px, logo se značkou, ikony bez rámečku ── */
+html.style-modern.style-clean .hdr{height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) var(--s2) 0 var(--page-x)}
+/* logo: text „✨ LifePocket“ v HTML zůstává (Domácí, Moderní); Čistý ho skryje a kreslí značku + název přes ::before/::after */
+html.style-modern.style-clean .hlogo{font-size:0;display:flex;align-items:center;gap:var(--s2);min-height:44px;margin-right:var(--s4);flex:none}
+html.style-modern.style-clean .hlogo::before{content:"";flex:none;width:28px;height:28px;border-radius:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='5'/%3E%3Cpath d='M3 12.5h18'/%3E%3Cpath d='M9 12.5v2.5a3 3 0 0 0 6 0v-2.5'/%3E%3C/svg%3E") center/18px no-repeat,var(--accent)}
+html.style-modern.style-clean[data-theme="dark-gold"] .hlogo::before{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F0F12' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='5'/%3E%3Cpath d='M3 12.5h18'/%3E%3Cpath d='M9 12.5v2.5a3 3 0 0 0 6 0v-2.5'/%3E%3C/svg%3E") center/18px no-repeat,var(--accent)}
+html.style-modern.style-clean .hlogo::after{content:"LifePocket";font-size:var(--fs-lg);line-height:24px;font-weight:var(--fw-b);color:var(--text)}
+html.style-modern.style-clean #theme-toggle-btn{background:none!important;border:0!important;border-radius:22px!important;color:var(--text2)}
+html.style-modern.style-clean #theme-toggle-btn .ic{width:24px;height:24px}
+html.style-modern.style-clean #theme-toggle-btn:hover,html.style-modern.style-clean #theme-toggle-btn:active{background:var(--card)!important}
+html.style-modern.style-clean .upill{border:0;background:none;padding:0;justify-content:center;border-radius:22px}
+html.style-modern.style-clean .upill>span{display:none}
+html.style-modern.style-clean .upill>div,html.style-modern.style-clean .upill>img{width:32px!important;height:32px!important;font-size:14px!important;font-weight:var(--fw-b)!important}
+/* stránka: okraj 16 px, nadpis obrazovky 22/28 */
+html.style-modern.style-clean .page{padding-left:var(--page-x);padding-right:var(--page-x)}
+html.style-modern.style-clean .ptitle,html.style-modern.style-clean .dgreet{font-size:var(--fs-xl);line-height:28px;font-weight:var(--fw-b);letter-spacing:-.01em}
+html.style-modern.style-clean .gh{padding:var(--s2) 0 0;margin-bottom:var(--s2);min-height:44px}
+/* úvodní emoji nadpisů (span.lp-tem ze syncTitleEm, emoji spany u .ptitle) schované; emoji uvnitř textu a zadaná uživatelem jinde zůstávají */
+html.style-modern.style-clean .lp-tem,html.style-modern.style-clean .mp-head-em,html.style-modern.style-clean #tk-h>span[aria-hidden]:first-child,
+html.style-modern.style-clean .page span[style*="font-size:26px"]:has(+.ptitle),html.style-modern.style-clean .page span[style*="font-size:20px"]:has(+.ptitle){display:none}
+/* nadpis sekce 18/24, šipka → chevron */
+html.style-modern.style-clean .dw-title{font-size:var(--fs-lg);line-height:24px;font-weight:var(--fw-b)}
+html.style-modern.style-clean .dw-head{min-height:40px;margin-bottom:var(--s1)}
+html.style-modern.style-clean .dw-arrow,html.style-modern.style-clean .tk-go{font-size:0;color:var(--text2);display:inline-flex;align-items:center;justify-content:center}
+html.style-modern.style-clean .dw-arrow::before,html.style-modern.style-clean .tk-go::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic-chev) center/contain no-repeat;mask:var(--ic-chev) center/contain no-repeat}
+/* sekce místo karet: pruh 8 px přes celou šířku */
+html.style-modern.style-clean .dw,html.style-modern.style-clean .setsec{background:none;border:0;border-top:var(--s2) solid var(--band);border-radius:0;box-shadow:none;margin:0 calc(-1*var(--page-x));padding:var(--s4) var(--page-x) var(--s3)}
+html.style-modern.style-clean .dw:hover{transform:none;background:none;box-shadow:none}
+html.style-modern.style-clean .td-card.dw{padding:var(--s2) var(--s2) var(--s2)}
+html.style-modern.style-clean .setsec-t{font-size:var(--fs-lg);line-height:24px;font-weight:var(--fw-b)}
+html.style-modern.style-clean .setsec-d{font-size:var(--fs-sm);color:var(--text2)}
+html.style-modern.style-clean .setgrp{background:none;border:0;border-top:var(--s2) solid var(--band);border-radius:0;margin:0 calc(-1*var(--page-x))}
+html.style-modern.style-clean .setgrp-s{padding-left:var(--page-x);font-weight:var(--fw-b)}
+html.style-modern.style-clean .setgrp .setsec{margin:0;border-top:1px solid var(--border)}
+html.style-modern.style-clean .setgrp-d{font-family:var(--m-f)}
+html.style-modern.style-clean .setgrp.setgrp-in{margin:var(--s4) 0 0;border:1px solid var(--border);border-radius:12px}
+/* ikonová tlačítka bez rámečku, 44×44 */
+html.style-modern.style-clean :is(.wt-icon-btn,.pet-add-btn,.gf-bell){width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:22px;color:var(--text2);display:inline-flex;align-items:center;justify-content:center;gap:var(--s1);font-size:0;line-height:0;flex:none}
+html.style-modern.style-clean :is(.wt-icon-btn,.pet-add-btn,.gf-bell)[hidden]{display:none}
+html.style-modern.style-clean :is(.wt-icon-btn,.pet-add-btn,.gf-bell):is(:hover,:active){background:var(--card)}
+html.style-modern.style-clean :is(.wt-icon-btn,.pet-add-btn,.gf-bell)::before{content:"";flex:none;width:24px;height:24px;background:currentColor;-webkit-mask:var(--ic-gear) center/contain no-repeat;mask:var(--ic-gear) center/contain no-repeat}
+html.style-modern.style-clean #pet-add-top::before{-webkit-mask-image:var(--ic-plus);mask-image:var(--ic-plus)}
+html.style-modern.style-clean .gf-bell::before{-webkit-mask-image:var(--ic-bell);mask-image:var(--ic-bell)}
+html.style-modern.style-clean .gf-bell[data-dot]::after{top:9px;right:9px;box-shadow:0 0 0 2px var(--bg)}
+html.style-modern.style-clean .gf-bell.gf-bell-lbl{width:auto;padding:0 12px 0 10px}
+html.style-modern.style-clean .gf-bell-t{font:var(--fw-b) var(--fs-sm)/20px var(--m-f);color:var(--text2)}
+@media(max-width:380px){html.style-modern.style-clean .gf-bell.gf-bell-lbl{width:44px;padding:0}}
+
+/* ── Formuláře (vzor Supportbox): popisek nad polem, pole 48 px s rámečkem 1 px ── */
+html.style-modern.style-clean .flbl{display:block;font-size:var(--fs-sm);font-weight:var(--fw-b);color:var(--text);margin:var(--s3) 0 var(--s1)}
+html.style-modern.style-clean :is(.finp,.setinp),html.style-modern.style-clean .page select,html.style-modern.style-clean .modal select{min-height:48px;border:1px solid var(--control);border-radius:8px;background:var(--bg);color:var(--text);font-family:var(--m-f);font-size:var(--fs-md)}
+html.style-modern.style-clean :is(.finp,.setinp):focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+html.style-modern.style-clean #auth-panel input{border-width:1px!important;border-radius:8px!important}
+html.style-modern.style-clean #auth-panel input:focus{box-shadow:0 0 0 1px var(--accent)!important}
+html.style-modern.style-clean .btn-p,html.style-modern.style-clean .btn-s{font-family:var(--m-f);font-weight:var(--fw-b);border-radius:8px}
+
+/* ── Spodní lišta: plná ikona + tmavý text + čárka nahoře (stav nese tvar a váha, ne jen barva) ── */
+html.style-modern.style-clean .bottom-nav{padding:0 4px max(8px,env(safe-area-inset-bottom))}
+html.style-modern.style-clean .bnbtn{min-height:64px;gap:2px;color:var(--text2);position:relative;border-radius:0}
+html.style-modern.style-clean .bn-ic{width:auto;height:auto;background:none!important;border-radius:0}
+html.style-modern.style-clean .bnbtn .bn-lbl{font-size:var(--fs-xs);line-height:16px;font-weight:var(--fw)}
+html.style-modern.style-clean .bnbtn.active{color:var(--text)}
+html.style-modern.style-clean .bnbtn.active .bn-lbl{font-weight:var(--fw-b)}
+html.style-modern.style-clean .bnbtn.active .bn-ic .ic{stroke-width:2.25}
+html.style-modern.style-clean .bnbtn.active .bn-fill .ic{fill:currentColor;stroke-width:1.75;--ko:var(--bg)}
+html.style-modern.style-clean .bnbtn.active::before{content:"";position:absolute;top:-1px;left:28%;right:28%;height:2px;border-radius:0 0 2px 2px;background:var(--text)}
+html.style-modern.style-clean .bnbtn:focus-visible{outline-offset:-3px!important}
+/* panel Více: čárové ikony místo emoji, řádky bez karet */
+html.style-modern.style-clean .bn-more-panel{border-radius:16px 16px 0 0;padding-left:var(--page-x);padding-right:var(--page-x)}
+html.style-modern.style-clean .bnm-ic{display:inline-flex;color:var(--text2)}
+html.style-modern.style-clean .bnm-ic .ic{width:24px;height:24px}
+html.style-modern.style-clean :is(.bn-more-item,.bnm-row):has(.bnm-ic)>.bn-more-em{display:none}
+html.style-modern.style-clean .bnm-row{background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;margin:0;padding:0 var(--s1);font-family:var(--m-f);font-size:var(--fs-md);min-height:48px}
+html.style-modern.style-clean .bnm-row.active,html.style-modern.style-clean .bnm-row:hover{background:var(--card)}
+html.style-modern.style-clean .bnm-sec{font-size:var(--fs-sm);font-weight:var(--fw-b);color:var(--text2);margin:var(--s4) 0 var(--s2)}
+html.style-modern.style-clean .bnm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:var(--s2)}
+html.style-modern.style-clean .bn-more-item{min-width:0;padding:var(--s3) var(--s1);gap:var(--s1);color:var(--text)}
+html.style-modern.style-clean .bn-more-lbl{font-family:var(--m-f);font-size:var(--fs-sm);font-weight:var(--fw);text-align:center}
+html.style-modern.style-clean .bn-more-item.bnm-off{border:1px dashed var(--border2);background:none}
+html.style-modern.style-clean .bnm-off-tag{font-size:var(--fs-xs);font-weight:var(--fw);border:0;padding:0;color:var(--text2)}
+html.style-modern.style-clean .bnm-cat-l{font-size:var(--fs-sm);color:var(--text2);margin:var(--s2) 0}
+
+/* ── Domů ── */
+html.style-modern.style-clean .d-header{gap:0;margin:var(--s2) 0 var(--s4)}
+html.style-modern.style-clean .d-date-lbl{line-height:20px}
+html.style-modern.style-clean .dgreet span{color:inherit!important}
+html.style-modern.style-clean .td-ev{background:var(--card)}
+html.style-modern.style-clean .td-ev:hover{background:var(--card2)}
+html.style-modern.style-clean .td-hd{padding-left:var(--s2)}
+html.style-modern.style-clean .dw-hname{font-size:var(--fs-md)}
+html.style-modern.style-clean .dw-hfire{font-weight:var(--fw)!important;white-space:nowrap}
+html.style-modern.style-clean .dw-pill{background:none;border:1px solid var(--border2);font-size:var(--fs-sm)}
+html.style-modern.style-clean .dw-mini{border-radius:12px}
+/* widget pitného režimu: pilulky 44 px s ikonou */
+html.style-modern.style-clean .wt-dw-row{gap:var(--s2)}
+html.style-modern.style-clean .wt-dw-num{font-size:var(--fs-md);font-weight:var(--fw-b)}
+html.style-modern.style-clean .wt-cup--sm{min-height:44px;min-width:0;padding:0 var(--s3);border-radius:22px;flex-direction:row;gap:6px}
+html.style-modern.style-clean .wt-cup--sm .ic{width:18px;height:18px}
+html.style-modern.style-clean .wt-cup--sm .ml{font-size:var(--fs-sm)}
+
+/* ── Pitný režim ── */
+html.style-modern.style-clean .wt-head{margin-bottom:0}
+html.style-modern.style-clean .wt-hero{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--s5);align-items:center;justify-content:stretch;padding:var(--s2) 0 var(--s5)}
+html.style-modern.style-clean .wt-bottle--lg{width:96px;height:168px}
+html.style-modern.style-clean .wt-num{font-family:var(--m-f)!important;font-size:var(--fs-num);line-height:40px;font-weight:var(--fw-b);color:var(--text);letter-spacing:-.02em}
+html.style-modern.style-clean .wt-of,html.style-modern.style-clean .wt-left-cups,html.style-modern.style-clean .wt-extra{font-size:var(--fs-sm);line-height:20px;color:var(--text2)}
+html.style-modern.style-clean .wt-left{font-size:var(--fs-md);line-height:24px;margin-top:var(--s3)}
+html.style-modern.style-clean .wt-prog{display:block;height:6px;border-radius:3px;background:var(--card2);margin-top:var(--s2);overflow:hidden}
+html.style-modern.style-clean .wt-prog>i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px}
+html.style-modern.style-clean .wt-done-pill{background:none;padding:0;border-radius:0;color:var(--green);font-size:var(--fs-md);font-weight:var(--fw-b)}
+html.style-modern.style-clean .wt-cups{grid-template-columns:repeat(var(--n,3),minmax(0,1fr)) 56px;gap:var(--s2);padding:var(--s2) 0;margin:0;border-radius:0;background:var(--bg)}
+html.style-modern.style-clean .wt-cup{min-height:56px;flex-direction:row;gap:var(--s2);border:0;background:var(--card);border-radius:12px;color:var(--text)}
+html.style-modern.style-clean .wt-cup:active{transform:scale(.97);background:var(--card2)}
+html.style-modern.style-clean .wt-cup:focus-visible{outline-color:var(--focus)}
+html.style-modern.style-clean .wt-cup .ml{font-size:var(--fs-md);font-weight:var(--fw-b)}
+html.style-modern.style-clean .wt-cup .em{display:none}
+html.style-modern.style-clean .wt-cup .ic{width:22px;height:22px;color:var(--accent)}
+html.style-modern.style-clean .wt-cup--add{background:none;border:1px solid var(--border2)}
+html.style-modern.style-clean .wt-cup--add .ic{width:24px;height:24px;color:var(--text2)}
+html.style-modern.style-clean .wt-undo-row{min-height:0;margin:var(--s2) 0 var(--s3)}
+html.style-modern.style-clean .wt-undo-row:has(.wt-undo[hidden]){display:none}
+html.style-modern.style-clean .wt-undo{border-radius:8px;background:none;border:1px solid var(--control);color:var(--text);font-size:var(--fs-sm)}
+html.style-modern.style-clean .wt-list li{min-height:48px}
+html.style-modern.style-clean .wt-list li.wt-empty{font-style:normal;font-size:var(--fs-md);color:var(--text2)}
+html.style-modern.style-clean .wt-list .wh{display:flex;align-items:center;gap:var(--s2)}
+html.style-modern.style-clean .wt-list .wh .em{display:none}
+html.style-modern.style-clean .wt-list .wh .ic{width:20px;height:20px;color:var(--text2)}
+html.style-modern.style-clean .wt-list .tm{font-size:var(--fs-sm);width:44px}
+html.style-modern.style-clean .wt-list .rm{color:var(--text2)}
+html.style-modern.style-clean .wt-week-sum{font-size:var(--fs-sm)}
+html.style-modern.style-clean .wt-col.sel{background:var(--card)}
+html.style-modern.style-clean .wt-bar{background:var(--card2);border-radius:4px 4px 0 0;max-width:24px}
+html.style-modern.style-clean .wt-bar.met{background:var(--accent)}
+html.style-modern.style-clean[data-theme="dark-gold"] .wt-bar:not(.met){box-shadow:inset 0 0 0 1px var(--border2)}
+html.style-modern.style-clean .wt-goal-line{border-top:1px dashed var(--control)}
+html.style-modern.style-clean .wt-dl.today{font-weight:var(--fw-b)}
+html.style-modern.style-clean .wt-rem-row{width:calc(100% + 2*var(--page-x));background:none;border:0;border-top:var(--s2) solid var(--band);border-radius:0;margin:var(--s2) calc(-1*var(--page-x)) 0;padding:var(--s2) var(--page-x);min-height:56px;font-size:var(--fs-md);color:var(--text);text-align:left}
+html.style-modern.style-clean .wt-onb-q{font-family:var(--m-f);font-size:var(--fs-lg);font-weight:var(--fw-b)}
+html.style-modern.style-clean .wt-chip{border-radius:8px;background:var(--bg);border:1px solid var(--control);font-weight:var(--fw)}
+html.style-modern.style-clean .wt-chip.on{background:var(--accent-soft);border:2px solid var(--accent);color:var(--text);font-weight:var(--fw-b)}
+html.style-modern.style-clean .wt-time{font-family:var(--m-f)}
+html.style-modern.style-clean .wt-sec-h{font-size:var(--fs-sm);color:var(--text)}
+@media(max-width:340px){html.style-modern.style-clean .wt-hero{grid-template-columns:72px minmax(0,1fr);gap:var(--s4)}html.style-modern.style-clean .wt-bottle--lg{width:72px;height:126px}}
+
+/* ── Ostatní obrazovky: sjednocení písma ── */
+html.style-modern.style-clean .tk-sec{font-size:var(--fs-sm);font-weight:var(--fw-b);color:var(--text2)}
+html.style-modern.style-clean .tk-sec.over{color:var(--red)}
+html.style-modern.style-clean .habit-name,html.style-modern.style-clean .habit-card.done .habit-name{font-weight:var(--fw)}
+html.style-modern.style-clean .streak-badge,html.style-modern.style-clean .bn-more-lbl,html.style-modern.style-clean .cook-tab,html.style-modern.style-clean .hb-chip{font-weight:var(--fw)}
+html.style-modern.style-clean .cook-tab.active,html.style-modern.style-clean .hb-chip[aria-pressed="true"]{font-weight:var(--fw-b)}
+html.style-modern.style-clean #dw-habits .dw-head span[style*="color:"]{color:var(--text2)!important;font-weight:var(--fw)!important;font-size:var(--fs-sm)!important}
+html.style-modern.style-clean .dw-ev-badge{background:none;border:0;color:var(--red);font-size:var(--fs-sm);font-weight:var(--fw-b);padding:0}
+html.style-modern.style-clean .wt-rem-row>span[aria-hidden]{font-size:0;width:20px;height:20px;flex:none;background:var(--text2);-webkit-mask:var(--ic-chev) center/contain no-repeat;mask:var(--ic-chev) center/contain no-repeat}
+/* Checklist: řádky přes celou šířku oddělené čarou, čtverec 24 px s rámečkem --control, tužka čárou */
+html.style-modern.style-clean .cl-items{gap:0}
+html.style-modern.style-clean .cl-item{background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:var(--s2) 0;min-height:48px}
+html.style-modern.style-clean .cl-item.done{opacity:1}
+html.style-modern.style-clean .cl-item.done .cl-item-text{color:var(--text2)}
+html.style-modern.style-clean .cl-item-open{background:var(--card);border:0;border-radius:12px;padding:var(--s2) var(--s2) var(--s2) 0!important}
+html.style-modern.style-clean .cl-check::before{left:10px;top:10px;width:24px;height:24px;box-sizing:border-box;border:2px solid var(--control);background:var(--bg)}
+html.style-modern.style-clean .cl-item.done .cl-check::before{background:var(--accent);border-color:var(--accent)}
+html.style-modern.style-clean .cl-check{color:var(--on-accent)}
+html.style-modern.style-clean .cl-item-text{font-family:var(--m-f);font-size:var(--fs-md);line-height:24px}
+html.style-modern.style-clean .cl-due{font-size:var(--fs-sm);line-height:20px}
+html.style-modern.style-clean .cl-item .cl-item-edit,html.style-modern.style-clean .cl-item .cl-item-del{opacity:1;color:var(--text2)}
+html.style-modern.style-clean .cl-item-edit>span{display:none}
+html.style-modern.style-clean .cl-item-edit::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic-pen) center/contain no-repeat;mask:var(--ic-pen) center/contain no-repeat}
+html.style-modern.style-clean .cl-new-inp{min-height:48px;background:var(--bg);border:1px solid var(--control);border-radius:8px;font-family:var(--m-f)}
+html.style-modern.style-clean .cl-new-inp:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+html.style-modern.style-clean .cl-list-name{font-family:var(--m-f);font-weight:var(--fw-b)}
+html.style-modern.style-clean .cl-progress{font-size:var(--fs-sm);color:var(--text2)}
+html.style-modern.style-clean .cl-tab{background:var(--bg);border:1px solid var(--control);border-radius:8px;color:var(--text);font-size:var(--fs-sm);padding:0 var(--s4)}
+html.style-modern.style-clean .cl-tab.active{background:var(--accent-soft);border:2px solid var(--accent);color:var(--text);font-weight:var(--fw-b)}
+/* Kalendář: měsíc je nadpis, ne odkaz */
+html.style-modern.style-clean .cal-month-lbl{color:var(--text)!important;font-family:var(--m-f);font-weight:var(--fw-b)}
+html.style-modern.style-clean .cl-add-btn{min-height:48px}
+html.style-modern.style-clean .btn-chav{min-height:44px}
+html.style-modern.style-clean .dw-grp{font-weight:var(--fw);color:var(--text2);margin-left:var(--s1)}
+/* 5.27 kolo 2: šálky – plná sada (5) bez ＋, od 4 šálků ikona nad objemem; mezera mezi nadpisem a počtem */
+html.style-modern.style-clean .wt-cups.wt-cups--full{grid-template-columns:repeat(var(--n,5),minmax(0,1fr))}
+html.style-modern.style-clean .wt-cups--many .wt-cup:not(.wt-cup--add){flex-direction:column;gap:2px}
+html.style-modern.style-clean .wt-cups--many .wt-cup .ml{font-size:var(--fs-sm)}
+html.style-modern.style-clean .dw-head{gap:var(--s3)}
+html.style-modern.style-clean .dw-head>.dw-title+div,html.style-modern.style-clean .dw-head>.dw-title+span{flex:none}
+/* 5.27 kolo 2: emoji v ovládání → čárová ikona (span.lp-tic ze syncTitleEm), horní navigace na počítači */
+html.style-modern.style-clean .lp-tic{display:inline-flex;align-items:center;vertical-align:-.2em;margin-right:.4em;flex:none}
+html.style-modern.style-clean :is(.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip,.habit-streak-fire,.habit-group-emoji,.cta-tip-em,.invite-hint-em) .lp-tic{margin-right:0}
+html.style-modern.style-clean .lp-tic .ic{width:1.15em;height:1.15em;min-width:16px;min-height:16px}
+html.style-modern.style-clean :is(.ev-del,.shop-mic,.cl-inp-photo-label,.hb-skip) .lp-tic .ic{width:20px;height:20px}
+html.style-modern.style-clean :is(.ev-del,.hb-skip,.cl-inp-photo-label){color:var(--text2)}
+html.style-modern.style-clean .nbtn:has(.bnm-ic)>span:first-child{display:none}
+html.style-modern.style-clean .nbtn .bnm-ic .ic{width:18px;height:18px}
+html.style-modern.style-clean .nbtn.active .bnm-ic{color:inherit}
+/* úzký displej: týdenní sloupce aspoň 44 px na šířku, název skupiny u nadpisu se nevejde (zůstává v počtu a avatarech) */
+@media (max-width:359px){
+  html.style-modern.style-clean .wt-week{gap:0;margin-left:-10px;margin-right:-10px}
+  html.style-modern.style-clean .dw-grp{display:none}
+}
+html.style-modern.style-clean #cal-migrate-btn{min-height:44px}
+/* horní navigace: při přetečení začíná vlevo (centrování přes auto okraje, jinak by Domů ujelo pod logo) */
+html.style-modern.style-clean .hnav{justify-content:flex-start}
+html.style-modern.style-clean .hnav>.nbtn:first-child{margin-left:auto}
+html.style-modern.style-clean .hnav>.nbtn:last-child{margin-right:auto}
+.chr-p .lp-check>span{min-width:0;overflow-wrap:anywhere}
