@@ -137,14 +137,14 @@ const cs = {
   'gn.ev.react': {one: '{n} reakce na tebe', few: '{n} reakce na tebe', other: '{n} reakcí na tebe'},
   // Milníky ({pre} = „název – “ nebo prázdné; rod podle autora)
   // Společné výzvy naživo (5.28): titulek pushe = název výzvy, {who} = jméno nebo „A a B“, rod podle autora
-  'gn.ch.join': '{who} se přidal k výzvě', 'gn.ch.join#f': '{who} se přidala k výzvě', 'gn.ch.joinN': '{who} se přidali k výzvě',
+  'gn.ch.join': '{who} se přidal k výzvě', 'gn.ch.join#f': '{who} se přidala k výzvě', 'gn.ch.joinN': '{who} se přidali k výzvě', 'gn.ch.joinN#f': '{who} se přidaly k výzvě',
   'gn.ch.day': '{who} dnes splnil · dnes už {k}/{n}', 'gn.ch.day#f': '{who} dnes splnila · dnes už {k}/{n}',
-  'gn.ch.dayN': '{who} dnes splnili · dnes už {k}/{n}',
+  'gn.ch.dayN': '{who} dnes splnili · dnes už {k}/{n}', 'gn.ch.dayN#f': '{who} dnes splnily · dnes už {k}/{n}',
   'gn.ch.all.t': 'Dnes jste to dali všichni 🎉',
   'gn.ch.all.b': '{title} · dnes {n}/{n}',
   'gn.ch.total': 'spolu {sum} / {goal} {unit}',
   'gn.ch.add': '{who} přidal {v} {unit}', 'gn.ch.add#f': '{who} přidala {v} {unit}',
-  'gn.ch.contrib': '{who} přispěl', 'gn.ch.contrib#f': '{who} přispěla', 'gn.ch.contribN': '{who} přispěli',
+  'gn.ch.contrib': '{who} přispěl', 'gn.ch.contrib#f': '{who} přispěla', 'gn.ch.contribN': '{who} přispěli', 'gn.ch.contribN#f': '{who} přispěly',
   'gn.ch.cheer.t': '👏 {who} tě povzbuzuje', 'gn.ch.cheerN.t': '👏 {who} tě povzbuzují',
   'gn.ch.cheer.b': 'dnes to dáš 💪',
   'gn.ch.nudge': '{who} už má dnešek splněný. Dáš to taky?', 'gn.ch.nudgeN': '{who} už mají dnešek splněný. Dáš to taky?',

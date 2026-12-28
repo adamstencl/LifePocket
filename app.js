@@ -69,8 +69,21 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28.1';
+const APP_VERSION = '5.28.2';
 const CHANGELOG = [
+  { v:'5.28.2', items:[
+    '🤝 Pozvánka k výzvě už nechodí tomu, kdo se přidal, a texty výzev mají správný rod („Jana a Lenka se přidaly“)',
+    '🚗 Když si odvoz vezmou dva naráz, ten druhý hned uvidí, kdo už jede',
+    '🔔 Po zapnutí vypnutého upozornění nepřijdou staré zprávy z doby vypnutí',
+    '👥 Odchod ze skupiny odebere i tvoje palce u vzkazů, dvojí klepnutí na připojení už nic nezdvojí',
+    '🧺 Název položky nákupu má nejvýš 60 znaků'
+  ], en:[
+    '🤝 The challenge invite no longer goes to people who already joined',
+    '🚗 When two people take a ride at once, the second one sees right away who is already going',
+    '🔔 After turning a muted notification back on, old messages from the muted time no longer arrive',
+    '👥 Leaving a group also removes your likes on notes; a double tap on Join no longer duplicates anything',
+    '🧺 Shopping item names are limited to 60 characters'
+  ]},
   { v:'5.28.1', items:[
     '➕ Tlačítko Další výzva je teď i na Domů, v Návycích a v detailu výzvy'
   ], en:[
@@ -6396,16 +6409,35 @@ function evXtraLines(ev) {
   return (sl ? '<div class="ev-ser lp-meta">' + gcIc('repeat', '🔁') + ' ' + esc(sl) + '</div>' : '')
     + (dl ? '<div class="ev-drv-l lp-meta' + (drvMissing(ev) ? ' lp-soon' : '') + '">' + gcIc('car', '🚗') + ' ' + esc(dl) + '</div>' : '');
 }
-// Zápis jen svého slotu (offline fronta); souběh dvou lidí: poslední vyhraje, oba hned vidí výsledek
-window.drvTake = (gid, id, slot, on) => {
+// Zápis jen svého slotu. Online transakce (5.28.2): souběh dvou lidí vyhraje první, druhý dostane „Už vyzvedává Lenka“.
+// Offline fronta jako dřív (transakce offline neprojde): poslední vyhraje, oba pak vidí výsledek
+window.drvTake = async (gid, id, slot, on) => {
   if(!CU || !myGroupIds().includes(gid) || !groupModShared(gid, 'cal') || (slot !== 'to' && slot !== 'back')) return;
   const ev = getAllFamilyEvents().find(e => e.id === id && (e.groupId || familyId) === gid);
   if(!ev) return;
   const yes = +on === 1, v = yes ? CU.uid : '', n = yes ? gcMyName() : '';
-  updateDoc(doc(db, 'families', gid, 'events', id), {['drv.' + slot]: v, ['drv.' + slot + 'N']: n})
-    .catch(e => toast(e?.code === 'not-found' ? t('cal.evGone') : '⚠️ ' + userErr(e, 'calendar')));
-  if(yes) logGroupActivity(gid, 'cal', 'edit', gaTitle(ev.name || '', t(slot === 'to' ? 'cal.drv.actTo' : 'cal.drv.actBack')), 1, ev.date ? {ref: ev.date} : null);
-  toast(t(yes ? (slot === 'to' ? 'cal.drv.tookTo' : 'cal.drv.tookBack') : 'cal.drv.left'));
+  const ref = doc(db, 'families', gid, 'events', id), upd = {['drv.' + slot]: v, ['drv.' + slot + 'N']: n};
+  const errT = e => toast(e?.code === 'not-found' ? t('cal.evGone') : '⚠️ ' + userErr(e, 'calendar'));
+  const done = () => {
+    if(yes) logGroupActivity(gid, 'cal', 'edit', gaTitle(ev.name || '', t(slot === 'to' ? 'cal.drv.actTo' : 'cal.drv.actBack')), 1, ev.date ? {ref: ev.date} : null);
+    toast(t(yes ? (slot === 'to' ? 'cal.drv.tookTo' : 'cal.drv.tookBack') : 'cal.drv.left'));
+  };
+  if(navigator.onLine === false) { updateDoc(ref, upd).catch(errT); done(); return; }
+  let r;
+  try {
+    r = await runTransaction(db, async tx => {
+      const sn = await tx.get(ref);
+      if(!sn.exists()) return {gone: true};
+      const d = drvNorm(sn.data().drv) || {}, cur = d[slot] || '';
+      if(yes && cur && cur !== DRV_NO && cur !== CU.uid) return {taken: cur, name: d[slot + 'N']}; // někdo byl rychlejší
+      if(!yes && cur !== CU.uid) return {noop: true}; // už odhlášeno / převzal jiný
+      tx.update(ref, upd);
+      return {ok: true};
+    });
+  } catch(e) { errT(e); return; }
+  if(r.gone) { toast(t('cal.evGone')); return; }
+  if(r.taken) { toast(t(slot === 'to' ? 'cal.drv.takenTo' : 'cal.drv.takenBack', {name: drvWho(gid, r.taken, r.name)}), 4000); return; }
+  if(r.ok) done();
 };
 // Rozpis série: každý týden od date do until (včetně), nejvýš 26 termínů; datum přes kalendář (letní čas nevadí)
 function serDates(date, until) {
@@ -12820,6 +12852,7 @@ window.confirmLeaveGroup = async (gid) => {
     }
     leaveSetStatus(t('grp.leave.leaving'));
     await bdDelMine(gid); // vlastní vzkazy z nástěnky pryč (5.26)
+    await bdUnlikeMine(gid); // i vlastní palce u cizích vzkazů (5.28.2)
     left = isMain ? await leaveFamilyNow(gid) : await leaveExtraGroupNow(gid);
     if(!left) leaveSetStatus('');
   } finally {
@@ -14027,21 +14060,29 @@ window.createExtraGroup = async (opts) => {
 // codeArg: kód z pozvánky odkazem; bez něj se čte z pole ve formuláři.
 // Vrací true = připojeno, false = trvalé selhání (neplatný kód, plná, nenalezena), null = dočasná chyba (offline).
 // typedArg: kód napsaný do jiného pole (joinFamily předává, když už hlavní skupinu mám)
-window.joinExtraGroup = async (codeArg, typedArg) => {
-  if(!CU) return false;
+// Zámek podle kódu (5.28.2): dvojí rychlé klepnutí vrátí stejný výsledek, bez duplicity a dvojích hlášek
+const _joinExtraLock = {};
+window.joinExtraGroup = (codeArg, typedArg) => {
+  if(!CU) return Promise.resolve(false);
   const inp = typeof typedArg === 'string' ? null : joinCodeInp('extra-group-join-code');
   const fromLink = typeof codeArg === 'string';
   const typed = normFamilyCode(fromLink ? codeArg : (typeof typedArg === 'string' ? typedArg : inp?.value));
+  if(_joinExtraLock[typed]) return _joinExtraLock[typed];
+  const p = joinExtraGroupRun(inp, fromLink, typed);
+  _joinExtraLock[typed] = p;
+  p.finally(() => { delete _joinExtraLock[typed]; }).catch(() => {});
+  return p;
+};
+async function joinExtraGroupRun(inp, fromLink, typed) {
   if(!okFamilyCodeLoose(typed)) { toast(t('grp.codeBad')); return false; }
   if(extraGroupIds.includes(typed) || typed === familyId) { toast(t('grp.already')); return false; }
   if(groupLimitHit()) return false;
-  const prevIds = extraGroupIds;
-  let code = null;
+  let code = null, fData = null;
   try {
     const hit = await findFamilyByCode(typed, !fromLink);
     if(!hit) { toast(fromLink ? t('grp.inviteGone') : t('grp.notFound', {code: typed}), 6000); return false; }
     if(hit.denied) { toast(t('grp.codeOld'), 8000); return false; }
-    code = hit.code; const fData = hit.snap.data();
+    code = hit.code; fData = hit.snap.data();
     if(code !== typed && !confirm(t('grp.codeFixedQ', {typed, code, name: cutName(fData.groupName,40) || code}))) return false;
     if(extraGroupIds.includes(code) || code === familyId) { toast(t('grp.already')); return false; }
     const isIn = joinIsMember(fData); // přerušené připojení → jen dopsat profil
@@ -14049,24 +14090,38 @@ window.joinExtraGroup = async (codeArg, typedArg) => {
     if(!isIn) await updateDoc(doc(db,'families',code), {
       ['members.' + CU.uid]: { name: cutName(prof.prezdivka||prof.nickname||CU.displayName||t('grp.me')), avatar: prof.avatarId||'rex', joinedAt: new Date().toISOString(), role:'member' }
     });
-    extraGroupIds = [...extraGroupIds, code];
-    // arrayUnion – neodesílat celé pole z paměti (jiné zařízení mohlo mezitím skupinu přidat/odebrat)
+    if(!extraGroupIds.includes(code)) extraGroupIds = [...extraGroupIds, code];
+    // arrayUnion: neodesílat celé pole z paměti (jiné zařízení mohlo mezitím skupinu přidat/odebrat)
     await updateDoc(doc(db,'users',CU.uid,'profile','main'), {extraGroupIds: arrayUnion(code)});
-    prof.extraGroupIds = extraGroupIds;
-    subscribeExtraGroup(code);
-    if(inp) inp.value = '';
-    renderFamilySettings();
-    toast(t('grp.joined', {name: cutName(fData.groupName,40) || code}));
-    notifAskSoon('group');
-    return true;
+    return joinExtraGroupDone(inp, code, fData);
   } catch(e) {
-    extraGroupIds = prevIds;
     console.warn('joinExtraGroup selhalo', e?.code || e?.name);
+    // permission-denied může přijít, i když členství proběhlo → ověřit, ať appka skupinu, ve které jsem, nezapomene
+    if(code && e?.code === 'permission-denied') {
+      let inNow = false;
+      try { const s = await getDoc(doc(db,'families',code)); inNow = s.exists() && !!s.data().members?.[CU.uid]; } catch(_) {}
+      if(inNow) {
+        if(!extraGroupIds.includes(code)) extraGroupIds = [...extraGroupIds, code];
+        updateDoc(doc(db,'users',CU.uid,'profile','main'), {extraGroupIds: arrayUnion(code)}).catch(e2 => console.warn('[LP] join profile:', e2?.code || e2?.name));
+        return joinExtraGroupDone(inp, code, fData);
+      }
+    }
+    // rollback jen této skupiny (souběžné připojení k jiné skupině zůstane)
+    if(code) extraGroupIds = extraGroupIds.filter(id => id !== code);
     if(await joinGroupFull(e, code)) { toast(t('grp.full')); return false; }
     toast(t('grp.joinFail', {err: userErr(e,'skupina')}));
     return null;
   }
-};
+}
+function joinExtraGroupDone(inp, code, fData) {
+  prof.extraGroupIds = extraGroupIds;
+  subscribeExtraGroup(code);
+  if(inp) inp.value = '';
+  renderFamilySettings();
+  toast(t('grp.joined', {name: cutName(fData?.groupName,40) || code}));
+  notifAskSoon('group');
+  return true;
+}
 window.leaveExtraGroup = (gid) => {
   // Hlavní skupinu opouští leaveFamily(), ne tahle funkce
   if(!gid) return;
@@ -19131,11 +19186,11 @@ function renderGroupNotifSettings() {
     <div class="gn-hint">${inGroup ? tH('gn.quietHint') + ' ' : ''}${tH('gn.quietWater')}</div>
     ${inGroup ? `<div class="gn-hint">💡 ${tH('gn.hint')}</div>` : ''}`;
 }
-function saveGroupNotif(patch) {
+function saveGroupNotif(patch, extra) {
   if(!CU || !prof) return;
   prof.groupNotif = {...(prof.groupNotif || {}), ...patch};
   // Bez čekání na server (offline se zápis odešle později), stejně jako saveNotifSettings
-  setDoc(doc(db,'users',CU.uid,'profile','main'), {groupNotif: patch}, {merge:true})
+  setDoc(doc(db,'users',CU.uid,'profile','main'), {groupNotif: patch, ...(extra || {})}, {merge:true})
     .catch(e => toast('❌ ' + userErr(e)));
   toast(t('gn.saved'));
   renderGroupNotifSettings();
@@ -19143,7 +19198,9 @@ function saveGroupNotif(patch) {
 window.setGroupNotif = (key, val) => {
   const ok = (key === 'notifyChecked' || key === 'msInstant' || key === 'chalNudge') ? typeof val === 'boolean' : key === 'feed' ? GN_FEED_OPTS.includes(val) : (GA_MODS.includes(key) && GN_OPTS.includes(val));
   if(!ok) return;
-  saveGroupNotif({[key]: val});
+  // Z „Vypnuto“ na jiný režim: server pošle jen změny od teď, ne starou frontu z doby vypnutí (5.28.2)
+  const wasOff = typeof val === 'string' && val !== 'off' && groupNotifPrefs()[key] === 'off';
+  saveGroupNotif({[key]: val}, wasOff ? {groupNotifOn: {[key]: serverTimestamp()}} : null);
 };
 window.setGroupQuiet = () => {
   const on = !!document.getElementById('gn-quiet-on')?.checked;
@@ -25761,6 +25818,17 @@ async function bdDelMine(gid) {
     await b.commit();
   } catch(e) { console.warn('[LP] board leave cleanup:', e?.code || e?.name); }
 }
+// Vlastní palce u cizích vzkazů pryč (odchod ze skupiny, 5.28.2); běží před odebráním z members (pravidla bdLikeOnly)
+async function bdUnlikeMine(gid) {
+  if(!CU || !okFamilyCode(gid)) return;
+  try {
+    const sn = await getDocs(query(collection(db, 'families', gid, 'board'), where('likes.' + CU.uid, '==', true), limit(200)));
+    if(!sn.docs.length) return;
+    const b = writeBatch(db);
+    sn.docs.forEach(d => b.update(d.ref, {['likes.' + CU.uid]: deleteField()}));
+    await b.commit();
+  } catch(e) { console.warn('[LP] board unlike cleanup:', e?.code || e?.name); }
+}
 const bdPinCount = gid => bdSorted(gcList('board', gid)).filter(n => n.pin).length;
 
 // Nový vzkaz / úprava (#m-board)
@@ -30429,7 +30497,7 @@ window.addShopItem=async(pick)=>{
   const inp=document.getElementById('shop-inp');
   const rawInp=inp.value;
   const p=parseShopInput(rawInp), qty=p.qty;
-  const name=pick&&typeof pick.name==='string'&&pick.name.trim()?cutName(pick.name,60):p.name;
+  const name=pick&&typeof pick.name==='string'&&pick.name.trim()?cutName(pick.name,60):cutName(p.name,60); // název nejvýš 60 znaků i z pole (5.28.2)
   if(!name)return;
   // 5.10: bez výběru kategorie, opravuje se přes ✏️ u položky; návrh nese kategorii ze slovníku / historie
   const cat=pick&&SHOP_CATS.includes(pick.category)?pick.category:guessShopCategory(name);

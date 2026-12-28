@@ -3895,6 +3895,8 @@ export default {
   'cal.drv.tookTo': 'You drive. Others will see it.',
   'cal.drv.tookBack': 'You pick up. Others will see it.',
   'cal.drv.left': 'Done. It is open again.',
+  'cal.drv.takenTo': '{name} already drives.',
+  'cal.drv.takenBack': '{name} already picks up.',
   'td.chore': 'Your chore',
   'td.chore.next': 'Your chore, next is {name}',
   'td.board': 'Pinned note from: {name}',

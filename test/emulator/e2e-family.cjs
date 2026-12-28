@@ -478,7 +478,11 @@ function pragueMs(hhmm) {
       const b1 = await jana.ev(`getAllFamilyEvents().find(e=>e.id===${J(ev.id)})?.drv?.back`), b2 = await lenka.ev(`getAllFamilyEvents().find(e=>e.id===${J(ev.id)})?.drv?.back`);
       check('souběh Vyzvednu: Jana i Lenka vidí stejného řidiče', b1 === b2 && (b1 === 'jana' || b1 === 'lenka'), `${b1} / ${b2}`);
       const lt = await jana.toasts(), ll = await lenka.toasts();
-      note(`souběh Vyzvednu: vyhrál(a) ${b1}; toasty Jana ${J(lt.slice(-2))}, Lenka ${J(ll.slice(-2))} (prohraná strana dostala „Vyzvedneš" bez upozornění?)`);
+      note(`souběh Vyzvednu: vyhrál(a) ${b1}; toasty Jana ${J(lt.slice(-2))}, Lenka ${J(ll.slice(-2))}`);
+      const [win, lose] = b1 === 'jana' ? [lt, ll] : [ll, lt];
+      check('souběh Vyzvednu: vítěz dostane „Vyzvedáváš ty", druhý „Už vyzvedává …" (5.28.2)',
+        win.some(x => /Vyzvedáváš ty/.test(x)) && lose.some(x => new RegExp('Už vyzvedává ' + (b1 === 'jana' ? 'Jana' : 'Lenka')).test(x)) && !lose.slice(-1).some(x => /Vyzvedáváš ty/.test(x)),
+        `vítěz ${J(win.slice(-2))}, druhý ${J(lose.slice(-2))}`);
       // Týdenní série (Jana): Kroužek každé úterý 4 týdny
       const s0 = await jana.ev(`addDays(toDS(), 1)`), sU = await jana.ev(`addDays(toDS(), 22)`);
       await jana.ev(`openEvModal()`);
@@ -887,7 +891,8 @@ function pragueMs(hhmm) {
       check('Jana dostala upozornění', by.jana.length > 0);
       const allTxt = sent.map(pushTxt).join('\n');
       check('rod: žádné „Jana/Lenka … splnil/přidal/založil" v mužském rodě', !/(Jana|Lenka)( dnes)? (splnil|přidal|založil|přispěl|upravil)\b(?!a)/.test(allTxt), allTxt.slice(0, 1500));
-      check('rod: Jana „přidala", „založila"', /Jana přidala/.test(allTxt) && /Jana založila/.test(allTxt), allTxt.slice(0, 1500));
+      // „Jana založila“ jen pokud pozvánka ke Klikům někomu šla (kdo už se přidal, ji od 5.28.2 nedostane; rod hlídá i unit test)
+      check('rod: Jana „přidala", případně „založila"', /Jana přidala/.test(allTxt) && (!/Jana založil/.test(allTxt) || /Jana založila/.test(allTxt)), allTxt.slice(0, 1500));
       check('rod: „Petr … splnil"', /Petr[^\n]{0,30}splnil\b(?!a)/.test(allTxt) || !/Petr[^\n]{0,30}splnil/.test(allTxt), allTxt.slice(0, 1500));
       check('rod: „Jana se přidala" / „Lenka se přidala", „Petr se přidal"', !/(Jana|Lenka) se přidal\b(?!a)/.test(allTxt) && !/Petr se přidala/.test(allTxt), allTxt.slice(0, 1500));
       check('žádný vlastní čin v pushi sobě (Adam neví o „Adam …")', !pushOf('adam').some(m => /\bAdam (splnil|se přidal|přidal|založil)/.test(pushTxt(m))), J(by.adam));
@@ -915,7 +920,18 @@ function pragueMs(hhmm) {
       check('rod: Petr dostane „Jana dnes splnila"', pAfter.some(s => /Jana dnes splnila/.test(s)), J(pAfter));
       check('rod: Jana se přidala (jednotné č.) nebo „Lenka a Jana se přidaly" (množné č., obě ženy)', pAfter.some(s => /Jana se přidala|(Lenka a Jana|Jana a Lenka) se přidaly/.test(s)), J(pAfter.filter(s => /Spánek/.test(s))));
       // Šťouchnutí 19:30: Lenka zapne výzvy, dnes ještě nesplnila 3. výzvu (Spánek), Petr ano
-      await db.doc('users/lenka/profile/main').set({groupNotif: {challenge: 'instant', quiet: null}}, {merge: true});
+      // Zapnutí v appce (setGroupNotif z „Vypnuto“ zapíše groupNotifOn.challenge, 5.28.2)
+      await lenka.ev(`saveGroupNotif({quiet: null})`);
+      await lenka.ev(`setGroupNotif('challenge', 'instant')`);
+      await sleep(1000);
+      const lon = (await db.doc('users/lenka/profile/main').get()).data();
+      check('Lenka: zapnutí z Vypnuto zapsalo groupNotifOn.challenge', lon.groupNotif?.challenge === 'instant' && !!lon.groupNotifOn?.challenge?.toMillis, J(lon.groupNotifOn));
+      {
+        const n5 = sent.length;
+        await runCron(Date.now() + 6 * 60000);
+        const lOld = sent.slice(n5).filter(m => String(m.token).endsWith('-lenka')).map(pushTxt);
+        check('Lenka hned po zapnutí: žádná stará fronta výzev', lOld.length === 0, J(lOld));
+      }
       const at = pragueMs('19:31');
       if(at && at > Date.now()) {
         const n3 = sent.length;
@@ -928,7 +944,7 @@ function pragueMs(hhmm) {
         check('šťouchnutí: Petr (splnil) nedostane šťouchnutí za Spánek', !nud.some(s => /^petr:.*Spánek.*Dáš to taky/.test(s)), J(nud));
         check('šťouchnutí: denní výzva, kterou dnes splnili všichni, nikoho nešťouchne', !nud.some(s => /Bez sladkostí.*Dáš to taky/.test(s)), J(nud));
         const stale = nud.filter(s => /^lenka:/.test(s) && !/Dáš to taky/.test(s));
-        note('Lenka po znovuzapnutí upozornění dostala i staré zprávy z doby vypnutí: ' + stale.length + ' ' + J(stale));
+        check('Lenka po znovuzapnutí nedostane staré zprávy z doby vypnutí', stale.length === 0, J(stale));
         const n4 = sent.length;
         await runCron(at + 60000);
         check('šťouchnutí jen jednou za den', sent.slice(n4).filter(m => /Spánek/.test(pushTxt(m))).length === 0, J(sent.slice(n4).map(pushTxt)));
