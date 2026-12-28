@@ -685,6 +685,15 @@ function groupNotifPrefs(prof) {
 // i v režimu Večer / 15 min; „Vypnuto“ platí vždy
 const gnIsMs = (a) => (a.module === 'habit' && a.action === 'streak') || (a.module === 'goal' && (a.action === 'progress' || a.action === 'done'))
   || (a.module === 'challenge' && a.action === 'done' && (!chalEv(a) || chalEv(a).t === 'a')); // 5.28: krok výzvy není milník, „všichni dnes“ ano
+// Zapnutí modulu z „Vypnuto“ (5.28.2): klient zapíše groupNotifOn.<klíč> = čas serveru (klíč modulu, krmení 'feed').
+// Aktivity téhož modulu do té chvíle se nehlásí: kurzor režimu mohl během vypnutí stát a stará fronta by přišla naráz.
+function gnOnAtOf(prof, a) {
+  const m = prof && prof.groupNotifOn;
+  const k = gnIsFeed(a) ? 'feed' : a.module;
+  if (!m || typeof m !== 'object' || typeof k !== 'string' || !Object.prototype.hasOwnProperty.call(m, k)) return 0;
+  const v = m[k], ms = v && typeof v.toMillis === 'function' ? v.toMillis() : v;
+  return typeof ms === 'number' && Number.isFinite(ms) ? ms : 0;
+}
 const gnModeOf = (a, gp) => gnIsFeed(a) ? (gp.feed === 'off' ? 'off' : 'instant')
   : gp[a.module] === 'off' ? 'off' : (gnIsMs(a) && gp.msInstant ? 'instant' : gp[a.module]);
 
@@ -1052,18 +1061,20 @@ const gnRef = (a) => (typeof a.title === 'string' ? a.title.slice(0, 60).trim() 
 function gnMilestonePush(a, fam, L) {
   const name = gnAuthorName(fam, a, L), v = Number.isInteger(a.val) ? a.val : 0;
   const what = gnRef(a), g = a.g === 'f' ? 'f' : '';
+  // Oslovení autora (5.28.4): jí / mu (g 'm') / neutrálně (Neuvádět nebo starší klient bez g)
+  const gs = a.g === 'f' ? 'f' : a.g === 'm' ? '' : 'x';
   // Splněná společná výzva: úspěch celé skupiny, ne jednoho člověka
   if (a.module === 'challenge') return [tS(L, 'gn.ms.chal.t'), tS(L, 'gn.ms.chal.b', {pre: what ? what + ' – ' : ''}).slice(0, GN_BODY_MAX)];
   if (a.module === 'goal') {
     if (a.action === 'done' || v >= 100) {
-      return [tS(L, 'gn.ms.goalDone.t', {name, g}), tS(L, 'gn.ms.goalDone.b', {pre: what ? what + ' 🎉 ' : '🎉 ', g}).slice(0, GN_BODY_MAX)];
+      return [tS(L, 'gn.ms.goalDone.t', {name, g: gs}), tS(L, 'gn.ms.goalDone.b', {pre: what ? what + ' 🎉 ' : '🎉 ', g: gs}).slice(0, GN_BODY_MAX)];
     }
     const phrase = v === 25 ? tS(L, 'gn.ms.goal25') : v === 50 ? tS(L, 'gn.ms.goal50') : v === 75 ? tS(L, 'gn.ms.goal75') : tS(L, 'gn.ms.goalN', {v});
-    return [tS(L, 'gn.ms.goal.t', {name, v}), tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase, g}).slice(0, GN_BODY_MAX)];
+    return [tS(L, 'gn.ms.goal.t', {name, v}), tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase, g: gs}).slice(0, GN_BODY_MAX)];
   }
   const s = v === 7 || v === 30 || v === 100 ? 's' + v : 'sN';
   const title = tS(L, `gn.ms.${s}.t`, {name, n: v});
-  const body = tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase: tS(L, `gn.ms.${s}.p`), g});
+  const body = tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase: tS(L, `gn.ms.${s}.p`), g: gs});
   return [title, body.slice(0, GN_BODY_MAX)];
 }
 // Reakce na mě: 1 reakce → „👏 Adam ti tleská / za 50 dřepů“, komentář → „💬 Adam:“, víc → souhrn
@@ -1303,7 +1314,8 @@ function chalLivePushes(evs, c, ctx) {
     return [...m.values()];
   };
   const who = (list) => gnListS(L, list.map(x => x.name));
-  const g1 = (list) => (list.length === 1 && list[0].f ? 'f' : '');
+  // Rod: jeden autor podle sebe, víc autorů „přidaly/splnily“ jen když jsou všichni ženy (jinak „přidali“)
+  const g1 = (list) => (list.length && list.every(x => x.f) ? 'f' : '');
   const out = [];
   const cid = evs[0]._ev.cid;
   // Co už dnes odešlo (chalSent): opakované přidání ani znovu odškrtnutý „všichni dnes“ necinkají podruhé
@@ -1321,7 +1333,11 @@ function chalLivePushes(evs, c, ctx) {
       const doneSet = new Set(st.done);
       const days = authors(dayEvs.filter(a => doneSet.has(a.uid)));   // mezitím odškrtnuté = nehlásit
       if (st.n >= 2 && st.done.length === st.n && dayEvs.some(a => a._ev.t === 'a' && doneSet.has(a.uid))) {
-        if (once(`a:${gid}:${cid}:${ds}`)) all = [tS(L, 'gn.ch.all.t'), tS(L, 'gn.ch.all.b', {title: c.title, n: st.n})];
+        // „daly všechny“ jen když jsou všichni účastníci dne ženy (rod z ctx.fem a z aktivit), jinak „dali všichni“ (5.28.4)
+        const fem = new Set(ctx.fem || []);
+        for (const a of evs) if (a.g === 'f' && typeof a.uid === 'string') fem.add(a.uid);
+        const gAll = st.done.every(u => fem.has(u)) ? 'f' : '';
+        if (once(`a:${gid}:${cid}:${ds}`)) all = [tS(L, 'gn.ch.all.t', {g: gAll}), tS(L, 'gn.ch.all.b', {title: c.title, n: st.n})];
       } else if (days.length) {
         out.push(tS(L, days.length > 1 ? 'gn.ch.dayN' : 'gn.ch.day', {who: who(days), g: g1(days), k: st.done.length, n: st.n}));
       }
@@ -1350,10 +1366,12 @@ const gnListS = (L, names) => names.length > 1 ? tS(L, 'gn.and', {a: names.slice
 // Platné cid výzvy v ref (založení / splnění celé výzvy nesou holé cid)
 const chalCidOf = (a) => (typeof a.ref === 'string' && /^[A-Za-z0-9]{1,40}$/.test(a.ref) ? a.ref : '');
 // Nová výzva (add bez dvojtečky v ref): „Adam založil výzvu X. Přidáš se?“, tag chal-<cid> (další zprávy výzvy ho nahradí).
-// Název i existence z dokumentu výzvy c; smazaná, ukončená nebo skončená výzva = null (nic)
-function chalNewPush(a, c, L, gid, groupName, name, today) {
+// Název i existence z dokumentu výzvy c; smazaná, ukončená nebo skončená výzva = null (nic).
+// uid = příjemce: kdo už ve výzvě je (c.p), pozvánku nedostane (5.28.2)
+function chalNewPush(a, c, L, gid, groupName, name, today, uid) {
   const cid = chalCidOf(a);
   if (!cid || !c || c.ended || (today && today > c.to)) return null;
+  if (uid && c.p && c.p[uid]) return null;
   return [`${GN_EM.challenge} ${tS(L, 'gn.mod.challenge')} · ${groupName}`,
     tS(L, 'gn.ch.new', {who: name, g: a.g === 'f' ? 'f' : '', title: c.title}).slice(0, GN_BODY_MAX),
     `chal-${cid}`, {data: {open: 'grpfeed', gid, module: 'challenge', cid}}];
@@ -2161,10 +2179,14 @@ exports.sendScheduledNotifications = onSchedule(
           const wanted = (a) => typeof a.uid === 'string' && a.uid !== uid   // autor nedostane nic
             && (gnIsFeed(a) ? feedOn && gnFeedWanted(a, gp, prof, nowMs, uid) : mods.includes(a.module))
             && (a.action !== 'done' || !(a.module === 'shop' || a.module === 'check') || gp.notifyChecked)
-            && (a.module !== 'react' || a.to === uid);
+            && (a.module !== 'react' || a.to === uid)
+            && !(a._ts <= gnOnAtOf(prof, a));                                 // stará fronta z doby vypnutí (5.28.2)
           const groupName = String(fam.groupName || tS(L, 'gn.groupDef')).slice(0, 30);
           for (const mode of due) {
             const {acts, end} = await loadRange(gid, from[mode]);
+            // Ženy mezi členy (příjemce z profilu, ostatní z jejich aktivit) pro rod „daly všechny“
+            const fem = new Set(acts.filter(a => a.g === 'f' && typeof a.uid === 'string').map(a => a.uid));
+            if (prof.gender === 'f') fem.add(uid);
             // Kurzor se posune i bez odeslání (jinak by se backlog opakoval) a nikdy necouvá
             updates.push([gid, mode, Math.max(from[mode], end)]);
             const list = await gnResolveComments(gid,
@@ -2211,18 +2233,19 @@ exports.sendScheduledNotifications = onSchedule(
                     if (!byCid.has(ev.cid)) byCid.set(ev.cid, []);
                     byCid.get(ev.cid).push(a);
                   }
+                  // Nová výzva: pozvánka k přidání (účast je dobrovolná), klepnutí otevře detail výzvy.
+                  // Před živými zprávami: se stejným tagem ji pozdější zpráva výzvy nahradí, ne naopak (5.28.2)
+                  for (const a of la.filter(a => !a._ev && a.action === 'add')) {
+                    try {
+                      const cid = chalCidOf(a), np = cid ? chalNewPush(a, await chalDoc(gid, cid), L, gid, groupName, gnAuthorName(fam, a, L), zn.today, uid) : null;
+                      if (np) pushes.push(np);
+                    } catch(e) { console.error(`[LP] nová výzva uid=${uid}:`, e.code || e.message); }
+                  }
                   for (const [cid, evs] of byCid) {
                     try {
                       pushes.push(...chalLivePushes(evs, await chalDoc(gid, cid),
-                        {L, uid, members: fam.members, gid, today: zn.today, names: a => gnAuthorName(fam, a, L), sent: chs}));
+                        {L, uid, members: fam.members, gid, today: zn.today, names: a => gnAuthorName(fam, a, L), sent: chs, fem}));
                     } catch(e) { console.error(`[LP] výzva naživo uid=${uid}:`, e.code || e.message); }
-                  }
-                  // Nová výzva: pozvánka k přidání (účast je dobrovolná), klepnutí otevře detail výzvy
-                  for (const a of la.filter(a => !a._ev && a.action === 'add')) {
-                    try {
-                      const cid = chalCidOf(a), np = cid ? chalNewPush(a, await chalDoc(gid, cid), L, gid, groupName, gnAuthorName(fam, a, L), zn.today) : null;
-                      if (np) pushes.push(np);
-                    } catch(e) { console.error(`[LP] nová výzva uid=${uid}:`, e.code || e.message); }
                   }
                   la = la.filter(a => !a._ev && a.action !== 'add');
                   if (!la.length) continue;

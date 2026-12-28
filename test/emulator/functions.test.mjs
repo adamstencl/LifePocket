@@ -106,17 +106,18 @@ test('výzvy naživo: přidání, splnění dne, povzbuzení, nová výzva a př
   assert.match(find('adam', 'chal-ch1').data.body, /Jana se přidala k výzvě/);
   assert.match(find('adam', 'chal-ch1').data.body, /Kuba dnes splnil · dnes už 2\/3/);
   assert.match(find('adam', 'chal-ch2').data.body, /Jana přispěla · spolu 30 \/ 100 x/);
-  // Jana: Kuba splnil, povzbuzení od Adama, pozvánka do ch2 (vlastní příspěvek ani přidání ne)
-  assert.deepEqual(tags('jana'), ['chal-ch1', 'chal-ch1-cheer', 'chal-ch2']);
+  // Jana: Kuba splnil, povzbuzení od Adama; pozvánku do ch2 ne, už v ní je (5.28.2; vlastní příspěvek ani přidání ne)
+  assert.deepEqual(tags('jana'), ['chal-ch1', 'chal-ch1-cheer']);
   assert.match(find('jana', 'chal-ch1').data.body, /Kuba dnes splnil/);
   assert.doesNotMatch(find('jana', 'chal-ch1').data.body, /Jana/);
   assert.match(find('jana', 'chal-ch1-cheer').data.body, /Adam tě povzbuzuje/);
-  assert.match(find('jana', 'chal-ch2').data.body, /Adam založil výzvu Kliky/);
   // Kuba: Jana se přidala (vlastní splnění ne), ch2: pozvánka i příspěvek
   assert.ok(tags('kuba').includes('chal-ch1'));
   assert.match(find('kuba', 'chal-ch1').data.body, /Jana se přidala k výzvě/);
   assert.doesNotMatch(find('kuba', 'chal-ch1').data.body, /Kuba/);
   assert.ok(tags('kuba').filter(t => t === 'chal-ch2').length >= 1);
+  // Kuba ve ch2 není: dostane jen pozvánku (živé zprávy výzvy jdou jen účastníkům)
+  assert.match(find('kuba', 'chal-ch2').data.body, /Adam založil výzvu Kliky/);
   // data.tag shodný s webpush.notification.tag (jinak dvě notifikace), klepnutí otevře výzvu
   for(const m of sent) {
     assert.equal(m.data.tag, m.webpush.notification.tag);

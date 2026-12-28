@@ -222,3 +222,45 @@ test('šťouchnutí v cronu: 19:30, mimo noční klid, vypnutelné; chalSent se 
   const app = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
   assert.match(app, /feed:'rem', chalNudge:true\}/, 'klient má stejné výchozí hodnoty');
 });
+
+// 5.28.2: množné číslo podle rodu, pozvánka jen neúčastníkům, stará fronta po zapnutí z „Vypnuto“
+test('plurál podle rodu: všechny ženy „přidaly/splnily/přispěly“, jinak „přidali“', () => {
+  const mem = {...members, le: {name: 'Lenka'}};
+  const cx = {...ctx(), members: mem, names: a => mem[a.uid] ? mem[a.uid].name : 'Někdo'};
+  const pj = {me: {n: 0, d: [], j: '2026-12-25'}, ja: {n: 0, d: [], j: T}, le: {n: 0, d: [], j: T}, ku: {n: 0, d: [], j: T}};
+  const fem = [ev('le', 'add', 'c1:2026-12-28:j', {g: 'f'}), ev('ja', 'add', 'c1:2026-12-28:j', {g: 'f'})];
+  assert.strictEqual(X.chalLivePushes(fem, daily(pj), cx)[0][1], 'Lenka a Jana se přidaly k výzvě');
+  assert.strictEqual(X.chalLivePushes([...fem, ev('ku', 'add', 'c1:2026-12-28:j')], daily(pj), cx)[0][1], 'Lenka, Jana a Kuba se přidali k výzvě');
+  const pd = {me: {n: 0, d: [], j: '2026-12-25'}, ja: {n: 1, d: [T], j: '2026-12-25'}, le: {n: 1, d: [T], j: '2026-12-25'}};
+  const days = [ev('ja', 'done', 'c1:2026-12-28:d', {g: 'f'}), ev('le', 'done', 'c1:2026-12-28:d', {g: 'f'})];
+  assert.strictEqual(X.chalLivePushes(days, daily(pd), cx)[0][1], 'Jana a Lenka dnes splnily · dnes už 2/3');
+  const ps = {me: {n: 1}, ja: {n: 5}, le: {n: 5}};
+  const sums = [ev('ja', 'done', 'c1:2026-12-28:s', {val: 5, g: 'f'}), ev('le', 'done', 'c1:2026-12-28:s', {val: 5, g: 'f'})];
+  assert.strictEqual(X.chalLivePushes(sums, sum(ps, false), cx)[0][1], 'Jana a Lenka přispěly · spolu 11 / 100 x');
+  assert.strictEqual(X.chalLivePushes(fem, daily(pj), {...cx, L: 'en'})[0][1], 'Lenka and Jana joined the challenge');
+});
+
+test('pozvánka „Přidáš se?“ nejde tomu, kdo už ve výzvě je', () => {
+  const a = {module: 'challenge', action: 'add', ref: 'c1', uid: 'me'};
+  const c = daily({me: {n: 0, d: [], j: T}, ja: {n: 0, d: [], j: T}});
+  assert.strictEqual(X.chalNewPush(a, c, 'cs', 'G', 'R', 'Adam', T, 'ja'), null, 'Jana už se přidala');
+  assert.ok(X.chalNewPush(a, c, 'cs', 'G', 'R', 'Adam', T, 'ku'), 'Kuba ještě ne');
+});
+
+test('pozvánka jde v cronu před živými zprávami výzvy (stejný tag, novější zpráva ji nahradí)', () => {
+  const i = src.indexOf('chalNewPush(a, await chalDoc('), j = src.indexOf('pushes.push(...chalLivePushes(');
+  assert.ok(i > 0 && j > i, 'pozvánka se do pushes přidá dřív než živé zprávy');
+});
+
+test('zapnutí z „Vypnuto“: aktivity modulu do groupNotifOn se nehlásí', () => {
+  const gnOnAtOf = new Function('gnIsFeed', fnSrc('function gnOnAtOf(') + 'return gnOnAtOf;')(a => a.module === 'cal' && a.action === 'done' && /^feed:/.test(a.ref || ''));
+  const on = 1000000;
+  const prof = {groupNotifOn: {challenge: {toMillis: () => on}, feed: on + 5}};
+  assert.strictEqual(gnOnAtOf(prof, {module: 'challenge'}), on);
+  assert.strictEqual(gnOnAtOf(prof, {module: 'shop'}), 0, 'jiný modul beze změny');
+  assert.strictEqual(gnOnAtOf(prof, {module: 'cal', action: 'done', ref: 'feed:p1:2026-12-28:0'}), on + 5, 'krmení podle klíče feed');
+  assert.strictEqual(gnOnAtOf(prof, {module: '__proto__'}), 0);
+  assert.strictEqual(gnOnAtOf({}, {module: 'challenge'}), 0);
+  assert.strictEqual(gnOnAtOf({groupNotifOn: {challenge: 'x'}}, {module: 'challenge'}), 0, 'neplatná hodnota');
+  assert.ok(/!\(a\._ts <= gnOnAtOf\(prof, a\)\)/.test(src), 'filtr wanted() používá gnOnAtOf');
+});
