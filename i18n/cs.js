@@ -3950,6 +3950,7 @@ export default {
   'cal.drv.left': 'Odhlášeno. Zase je to volné.',
   'cal.drv.takenTo': 'Už veze {name}.',
   'cal.drv.takenBack': 'Už vyzvedává {name}.',
+  'cal.drv.hasIt': 'Už to má {name}.',
   'td.chore': 'Tvoje služba',
   'td.chore.next': 'Tvoje služba, další je {name}',
   'td.board': 'Připnutý vzkaz od: {name}',

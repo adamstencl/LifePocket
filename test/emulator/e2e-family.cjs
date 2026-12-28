@@ -875,14 +875,14 @@ function pragueMs(hhmm) {
       await lenka.ev(`deleteChecklist(${J(jl)})`);
       await sleep(600);
       check('deleteChecklist od Lenky seznam nesmaže', (await db.doc(`families/${G}/checklists/${jl}`).get()).exists);
-      // Všichni čtyři odškrtnou každý jednu položku (po dvojicích souběžně; 4 naráz v jedné ms viz poznámka v backlogu)
+      // Všichni čtyři odškrtnou každý jednu položku ve stejném okamžiku (5.28.4: plný souběh bez chyby)
       const jit = jd.items.map(i => i.id);
-      const togJ = (u, iid) => u.ev(`(()=>{const l=clFind(${J(jl)}); return clSave(l, clOps.set(${J(iid)}, {done:true}))})()`).then(() => 'ok', e => e?.code || String(e));
-      const tr = [...await Promise.all([togJ(adam, jit[0]), togJ(jana, jit[1])])];
-      await sleep(400);
-      tr.push(...await Promise.all([togJ(petr, jit[2]), togJ(lenka, jit[3])]));
+      const at = Date.now() + 700; // společný start: každá stránka čeká na stejný čas
+      const togJ = (u, iid) => u.ev(`new Promise(r=>setTimeout(r, Math.max(0, ${at} - Date.now()))).then(()=>{const l=clFind(${J(jl)}); return clSave(l, clOps.set(${J(iid)}, {done:true}))})`).then(() => 'ok', e => e?.code || String(e));
+      const tr = await Promise.all([togJ(adam, jit[0]), togJ(jana, jit[1]), togJ(petr, jit[2]), togJ(lenka, jit[3])]);
       const all4 = await waitFor(async () => ((await db.doc(`families/${G}/checklists/${jl}`).get()).data()?.items || []).filter(i => i.done).length === 4);
-      check('všichni 4 odškrtnou položku v Janině seznamu', all4 && tr.every(x => x === 'ok'), J(tr));
+      check('všichni 4 odškrtnou položku v Janině seznamu naráz, bez chyby', all4 && tr.every(x => x === 'ok'), J(tr));
+      check('souběh 4 lidí: žádná položka se neztratila (4 položky, každá jednou)', ((await db.doc(`families/${G}/checklists/${jl}`).get()).data()?.items || []).length === 4);
       // Lenka přidá položku a dá Začít znovu
       await lenka.ev(`(()=>{const l=clFind(${J(jl)}); return clSave(l, clOps.add({id:genId(), text:'Baterky', done:false}))})()`);
       await lenka.ev(`(()=>{const l=clFind(${J(jl)}); const pm={}; l.items.forEach(i=>{ if(i.done) pm[i.id]={done:false, doneAt:undefined}; }); return clSave(l, clOps.setMany(pm))})()`);

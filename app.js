@@ -69,8 +69,17 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28.3';
+const APP_VERSION = '5.28.4';
 const CHANGELOG = [
+  { v:'5.28.4', items:[
+    '🚗 Odvoz: při slabém signálu se volba uloží a odešle po připojení; když mezitím odvoz převzal někdo jiný, hned to uvidíš',
+    '✅ Sdílený seznam: když odškrtává víc lidí naráz, nic se neztratí ani neskončí chybou',
+    '🔔 Upozornění výzev a milníků mají správný rod („daly všechny“, „Pošli jí 👏“)'
+  ], en:[
+    '🚗 Rides: with a weak signal your choice is saved and sent once you are online; if someone else took the ride meanwhile, you see it right away',
+    '✅ Shared lists: when several people tick items at once, nothing gets lost and no error appears',
+    '🔔 Challenge and milestone notifications use the right grammatical gender in Czech'
+  ]},
   { v:'5.28.3', items:[
     '🗑️ Sdílený seznam ve skupině smaže jen ten, kdo ho založil, nebo správce skupiny. Položky dál přidává a odškrtává každý'
   ], en:[
@@ -6427,7 +6436,8 @@ window.drvTake = async (gid, id, slot, on) => {
     if(yes) logGroupActivity(gid, 'cal', 'edit', gaTitle(ev.name || '', t(slot === 'to' ? 'cal.drv.actTo' : 'cal.drv.actBack')), 1, ev.date ? {ref: ev.date} : null);
     toast(t(yes ? (slot === 'to' ? 'cal.drv.tookTo' : 'cal.drv.tookBack') : 'cal.drv.left'));
   };
-  if(navigator.onLine === false) { updateDoc(ref, upd).catch(errT); done(); return; }
+  const offline = () => { updateDoc(ref, upd).catch(errT); done(); };
+  if(navigator.onLine === false) { offline(); return; }
   let r;
   try {
     r = await runTransaction(db, async tx => {
@@ -6435,13 +6445,21 @@ window.drvTake = async (gid, id, slot, on) => {
       if(!sn.exists()) return {gone: true};
       const d = drvNorm(sn.data().drv) || {}, cur = d[slot] || '';
       if(yes && cur && cur !== DRV_NO && cur !== CU.uid) return {taken: cur, name: d[slot + 'N']}; // někdo byl rychlejší
-      if(!yes && cur !== CU.uid) return {noop: true}; // už odhlášeno / převzal jiný
+      if(!yes && cur !== CU.uid) return {noop: true, cur, name: d[slot + 'N']}; // už odhlášeno / převzal jiný
       tx.update(ref, upd);
       return {ok: true};
     });
-  } catch(e) { errT(e); return; }
+  } catch(e) {
+    // Bez spojení i při navigator.onLine (5.28.4): zápis do offline fronty jako offline
+    if(clIsOffline(e) || e?.code === 'deadline-exceeded' || /network|failed to fetch/i.test(String(e?.message || ''))) { offline(); return; }
+    errT(e); return;
+  }
   if(r.gone) { toast(t('cal.evGone')); return; }
   if(r.taken) { toast(t(slot === 'to' ? 'cal.drv.takenTo' : 'cal.drv.takenBack', {name: drvWho(gid, r.taken, r.name)}), 4000); return; }
+  if(r.noop) {
+    if(r.cur && r.cur !== DRV_NO) toast(t('cal.drv.hasIt', {name: drvWho(gid, r.cur, r.name)}), 4000);
+    renderCal(); return;
+  }
   if(r.ok) done();
 };
 // Rozpis série: každý týden od date do until (včetně), nejvýš 26 termínů; datum přes kalendář (letní čas nevadí)
@@ -15409,7 +15427,7 @@ function flushGroupActivity(key) {
     module: b.module, action: b.action, title, n, count: Math.min(Math.max(b.count, n, 1), 500),
     expireAt: Timestamp.fromMillis(Date.now() + GA_TTL_MS)
   };
-  if(prof?.gender === 'f') data.g = 'f';
+  if(prof?.gender === 'f' || prof?.gender === 'm' || prof?.gender === 'x') data.g = prof.gender; // rod autora pro texty serveru (m/x od 5.28.4)
   if(b.ref) data.ref = b.ref;
   if(Number.isInteger(b.val) && b.val >= 0 && b.val <= 1000) data.val = b.val;
   if(b.to) data.to = b.to;
@@ -20758,14 +20776,26 @@ function clSave(list, fn, addItem = null) {
   // ne celý dokument z paměti – offline zápis jiného zařízení se tak nepřepíše
   const ref = list._family ? doc(db,'families',list._gid,'checklists',list.id) : doc(db,'users',CU.uid,'checklists',list.id);
   if (navigator.onLine === false) return clOfflineWrite(ref, fn, addItem).catch(undo);
-  return clQueue(ref.path, () => runTransaction(db, async tx => {
+  // Souběh více lidí (5.28.4): víc pokusů transakce a při „stored version does not match“ ještě kolo
+  // s čerstvými daty po náhodné pauze; fn mění položky podle id, takže se cizí změny nepřepíšou
+  const tx1 = () => runTransaction(db, async tx => {
     const s = await tx.get(ref);
     if (!s.exists()) throw clErr('not-found');
     const cur = clCopyItems(s.data().items);
     const r = fn(cur), next = Array.isArray(r) ? r : cur;
     if (clTooBig(next)) throw clErr('cl-big');
     tx.update(ref, {items: next, updatedAt: Date.now()});
-  }, {maxAttempts: 2}))
+  }, {maxAttempts: 5});
+  const run = async () => {
+    for (let k = 0; ; k++) {
+      try { return await tx1(); }
+      catch (e) {
+        if (k >= 2 || (e?.code !== 'failed-precondition' && e?.code !== 'aborted')) throw e;
+        await new Promise(r => setTimeout(r, 150 + Math.random() * 350 * (k + 1)));
+      }
+    }
+  };
+  return clQueue(ref.path, run)
     // not-found ze serveru u právě založeného seznamu (setDoc ještě nedorazil): zápis přes cache, ve frontě za setDoc
     .catch(e => clIsOffline(e) || e?.code === 'not-found' ? clOfflineWrite(ref, fn, addItem) : Promise.reject(e))
     .catch(undo);
@@ -25828,11 +25858,15 @@ async function bdDelMine(gid) {
 async function bdUnlikeMine(gid) {
   if(!CU || !okFamilyCode(gid)) return;
   try {
-    const sn = await getDocs(query(collection(db, 'families', gid, 'board'), where('likes.' + CU.uid, '==', true), limit(200)));
-    if(!sn.docs.length) return;
-    const b = writeBatch(db);
-    sn.docs.forEach(d => b.update(d.ref, {['likes.' + CU.uid]: deleteField()}));
-    await b.commit();
+    // Po dávkách 200 (5.28.4), dokud vrací plnou dávku; pojistka 50 kol
+    for(let k = 0; k < 50; k++) {
+      const sn = await getDocs(query(collection(db, 'families', gid, 'board'), where('likes.' + CU.uid, '==', true), limit(200)));
+      if(!sn.docs.length) return;
+      const b = writeBatch(db);
+      sn.docs.forEach(d => b.update(d.ref, {['likes.' + CU.uid]: deleteField()}));
+      await b.commit();
+      if(sn.docs.length < 200) return;
+    }
   } catch(e) { console.warn('[LP] board unlike cleanup:', e?.code || e?.name); }
 }
 const bdPinCount = gid => bdSorted(gcList('board', gid)).filter(n => n.pin).length;

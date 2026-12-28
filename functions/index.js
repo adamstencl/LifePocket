@@ -1061,18 +1061,20 @@ const gnRef = (a) => (typeof a.title === 'string' ? a.title.slice(0, 60).trim() 
 function gnMilestonePush(a, fam, L) {
   const name = gnAuthorName(fam, a, L), v = Number.isInteger(a.val) ? a.val : 0;
   const what = gnRef(a), g = a.g === 'f' ? 'f' : '';
+  // Oslovení autora (5.28.4): jí / mu (g 'm') / neutrálně (Neuvádět nebo starší klient bez g)
+  const gs = a.g === 'f' ? 'f' : a.g === 'm' ? '' : 'x';
   // Splněná společná výzva: úspěch celé skupiny, ne jednoho člověka
   if (a.module === 'challenge') return [tS(L, 'gn.ms.chal.t'), tS(L, 'gn.ms.chal.b', {pre: what ? what + ' – ' : ''}).slice(0, GN_BODY_MAX)];
   if (a.module === 'goal') {
     if (a.action === 'done' || v >= 100) {
-      return [tS(L, 'gn.ms.goalDone.t', {name, g}), tS(L, 'gn.ms.goalDone.b', {pre: what ? what + ' 🎉 ' : '🎉 ', g}).slice(0, GN_BODY_MAX)];
+      return [tS(L, 'gn.ms.goalDone.t', {name, g: gs}), tS(L, 'gn.ms.goalDone.b', {pre: what ? what + ' 🎉 ' : '🎉 ', g: gs}).slice(0, GN_BODY_MAX)];
     }
     const phrase = v === 25 ? tS(L, 'gn.ms.goal25') : v === 50 ? tS(L, 'gn.ms.goal50') : v === 75 ? tS(L, 'gn.ms.goal75') : tS(L, 'gn.ms.goalN', {v});
-    return [tS(L, 'gn.ms.goal.t', {name, v}), tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase, g}).slice(0, GN_BODY_MAX)];
+    return [tS(L, 'gn.ms.goal.t', {name, v}), tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase, g: gs}).slice(0, GN_BODY_MAX)];
   }
   const s = v === 7 || v === 30 || v === 100 ? 's' + v : 'sN';
   const title = tS(L, `gn.ms.${s}.t`, {name, n: v});
-  const body = tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase: tS(L, `gn.ms.${s}.p`), g});
+  const body = tS(L, 'gn.ms.send', {pre: what ? what + ' – ' : '', phrase: tS(L, `gn.ms.${s}.p`), g: gs});
   return [title, body.slice(0, GN_BODY_MAX)];
 }
 // Reakce na mě: 1 reakce → „👏 Adam ti tleská / za 50 dřepů“, komentář → „💬 Adam:“, víc → souhrn
@@ -1331,7 +1333,11 @@ function chalLivePushes(evs, c, ctx) {
       const doneSet = new Set(st.done);
       const days = authors(dayEvs.filter(a => doneSet.has(a.uid)));   // mezitím odškrtnuté = nehlásit
       if (st.n >= 2 && st.done.length === st.n && dayEvs.some(a => a._ev.t === 'a' && doneSet.has(a.uid))) {
-        if (once(`a:${gid}:${cid}:${ds}`)) all = [tS(L, 'gn.ch.all.t'), tS(L, 'gn.ch.all.b', {title: c.title, n: st.n})];
+        // „daly všechny“ jen když jsou všichni účastníci dne ženy (rod z ctx.fem a z aktivit), jinak „dali všichni“ (5.28.4)
+        const fem = new Set(ctx.fem || []);
+        for (const a of evs) if (a.g === 'f' && typeof a.uid === 'string') fem.add(a.uid);
+        const gAll = st.done.every(u => fem.has(u)) ? 'f' : '';
+        if (once(`a:${gid}:${cid}:${ds}`)) all = [tS(L, 'gn.ch.all.t', {g: gAll}), tS(L, 'gn.ch.all.b', {title: c.title, n: st.n})];
       } else if (days.length) {
         out.push(tS(L, days.length > 1 ? 'gn.ch.dayN' : 'gn.ch.day', {who: who(days), g: g1(days), k: st.done.length, n: st.n}));
       }
@@ -2178,6 +2184,9 @@ exports.sendScheduledNotifications = onSchedule(
           const groupName = String(fam.groupName || tS(L, 'gn.groupDef')).slice(0, 30);
           for (const mode of due) {
             const {acts, end} = await loadRange(gid, from[mode]);
+            // Ženy mezi členy (příjemce z profilu, ostatní z jejich aktivit) pro rod „daly všechny“
+            const fem = new Set(acts.filter(a => a.g === 'f' && typeof a.uid === 'string').map(a => a.uid));
+            if (prof.gender === 'f') fem.add(uid);
             // Kurzor se posune i bez odeslání (jinak by se backlog opakoval) a nikdy necouvá
             updates.push([gid, mode, Math.max(from[mode], end)]);
             const list = await gnResolveComments(gid,
@@ -2235,7 +2244,7 @@ exports.sendScheduledNotifications = onSchedule(
                   for (const [cid, evs] of byCid) {
                     try {
                       pushes.push(...chalLivePushes(evs, await chalDoc(gid, cid),
-                        {L, uid, members: fam.members, gid, today: zn.today, names: a => gnAuthorName(fam, a, L), sent: chs}));
+                        {L, uid, members: fam.members, gid, today: zn.today, names: a => gnAuthorName(fam, a, L), sent: chs, fem}));
                     } catch(e) { console.error(`[LP] výzva naživo uid=${uid}:`, e.code || e.message); }
                   }
                   la = la.filter(a => !a._ev && a.action !== 'add');

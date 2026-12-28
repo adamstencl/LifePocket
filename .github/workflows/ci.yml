@@ -36,3 +36,36 @@ jobs:
       # Simulace serveru Píchaček nad falešnou Firestore v paměti (bez npm install, testy nemají závislosti)
       - name: Testy serveru Píchaček
         run: node --test functions/test/
+
+  emulator:
+    name: Emulátor (pravidla a server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Projekt demo-lifepocket: jen emulátor, bez tajemství a bez ostrých dat
+      - name: Firebase CLI
+        run: npm i -g firebase-tools@15
+
+      - name: Závislosti funkcí
+        run: cd functions && npm ci --no-audit --no-fund
+
+      - name: Závislosti testů emulátoru
+        run: cd test/emulator && npm ci --no-audit --no-fund
+
+      - name: Testy pravidel a serveru v emulátoru
+        run: bash test/emulator/run.sh
+        env:
+          FIREBASE_BIN: firebase
