@@ -73,10 +73,10 @@ const APP_VERSION = '5.28.6';
 const CHANGELOG = [
   { v:'5.28.6', items:[
     '🤝 Výzvy na Domů a ve Společně: místo „Přispět“ jde dnešek splnit rovnou jedním klepnutím, po splnění tlačítko ztlumí na „✓ Dnes splněno“ (otevře výzvu, tam jde splnění zrušit); u součtové výzvy je „Přidat“',
-    '👏 Povzbudit parťáka z výzvy jde i z Domů, přímo v řádku výzvy'
+    '👏 Po splnění dneška ukáže Domů, kdo ještě chybí, a jedním klepnutím ho povzbudíš; karta výzvy na Domů je přehlednější'
   ], en:[
     '🤝 Challenges on Home and in Together: instead of “Contribute” you can mark today done with one tap; once done the button dims to “✓ Done today” (opens the challenge, where you can undo); sum challenges show “Add”',
-    '👏 You can cheer on a challenge mate right from Home, in the challenge row'
+    '👏 Once today is done, Home shows who is still to go and you can cheer them on with one tap; the challenge card on Home is tidier'
   ]},
   { v:'5.28.5', items:[
     '✅ Tlačítko u výzvy teď říká Splnit dnešek (po splnění „✓ Dnes splněno“, dalším klepnutím splnění zrušíš)'
@@ -16030,7 +16030,7 @@ function chTodayHTML(gid, c, mode) {
   const chip = u => {
     const d = done(u);
     let b = '';
-    if(!d && u !== me && members[me] && c.p?.[me] && CH_UID_RE.test(u)) b = chCheered(gid, c.id, u)
+    if(mode !== 'dash' && !d && u !== me && members[me] && c.p?.[me] && CH_UID_RE.test(u)) b = chCheered(gid, c.id, u)
       ? ` <span class="ch-cheered">${tH('ch.cheered')}</span>`
       : ` <button type="button" class="ch-cheer${full ? '' : ' ch-cheer--i'}" aria-label="${esc(t('ch.cheerAria', {name: nm(u)}))}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" data-a2="${esc(u)}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)"><span aria-hidden="true">👏</span>${full ? ' ' + tH('ch.cheer') : ''}</button>`;
     return `<li class="ch-tp${d ? ' on' : ''}">${esc(nm(u))} <span class="ch-tk" aria-hidden="true">${d ? '✓' : '○'}</span><span class="sr-only">${tH(d ? 'ch.tDone' : 'ch.tWait')}</span>${b}</li>`;
@@ -16138,11 +16138,14 @@ function chCardHTML(gid, c, mode) {
   const kind = c.kind === 'daily' ? t('ch.kind.daily') : t('ch.kind.sum');
   const head = `<div class="ch-top"><span class="ch-em" aria-hidden="true">${em}</span><div class="ch-tt">
       <div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${compact || mode === 'sheet' ? esc(groupLabel(gid)) + ' · ' : ''}${esc(kind)} · ${esc(chMetaText(c))}</div></div></div>`;
-  const body = head + chBarHTML(c, st) + `<div class="ch-num">${esc(chNumText(c, st))}</div>` + chWhoHTML(gid, c, st)
-    + chTodayHTML(gid, c, mode) + foot + chLiveHTML(gid, c);
+  // Domů (5.28.6): u denní s řádkem Dnes bez avatarů „přispěli“, dění jen 1 řádek, povzbuzení pod tlačítkem (.ch-nudge)
+  const todayH = chTodayHTML(gid, c, mode);
+  const who = compact && c.kind === 'daily' && todayH ? '' : chWhoHTML(gid, c, st);
+  const body = head + chBarHTML(c, st) + `<div class="ch-num">${esc(chNumText(c, st))}</div>` + who
+    + todayH + foot + chLiveHTML(gid, c, compact ? 1 : 3);
   if(mode === 'sheet') return `<div class="ch-card ch-card--sheet${chCeleCls(c.id)}">${body}</div>`;
   return `<div class="ch-card${chCeleCls(c.id)}">${body}
-    ${chActBtnHTML(gid, c, 'ch-btn', false)}</div>`;
+    ${chActBtnHTML(gid, c, 'ch-btn', false)}${compact ? chNudgeHTML(gid, c) : ''}</div>`;
 }
 // Domů při 2+ výzvách (5.28): další výzvy jako řádek (název, stav, tlačítko), plná karta jen první
 function chRowHTML(gid, c) {
@@ -16152,22 +16155,63 @@ function chRowHTML(gid, c) {
   if(c.kind === 'daily' && today >= c.from && today <= c.to) {
     const ps = chTodayParts(gid, c, today);
     if(ps.length) state = t('ch.rowToday', {k: ps.filter(u => chPartDays(c, c.p[u]).has(today)).length, n: ps.length});
+    // Kdo chybí (5.28.6), jen když mám dnešek splněný: „dnes 3/4 · chybí Lenka“ / „chybí 2“
+    const me = CU?.uid, miss = c.p?.[me] && members[me] && chPartDays(c, c.p[me]).has(today) ? chMissing(gid, c, today) : [];
+    if(miss.length) state += ' · ' + (miss.length > 1 ? t('ch.metaLeftN', {n: miss.length}) : t('ch.metaLeft1', {name: chMemName(gid, miss[0])}));
   }
+  // Název otevře detail (tam jde dnešek zrušit), vpravo jedno tlačítko: Splnit → 👏 Povzbudit → ✓ Splněno
   return `<div class="ch-row${chCeleCls(c.id)}"><span class="ch-em ch-em--s" aria-hidden="true">${esc(c.emoji || (c.kind === 'daily' ? '📅' : '🤝'))}</span>
-    <div class="ch-tt"><div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${esc(groupLabel(gid))} · ${esc(state)}</div></div>
-    ${chRowCheerHTML(gid, c)}${chActBtnHTML(gid, c, 'ch-rbtn', true)}</div>`;
+    <button type="button" class="ch-tt ch-rlink" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="openChal(this.dataset.a0,this.dataset.a1)"><span class="ch-name">${esc(c.title)}</span><span class="ch-meta">${esc(groupLabel(gid))} · ${esc(state)}</span></button>
+    ${chRowCheerHTML(gid, c) || chActBtnHTML(gid, c, 'ch-rbtn', true)}</div>`;
 }
-// 👏 v řádku další výzvy na Domů (5.28.6): jen účastník denní výzvy; jeden nesplnivší → povzbudí rovnou, víc → detail.
-// Kdo už dnes povzbuzení dostal, nepočítá se; nikdo nezbývá → bez ikony
+// Ostatní účastníci denní výzvy, kteří dnes ještě nesplnili (bez mě)
+function chMissing(gid, c, today = toDS()) {
+  return chTodayParts(gid, c, today).filter(u => u !== CU?.uid && CH_UID_RE.test(u) && !chPartDays(c, c.p[u]).has(today));
+}
+const chMemName = (gid, u) => cutName(groupDataOf(gid)?.members?.[u]?.name, 40) || t('gf.someone');
+// Povzbuzení jde jen tomu, kdo běží (denní výzva dnes), a jen když jsem dnešek splnil já
+function chNudgeOk(gid, c, today = toDS()) {
+  const members = groupDataOf(gid)?.members || {}, me = CU?.uid;
+  return c.kind === 'daily' && !chOver(c, today) && today >= c.from && today <= c.to && !!members[me] && !!c.p?.[me] && chPartDays(c, c.p[me]).has(today);
+}
+// Řádek „Ještě chybí: [👏 Lenka] …“ pod tlačítkem plné karty na Domů (5.28.6): max 3 čipy + „+N“ (detail)
+function chNudgeHTML(gid, c) {
+  const today = toDS();
+  if(!chNudgeOk(gid, c, today)) return '';
+  const miss = chMissing(gid, c, today);
+  if(!miss.length) return '';   // všichni splnili → „Dnes jste to dali všichni“ ukazuje řádek Dnes
+  const a = `data-a0="${esc(gid)}" data-a1="${esc(c.id)}"`, box = `class="ch-nudge" data-cid="${esc(c.id)}" aria-live="polite"`;
+  if(miss.every(u => chCheered(gid, c.id, u))) return `<div ${box}><span class="ch-nudge-l" tabindex="-1">${tH('ch.nudgeDone')}</span></div>`;
+  const chips = miss.slice(0, 3).map(u => { const name = chMemName(gid, u);
+    return chCheered(gid, c.id, u) ? `<span class="ch-cheered">${tH('ch.cheeredName', {name})}</span>`
+      : `<button type="button" class="ch-cheer ch-chip" aria-label="${esc(t('ch.cheerAria', {name}))}" ${a} data-a2="${esc(u)}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)"><span aria-hidden="true">👏</span> ${esc(name)}</button>`; }).join('');
+  const more = miss.length > 3 ? `<button type="button" class="ch-cheer ch-chip" aria-label="${esc(t('ch.cheerMoreAria', {n: miss.length - 3}))}" ${a} onclick="openChal(this.dataset.a0,this.dataset.a1)">+${miss.length - 3}</button>` : '';
+  return `<div ${box}><span class="ch-nudge-l" tabindex="-1">${tH('ch.nudgeL')}</span>${chips}${more}</div>`;
+}
+// Překreslení Domů (snapshot, povzbuzení, Splnit dnešek) nesmí ztratit fokus (5.28.6): stejný prvek, jinak další čip,
+// popisek „Ještě chybí“, nebo tlačítko karty/řádku téže výzvy
+function chFocusKeep(root, render) {
+  const el = document.activeElement, keep = el && root.contains(el);
+  const cid = keep ? (el.dataset.a1 || el.closest('[data-cid]')?.dataset.cid) : '';
+  const cls = cid && ['ch-chip', 'ch-nudge-l', 'ch-rbtn', 'ch-btn', 'ch-rlink'].find(k => el.classList.contains(k));
+  const a2 = cls === 'ch-chip' ? el.dataset.a2 : '';
+  render();
+  if(!cls) return;
+  const s = CSS.escape(cid), nb = `.ch-nudge[data-cid="${s}"]`;
+  const sels = cls === 'ch-chip' || cls === 'ch-nudge-l'
+    ? [a2 ? `${nb} .ch-chip[data-a2="${CSS.escape(a2)}"]` : '', `${nb} .ch-chip`, `${nb} .ch-nudge-l`, `.ch-btn[data-a1="${s}"]`]
+    : [`.${cls}[data-a1="${s}"]`];
+  for(const q of sels) { const n = q && root.querySelector(q); if(n) { n.focus({preventScroll: true}); return; } }
+}
+// Tlačítko řádku ve stavu „👏 Povzbudit“ (5.28.6): mám splněno a někdo zbývá nepovzbuzený; jeden → rovnou, víc → detail
 function chRowCheerHTML(gid, c) {
-  const today = toDS(), members = groupDataOf(gid)?.members || {}, me = CU?.uid;
-  if(c.kind !== 'daily' || chOver(c, today) || today < c.from || today > c.to || !members[me] || !c.p?.[me]) return '';
-  const left = chTodayParts(gid, c, today).filter(u => u !== me && CH_UID_RE.test(u) && !chPartDays(c, c.p[u]).has(today) && !chCheered(gid, c.id, u));
+  const today = toDS();
+  if(!chNudgeOk(gid, c, today)) return '';
+  const left = chMissing(gid, c, today).filter(u => !chCheered(gid, c.id, u));
   if(!left.length) return '';
-  const a = `data-a0="${esc(gid)}" data-a1="${esc(c.id)}"`;
-  if(left.length > 1) return `<button type="button" class="ch-cheer ch-rcheer" aria-label="${tH('ch.cheerOthers')}" ${a} onclick="openChal(this.dataset.a0,this.dataset.a1)"><span aria-hidden="true">👏</span></button>`;
-  const name = cutName(members[left[0]]?.name, 40) || t('gf.someone');
-  return `<button type="button" class="ch-cheer ch-rcheer" aria-label="${esc(t('ch.cheerAria', {name}))}" ${a} data-a2="${esc(left[0])}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)"><span aria-hidden="true">👏</span></button>`;
+  const a = `data-a0="${esc(gid)}" data-a1="${esc(c.id)}"`, lbl = `<span aria-hidden="true">👏</span> ${tH('ch.cheer')}`;
+  if(left.length > 1) return `<button type="button" class="btn-s ch-rbtn" aria-label="${tH('ch.cheerOthers')}" ${a} onclick="openChal(this.dataset.a0,this.dataset.a1)">${lbl}</button>`;
+  return `<button type="button" class="btn-s ch-rbtn" aria-label="${esc(t('ch.cheerAria', {name: chMemName(gid, left[0])}))}" ${a} data-a2="${esc(left[0])}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)">${lbl}</button>`;
 }
 // Tlačítko výzvy na kartě, v řádku a ve Společně (5.28.6) podle stavu: Přidat se / Splnit dnešek (rovnou) /
 // ✓ Dnes splněno (tlumené, otevře detail, tam jde zrušit) / Přidat (součtová, detail s polem); po konci bez tlačítka
@@ -16225,7 +16269,7 @@ function chDashHTML() {
 function renderChallengeUI() {
   document.querySelectorAll('[data-ch-slot]').forEach(el => { el.innerHTML = chGroupHTML(el.dataset.gid); });
   const d = document.getElementById('ch-dash');
-  if(d) d.innerHTML = chDashHTML();
+  if(d) chFocusKeep(d, () => { d.innerHTML = chDashHTML(); });
   renderTogether(); // karta Společně v Návycích (5.24)
   if(_chSheet && document.getElementById('m-chal')?.classList.contains('open') && !_chSheet.mode) renderChalSheet();
 }
@@ -17869,7 +17913,7 @@ function ctaRefresh() {
   document.querySelectorAll('[data-cta-sh]').forEach(el => { el.innerHTML = ctaShareBtnHTML(el.dataset.ctaSh, el.dataset.id); });
   document.querySelectorAll('[data-cta-tip]').forEach(el => { el.innerHTML = ctaListTipHTML(el.dataset.ctaTip); });
   const d = document.getElementById('ch-dash');
-  if(d) d.innerHTML = chDashHTML();
+  if(d) chFocusKeep(d, () => { d.innerHTML = chDashHTML(); });
   const w = document.getElementById('grp-what');
   if(w) w.innerHTML = ctaWhatHTML();
 }
