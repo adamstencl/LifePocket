@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28.2';
+const APP_VERSION = '5.28.3';
 const CHANGELOG = [
+  { v:'5.28.3', items:[
+    '🗑️ Sdílený seznam ve skupině smaže jen ten, kdo ho založil, nebo správce skupiny. Položky dál přidává a odškrtává každý'
+  ], en:[
+    '🗑️ A shared group list can only be deleted by the person who created it or by a group admin. Everyone can still add and tick items'
+  ]},
   { v:'5.28.2', items:[
     '🤝 Pozvánka k výzvě už nechodí tomu, kdo se přidal, a texty výzev mají správný rod („Jana a Lenka se přidaly“)',
     '🚗 Když si odvoz vezmou dva naráz, ten druhý hned uvidí, kdo už jede',
@@ -20929,14 +20934,14 @@ function clDueHTML(item, today) {
   return `<span class="cl-due${over ? ' over' : ''}">📅 ${esc(tkDueLabel(item.due, null, today))}${tm ? ' · ⏰ ' + esc(tm) : ''}${rem ? ` · <span aria-label="${tH('tk.remind')}">🔔</span>` : ''}${over ? ' ' + tH('tk.overTag') : ''}</span>`;
 }
 
-// Seznam skupiny smí smazat autor (createdBy, u starších vlastník owner) a správce skupiny; bez autora nebo když
-// autor už ve skupině není (odešel, odebrán) kterýkoli člen (5.08)
+// Seznam skupiny smí smazat autor (createdBy, u starších vlastník owner) a správce skupiny; seznam bez autora
+// jen správce (5.28.3, hlídají i pravidla Firestore). Ostatní členové dál mění položky.
 function clCanDelGroup(list) {
   if(!CU || !list?._family) return false;
   const by = list.createdBy || list.owner, mem = groupDataOf(list._gid)?.members;
-  if(!by || by === CU.uid) return true;
+  if(by && by === CU.uid) return true;
   if(!mem || typeof mem !== 'object') return false; // skupina se ještě načítá → jen autor
-  return mem[CU.uid]?.role === 'admin' || !Object.prototype.hasOwnProperty.call(mem, by);
+  return mem[CU.uid]?.role === 'admin';
 }
 
 // Pořadí nesplněných položek po přetažení; splněné zůstanou na svých místech (stejně jako u šipek)
@@ -21451,7 +21456,7 @@ window.deleteChecklist = async function(id) {
   const list = allChecklists().find(c => c.id === id);
   const isFamilyList = list?._family === true;
   if (!isFamilyList && checklists.length <= 1) return; // nesmaz poslední osobní seznam
-  if (isFamilyList && !clCanDelGroup(list)) return; // seznam skupiny maže autor, správce, nebo kdokoli bez autora ve skupině
+  if (isFamilyList && !clCanDelGroup(list)) return; // seznam skupiny maže jen autor a správce
   // Vlastní sdílený seznam: smaže se i kopie ve skupině (zmizí i ostatním); bez načtené skupiny nic
   const shGid = !isFamilyList && list?.shared ? clSharedGid(list) : null;
   if (!isFamilyList && list?.shared && !clEditFind(id)) return;

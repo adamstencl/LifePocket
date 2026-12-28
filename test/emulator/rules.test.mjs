@@ -130,6 +130,79 @@ describe('families', () => {
   });
 });
 
+describe('checklists (sdílené seznamy)', () => {
+  // Tvar jako shareChecklistTo / petTrip: {name, items, updatedAt, owner, createdBy}
+  const cl = (uid, x = {}) => ({name: 'Na chatu', items: [{id: 'i1', text: 'Spacáky', done: false}], updatedAt: Date.now(), owner: uid, createdBy: uid, ...x});
+  const ref = (uid, id = 'l1') => doc(as(uid), 'families', G, 'checklists', id);
+  const seedCl = (data, id = 'l1') => seed(db => setDoc(doc(db, 'families', G, 'checklists', id), data));
+
+  test('create: vlastní autor člen; cizí autor jen správce (Zpět); bez autora ano (starší klient); ne-člen nic', async () => {
+    await assertSucceeds(setDoc(ref('jana', 'a'), cl('jana')));
+    await assertFails(setDoc(ref('jana', 'b'), cl('kuba')));
+    await assertFails(setDoc(ref('jana', 'c'), cl('jana', {createdBy: 'kuba'})));
+    await assertFails(setDoc(ref('jana', 'd'), cl('jana', {owner: 'kuba'})));
+    await assertSucceeds(setDoc(ref('adam', 'e'), cl('jana')));
+    const {owner, createdBy, ...noBy} = cl('jana');
+    await assertSucceeds(setDoc(ref('jana', 'f'), noBy));
+    await assertFails(setDoc(ref('eva', 'h'), cl('eva')));
+    await assertFails(getDoc(ref('eva', 'a')));
+    await assertSucceeds(getDocs(collection(as('kuba'), 'families', G, 'checklists')));
+  });
+  test('update: člen položky a název ano (transakce clSave), autor neměnný', async () => {
+    await seedCl(cl('jana'));
+    await assertSucceeds(updateDoc(ref('kuba'), {items: [{id: 'i1', text: 'Spacáky', done: true}], updatedAt: Date.now()}));
+    const kdb = as('kuba');
+    await assertSucceeds(runTransaction(kdb, async tx => {
+      const r = doc(kdb, 'families', G, 'checklists', 'l1'), s = await tx.get(r);
+      tx.update(r, {items: [...s.data().items, {id: 'i2', text: 'Repelent', done: false}], updatedAt: Date.now()});
+    }));
+    await assertSucceeds(updateDoc(ref('kuba'), {name: 'Chata'}));
+    await assertSucceeds(setDoc(ref('kuba'), cl('jana', {name: 'Celý dokument'})));   // setDoc se stejným autorem
+    await assertFails(updateDoc(ref('kuba'), {createdBy: 'kuba'}));
+    await assertFails(updateDoc(ref('kuba'), {owner: 'kuba'}));
+    await assertFails(updateDoc(ref('jana'), {createdBy: deleteField()}));
+    await assertFails(updateDoc(ref('adam'), {owner: 'adam'}));
+    await assertFails(updateDoc(ref('eva'), {name: 'Hack'}));
+    // starý bez autora: autor se nedá doplnit
+    const {owner, createdBy, ...noBy} = cl('jana');
+    await seedCl(noBy, 'old');
+    await assertSucceeds(updateDoc(ref('kuba', 'old'), {items: [], updatedAt: Date.now()}));
+    await assertFails(updateDoc(ref('kuba', 'old'), {createdBy: 'kuba'}));
+  });
+  test('delete: autor a správce, ostatní ne; jen owner = autor; bez autora jen správce; neexistující projde', async () => {
+    await seedCl(cl('jana'));
+    await assertFails(deleteDoc(ref('kuba')));
+    await assertFails(deleteDoc(ref('eva')));
+    await assertSucceeds(deleteDoc(ref('jana')));
+    await seedCl(cl('jana'));
+    await assertSucceeds(deleteDoc(ref('adam')));
+    const {createdBy, ...ownerOnly} = cl('jana');                 // starší kopie jen s owner
+    await seedCl(ownerOnly, 'o');
+    await assertFails(deleteDoc(ref('kuba', 'o')));
+    await assertSucceeds(deleteDoc(ref('jana', 'o')));
+    const {owner, ...noBy} = ownerOnly;
+    await seedCl(noBy, 'old');
+    await assertFails(deleteDoc(ref('jana', 'old')));
+    await assertFails(deleteDoc(ref('kuba', 'old')));
+    await assertSucceeds(deleteDoc(ref('adam', 'old')));
+    await assertSucceeds(deleteDoc(ref('kuba', 'neni')));          // resource == null
+  });
+  test('Zpět po smazání: autor obnoví svůj, správce cizí i bez autora', async () => {
+    await seedCl(cl('jana'));
+    await assertSucceeds(deleteDoc(ref('jana')));
+    await assertSucceeds(setDoc(ref('jana'), cl('jana')));
+    await assertSucceeds(deleteDoc(ref('adam')));
+    await assertSucceeds(setDoc(ref('adam'), cl('jana')));
+    await assertFails(setDoc(ref('kuba', 'x'), cl('jana')));
+    const {owner, createdBy, ...noBy} = cl('jana');
+    await assertSucceeds(setDoc(ref('adam', 'old'), noBy));
+  });
+  test('ostatní podkolekce dál jen pro členy (obecné pravidlo)', async () => {
+    await assertSucceeds(setDoc(doc(as('kuba'), 'families', G, 'pantry', 'p1'), {name: 'Rýže'}));
+    await assertSucceeds(deleteDoc(doc(as('jana'), 'families', G, 'pantry', 'p1')));
+  });
+});
+
 describe('board (nástěnka)', () => {
   const bd = (uid, x = {}) => {
     const exp = addDays(TODAY, 3);

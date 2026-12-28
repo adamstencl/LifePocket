@@ -850,10 +850,63 @@ function pragueMs(hhmm) {
       const tpls = (await db.collection('users/adam/clTemplates').get()).docs.map(d => d.data());
       check('Adam uloží sdílený seznam jako předlohu (osobní)', tpls.some(t => t.name === 'Na chatu 🏕️'), J(tpls) + ' ' + J(await adam.toasts()));
       note('předloha obsahuje: ' + J(tpls.map(t => t.items)));
-      // Pravidla: Lenka nesmí smazat cizí sdílený seznam?
+      // 5.28.3: celý sdílený seznam maže jen autor a správce (UI i pravidla)
       const del = await lenka.ev(`deleteDoc(doc(db,'families',${gq()},'checklists',${J(lid)})).then(()=>'ok',e=>e.code)`);
-      note('Lenka maže Adamův sdílený seznam přímo → ' + del);
+      check('pravidla: Lenka nesmí smazat Adamův sdílený seznam', del === 'permission-denied', del);
       if(del === 'ok') await db.doc(`families/${G}/checklists/${lid}`).set(cl);
+      // Jana založí a nasdílí vlastní seznam
+      const mkJ = async name => {
+        const id = await jana.ev(`(()=>{const l={id:genId(), name:${J(name)}, items:['Stan','Karimatky','Vařič','Mapa'].map(text=>({id:genId(),text,done:false})), shared:false, createdAt:Date.now()}; checklists.push(l); saveChecklistDoc(l); return l.id})()`);
+        await sleep(500);
+        await jana.ev(`shareChecklistTo(${J(id)}, ${gq()})`);
+        return id;
+      };
+      const delBtn = (u, id) => u.ev(`(()=>{activeChecklist=${J(id)}; renderChecklist(); return !!document.querySelector('[onclick^="deleteChecklist"]')})()`);
+      const pe0 = permErrs(jana).length + permErrs(adam).length;
+      const jl = await mkJ('Stanování');
+      const seen = await Promise.all([adam, petr, lenka].map(u => waitEv(u, `clGrp[${gq()}]?.lists?.some(l=>l.id===${J(jl)})`)));
+      check('Adam, Petr a Lenka vidí Janin seznam Stanování', seen.every(Boolean));
+      const jd = (await db.doc(`families/${G}/checklists/${jl}`).get()).data();
+      check('seznam ve skupině má autora Janu (owner + createdBy)', jd?.owner === 'jana' && jd?.createdBy === 'jana', J(jd));
+      check('Lenka nevidí Smazat u Janina seznamu', !(await delBtn(lenka, jl)));
+      check('Petr nevidí Smazat u Janina seznamu', !(await delBtn(petr, jl)));
+      check('Adam (správce) vidí Smazat u Janina seznamu', await delBtn(adam, jl));
+      check('Jana vidí Smazat u svého seznamu', await delBtn(jana, jl));
+      await lenka.ev(`deleteChecklist(${J(jl)})`);
+      await sleep(600);
+      check('deleteChecklist od Lenky seznam nesmaže', (await db.doc(`families/${G}/checklists/${jl}`).get()).exists);
+      // Všichni čtyři odškrtnou každý jednu položku (po dvojicích souběžně; 4 naráz v jedné ms viz poznámka v backlogu)
+      const jit = jd.items.map(i => i.id);
+      const togJ = (u, iid) => u.ev(`(()=>{const l=clFind(${J(jl)}); return clSave(l, clOps.set(${J(iid)}, {done:true}))})()`).then(() => 'ok', e => e?.code || String(e));
+      const tr = [...await Promise.all([togJ(adam, jit[0]), togJ(jana, jit[1])])];
+      await sleep(400);
+      tr.push(...await Promise.all([togJ(petr, jit[2]), togJ(lenka, jit[3])]));
+      const all4 = await waitFor(async () => ((await db.doc(`families/${G}/checklists/${jl}`).get()).data()?.items || []).filter(i => i.done).length === 4);
+      check('všichni 4 odškrtnou položku v Janině seznamu', all4 && tr.every(x => x === 'ok'), J(tr));
+      // Lenka přidá položku a dá Začít znovu
+      await lenka.ev(`(()=>{const l=clFind(${J(jl)}); return clSave(l, clOps.add({id:genId(), text:'Baterky', done:false}))})()`);
+      await lenka.ev(`(()=>{const l=clFind(${J(jl)}); const pm={}; l.items.forEach(i=>{ if(i.done) pm[i.id]={done:false, doneAt:undefined}; }); return clSave(l, clOps.setMany(pm))})()`);
+      const rs = await waitFor(async () => { const it = (await db.doc(`families/${G}/checklists/${jl}`).get()).data()?.items || []; return it.length === 5 && it.every(i => !i.done); });
+      check('Lenka přidá položku a začne seznam znovu', rs);
+      // Jana smaže svůj seznam (UI) + Zpět
+      await jana.clearToasts();
+      await jana.ev(`deleteChecklist(${J(jl)})`);
+      const jGone = await waitFor(async () => !(await db.doc(`families/${G}/checklists/${jl}`).get()).exists);
+      check('Jana smaže svůj sdílený seznam', jGone);
+      const jUndo = await jana.page.waitForSelector('.undo-btn', {timeout: 4000}).then(() => true, () => false);
+      if(jUndo) await jana.page.click('.undo-btn');
+      const jBack = await waitFor(async () => (await db.doc(`families/${G}/checklists/${jl}`).get()).data()?.createdBy === 'jana');
+      check('Zpět: Janin seznam se vrátí i s autorem', jUndo && jBack, J(await jana.toasts()));
+      // Adam (správce) smaže Janin seznam + Zpět
+      await waitEv(adam, `clGrp[${gq()}]?.lists?.some(l=>l.id===${J(jl)})`);
+      await adam.ev(`deleteChecklist(${J(jl)})`);
+      const aGone = await waitFor(async () => !(await db.doc(`families/${G}/checklists/${jl}`).get()).exists);
+      check('Adam (správce) smaže Janin seznam', aGone);
+      const aUndo = await adam.page.waitForSelector('.undo-btn', {timeout: 4000}).then(() => true, () => false);
+      if(aUndo) await adam.page.click('.undo-btn');
+      const aBack = await waitFor(async () => (await db.doc(`families/${G}/checklists/${jl}`).get()).data()?.createdBy === 'jana');
+      check('Zpět správcem: Janin seznam se vrátí s autorem Janou', aUndo && aBack);
+      check('žádné nové permission chyby u Jany a Adama (seznamy)', permErrs(jana).length + permErrs(adam).length === pe0, J([...permErrs(jana), ...permErrs(adam)].slice(-4)));
       // Finance: rozpočet skupiny (sdílení přes finShare/finMoveGo) – jen ověření, zda je funkce dostupná
       const finOk = await adam.ev(`typeof finMoveGo==='function' && typeof finShare==='function'`);
       note('finance skupiny: finShare/finMoveGo ' + (finOk ? 'existují' : 'chybí') + ' – podrobně netestováno (průvodce rozpočtem má mnoho kroků)');

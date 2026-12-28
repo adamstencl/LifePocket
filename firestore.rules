@@ -124,9 +124,25 @@ service cloud.firestore {
     }
 
     // Rodinné podkomunity (shopItems, events, meals…) — jen členové skupiny.
-    // Kromě activity, shared, reactions, challenges, xcal, board a chores: pravidla se sčítají (OR), ty mají vlastní přísnější pravidla níže.
+    // Kromě activity, shared, reactions, challenges, xcal, board, chores a checklists: pravidla se sčítají (OR), ty mají vlastní přísnější pravidla níže.
     match /families/{familyId}/{subcollection}/{docId} {
-      allow read, write: if !(subcollection in ['activity', 'shared', 'reactions', 'challenges', 'xcal', 'board', 'chores']) && isFamMember(familyId);
+      allow read, write: if !(subcollection in ['activity', 'shared', 'reactions', 'challenges', 'xcal', 'board', 'chores', 'checklists']) && isFamMember(familyId);
+    }
+
+    // Sdílené seznamy (5.28.3): členové čtou a mění položky. Autor = createdBy, u starších owner; po založení neměnný.
+    // Založit s cizím autorem smí jen správce (Zpět po smazání cizího seznamu), bez autora kdokoli (starší klient).
+    // Celý seznam maže jen autor a správce, seznam bez autora jen správce; neexistující dokument projde.
+    function clAuthor(d) { return d.get('createdBy', d.get('owner', '')); }
+    match /families/{familyId}/checklists/{id} {
+      allow read: if isFamMember(familyId);
+      allow create: if isFamMember(familyId)
+        && ((request.resource.data.get('createdBy', request.auth.uid) == request.auth.uid
+            && request.resource.data.get('owner', request.auth.uid) == request.auth.uid)
+          || isFamAdmin(familyId));
+      allow update: if isFamMember(familyId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdBy', 'owner']);
+      allow delete: if isFamMember(familyId)
+        && (resource == null || clAuthor(resource.data) == request.auth.uid || isFamAdmin(familyId));
     }
 
     // Nástěnka vzkazů (5.26, pravidla 5.27): čtou členové. Zakládá autor (uid = já); Zpět po smazání obnoví stejný dokument
