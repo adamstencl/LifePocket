@@ -15923,7 +15923,7 @@ function chTodayHTML(gid, c, mode) {
   const chip = u => {
     const d = done(u);
     let b = '';
-    if(!d && u !== me && members[me] && CH_UID_RE.test(u)) b = chCheered(gid, c.id, u)
+    if(!d && u !== me && members[me] && c.p?.[me] && CH_UID_RE.test(u)) b = chCheered(gid, c.id, u)
       ? ` <span class="ch-cheered">${tH('ch.cheered')}</span>`
       : ` <button type="button" class="ch-cheer${full ? '' : ' ch-cheer--i'}" aria-label="${esc(t('ch.cheerAria', {name: nm(u)}))}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" data-a2="${esc(u)}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)"><span aria-hidden="true">👏</span>${full ? ' ' + tH('ch.cheer') : ''}</button>`;
     return `<li class="ch-tp${d ? ' on' : ''}">${esc(nm(u))} <span class="ch-tk" aria-hidden="true">${d ? '✓' : '○'}</span><span class="sr-only">${tH(d ? 'ch.tDone' : 'ch.tWait')}</span>${b}</li>`;
@@ -15933,7 +15933,7 @@ function chTodayHTML(gid, c, mode) {
 }
 window.chCheer = (gid, cid, to) => {
   const c = chFind(gid, cid), today = toDS(), members = groupDataOf(gid)?.members || {};
-  if(!CU || !c || !myGroupIds().includes(gid) || to === CU.uid || !CH_UID_RE.test(to) || !members[to] || !members[CU.uid] || !c.p?.[to] || chOver(c)) return;
+  if(!CU || !c || !myGroupIds().includes(gid) || to === CU.uid || !CH_UID_RE.test(to) || !members[to] || !members[CU.uid] || !c.p?.[CU.uid] || !c.p?.[to] || chOver(c)) return;
   if(chCheered(gid, cid, to)) { toast(t('ch.cheerOnce', {g: prof?.gender})); return; }
   const target = chCheerTarget(cid, today, to), rid = target + '_' + CU.uid + '_clap';
   if(!RX_TARGET_RE.test(target)) return;
@@ -15946,7 +15946,7 @@ window.chCheer = (gid, cid, to) => {
       if(e?.code === 'permission-denied') {
         try { if((await getDoc(doc(db,'families',gid,'reactions',rid))).exists()) { toast(t('ch.cheerOnce', {g: prof?.gender})); renderChallengeUI(); return; } } catch(e2) {}
       }
-      console.warn('[LP] povzbuzeni', e?.code || e?.name); rxDropLocal(gid, rid); renderChallengeUI(); toast(t('ch.err'));
+      console.warn('[LP] povzbuzeni', e?.code || e?.name); rxDropLocal(gid, rid); renderChallengeUI(); toast(t('ch.cheerErr'));
     });
   toast(t('ch.cheerSent', {name: cutName(members[to]?.name, 40) || t('gf.someone')}));
   renderChallengeUI();
@@ -18347,7 +18347,7 @@ function tgSecHTML(gid, c, first, multi, today) {
     if(ps.length) h += `<ul class="tg-who" aria-label="${tH('tog.whoAria')}">${ps.map(u => {
       const name = nm(u), d = isDone(u), init = esc(([...String(mbName(gid, u, name) || name)][0] || '?').toUpperCase());
       // 👏 Povzbudit (5.28): u člena, který dnes ještě nesplnil (1× za den na dvojici)
-      const cheer = !d && u !== me && members[me] && CH_UID_RE.test(u) && today >= c.from && today <= c.to
+      const cheer = !d && u !== me && members[me] && c.p?.[me] && CH_UID_RE.test(u) && today >= c.from && today <= c.to
         ? (chCheered(gid, c.id, u) ? `<span class="ch-cheered">${tH('ch.cheered')}</span>`
           : `<button type="button" class="ch-cheer ch-cheer--i" aria-label="${esc(t('ch.cheerAria', {name}))}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" data-a2="${esc(u)}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)"><span aria-hidden="true">👏</span></button>`) : '';
       return `<li class="tg-p">${d ? `<span class="tg-badge">${mbTagHTML(u, mbName(gid, u, name) || name)}<i aria-hidden="true">✓</i></span>` : `<span class="tg-wait" aria-hidden="true">${init}</span>`}<span class="tg-pn">${esc(name)}</span><span class="tg-ps">${tH(d ? 'tog.done' : 'tog.wait')}</span>${cheer}</li>`;

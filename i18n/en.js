@@ -1269,6 +1269,7 @@ export default {
   'ch.cheerAria': 'Cheer on {name}',
   'ch.cheered': 'cheered',
   'ch.cheerOnce': 'Already cheered today, try again tomorrow',
+  'ch.cheerErr': '❌ Could not send the cheer',
   'ch.cheerSent': '👏 {name} gets your cheer',
   'ch.dayDone': '✓ Today is done',
   'ch.allToday': 'You all did it today 🎉',

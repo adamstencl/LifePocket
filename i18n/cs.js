@@ -1286,6 +1286,7 @@ export default {
   'ch.cheerAria': 'Povzbudit: {name}',
   'ch.cheered': 'povzbuzeno',
   'ch.cheerOnce': 'Dnes už jsi povzbudil, zítra zase', 'ch.cheerOnce#f': 'Dnes už jsi povzbudila, zítra zase', 'ch.cheerOnce#x': 'Povzbuzení už dnes odešlo, zítra zase',
+  'ch.cheerErr': '❌ Povzbuzení se nepodařilo odeslat',
   'ch.cheerSent': '👏 {name} dostane povzbuzení',
   'ch.dayDone': '✓ Dnešek máš splněný',
   'ch.allToday': 'Dnes jste to dali všichni 🎉',
