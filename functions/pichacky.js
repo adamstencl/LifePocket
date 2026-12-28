@@ -34,7 +34,7 @@ const KLICU_MAX = 10;              // zařízení na profil i se správou, nejst
 const CHYB_MAX = 5;                // chybné PINy do zámku
 const ZAMEK = 15 * MINUTA;         // první zámek, každý další dvojnásobek
 const ZAMEK_MAX = DEN;
-const NOVYCH_ZA_HODINU = 10, NOVYCH_CELKEM = 200;
+const NOVYCH_ZA_HODINU = 60, NOVYCH_CELKEM = 1000; // globální brzda služby; 60/h = celá firma na jedné schůzce
 const ZMEN_MAX = 200;              // změn v jednom požadavku
 const ZAPISU_DEN = 2000;           // zápisů na profil a pražský den
 const STRANKA = 500;
@@ -47,12 +47,13 @@ const SILNY_PIN = 6;               // číslic, které musí mít PIN správce
 const VRATIT = 2 * MINUTA;         // smazání čerstvého začátku (tlačítko Vrátit) není oprava
 const RUCNE = HODINA;              // konec zapsaný o víc než tohle později není sken, ale ruční doplnění
 const BEZI_MAX = 14 * HODINA;      // delší otevřené měření je zapomenutý odchod, stejně jako v telefonu
-const TYMU_CELKEM = 50, TYMU_ZA_HODINU = 5, TYMU_NA_PROFIL = 3, CLENU_MAX = 100, POKUSU_HODINA = 20, ZMEN_HISTORIE = 50;
+const TYMU_CELKEM = 200, TYMU_ZA_HODINU = 5, TYMU_NA_PROFIL = 3, CLENU_MAX = 100, POKUSU_HODINA = 20, ZMEN_HISTORIE = 50;
 const JMENO_MAX = 40, NAZEV_MAX = 60;
 const DAVKA_LIDI = 20;             // členů najednou v přehledu týmu
 const RADKU_MESIC = 500, OTEVRENYCH = 20; // strop čtení na člena
 const MAZAT_DAVKA = 400, MAZAT_KOL = 100; // smazání profilu: dokumentů v jedné transakci (strop 500 zápisů), nejvýš kol
 const PROVOZ_LIDI = 500;           // přehled provozovatele: nejvýš členů, u kterých se čte stav
+const PROVOZ_TYMU = 200;           // přehled provozovatele: nejvýš týmů v seznamu (čtení na obnovu)
 const UPOZORNIT = 10 * HODINA;     // otevřené měření déle než tohle: připomínka „Pořád měříš?“ (telefon ukáže panel)
 const PRIPOMINAT = DEN;            // starší měření už se nepřipomíná (dotaz bere jen okno UPOZORNIT..DEN, nejnovější první)
 const PRIPOMINEK = 200;            // profilů v jednom běhu plánované funkce
@@ -550,7 +551,7 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
     });
     if (!r || !r.ok) return r;
     const t = now();
-    const [seznam, brzda] = await Promise.all([db.collection('pichacky/_tymy/seznam').limit(TYMU_CELKEM).get(),
+    const [seznam, brzda] = await Promise.all([db.collection('pichacky/_tymy/seznam').limit(PROVOZ_TYMU).get(),
       db.doc('pichacky/_zakladani').get()]);
     const tymy = seznam.docs.map(d => ({tid: d.id, tym: d.data() || {}})).sort((a, b) => (a.tid < b.tid ? -1 : 1));
     let zbyva = PROVOZ_LIDI, zkraceno = false;

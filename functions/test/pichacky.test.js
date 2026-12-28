@@ -193,9 +193,9 @@ describe('profil: založení a přihlášení', () => {
     assert.equal(env.db.dej('pichacky/_zakladani').celkem, 1, 'brzda se smí započítat jen jednou');
   });
 
-  test('brzda zakládání: 10 profilů za hodinu, další hodinu zase jde', async () => {
+  test('brzda zakládání: 60 profilů za hodinu, další hodinu zase jde', async () => {
     const env = prostredi(Date.UTC(2026, 11, 17, 7, 0));
-    for (let i = 0; i < 10; i++) await env.zaloz(`10${i}`, '1234');
+    for (let i = 0; i < 60; i++) await env.zaloz(`10${i}`, '1234');
     const r = await env.volej({a: 'zaloz', cislo: '200', pin: '1234'});
     assert.deepEqual([r.status, r.body], [429, {ok: false}]);
     assert.equal(env.profil('200'), undefined);
@@ -203,9 +203,10 @@ describe('profil: založení a přihlášení', () => {
     await env.zaloz('200', '1234');
   });
 
-  test('brzda zakládání: nejvýš 200 profilů celkem', async () => {
+  test('brzda zakládání: nejvýš 1000 profilů celkem', async () => {
     const env = prostredi();
-    env.db.poloz('pichacky/_zakladani', {hodina: 0, n: 0, celkem: 200});
+    env.db.poloz('pichacky/_zakladani', {hodina: 0, n: 0, celkem: 999});
+    assert.equal((await env.volej({a: 'zaloz', cislo: '4', pin: '1234'})).status, 200);
     const r = await env.volej({a: 'zaloz', cislo: '5', pin: '1234'});
     assert.equal(r.status, 429);
   });
@@ -742,6 +743,14 @@ describe('tým: založení, náhled, připojení', () => {
     }
     const r = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: 'T4', jmeno: 'A'});
     assert.equal(r.status, 429);
+  });
+
+  test('strop: 200 týmů celkem', async () => {
+    const env = prostredi(TN);
+    const k = await env.zaloz('1000', '123456'), k2 = await env.zaloz('1001', '123456');
+    env.db.poloz('pichacky/_zakladani', {...env.db.dej('pichacky/_zakladani'), tymu: 199});
+    assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: 'T1', jmeno: 'A'})).status, 200);
+    assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1001', klic: k2, nazev: 'T2', jmeno: 'B'})).status, 429);
   });
 
   test('plný tým (100 aktivních členů): 409 {plny}', async () => {

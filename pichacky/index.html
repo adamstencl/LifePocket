@@ -131,6 +131,7 @@ body:is(.reg,.ucet,.tym) :is(.panel,#go,#jak,#msg,#who,#under,#nalepka){display:
 :is(#reg,#ucet,#tym){margin:auto 0;width:100%;max-width:440px;align-self:center;padding:var(--s6) 0}
 #reg,#tym{border:2px solid var(--ink);border-radius:var(--r-xl);padding:var(--s6) var(--s5)}
 :is(#reg,#ucet,#tym) label{margin-top:var(--s4)}
+#reg label small{display:block;font-size:14px;font-weight:400;color:var(--soft);margin-top:4px}
 :is(#reg,#ucet,#tym) p{margin-top:var(--s3)}
 :is(#reg,#ucet,#tym) .full{width:100%;min-height:56px;font-size:19px;font-weight:700;margin:var(--s5) 0 var(--s2)}
 :is(#reg,#ucet,#tym) .full:disabled{opacity:.6}
@@ -318,7 +319,7 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
 <header id="hero"><div class="in">
   <div class="top"><h1>Píchačky</h1><button id="who" hidden></button></div>
   <form id="reg" novalidate hidden><h2>Číslo a PIN</h2>
-    <label>Číslo<input id="num" type="text" inputmode="numeric" maxlength="10" autocomplete="username"></label>
+    <label>Telefonní číslo<input id="num" type="text" inputmode="tel" maxlength="20" autocomplete="username"><small>9 číslic bez +420. Slouží jen jako přihlašovací jméno.</small></label>
     <label>PIN<input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label>
     <label id="lP2" hidden>Zopakuj PIN<input id="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
     <p id="regP" role="status"></p><button id="regGo" class="full">Pokračovat</button>
@@ -953,11 +954,14 @@ async function vstup(n,k,novy){
 }
 const smaz=n=>{for(const k of[KEY,KLIC,OD,VICE,SKEN])localStorage.removeItem(k+n)};
 const pinOk=p=>/^\d{4,8}$/.test(p);
+/* číslo z pole: bez mezer, pomlček a závorek, „+420 777 123 456“ → „777123456“ (předvolba jen před 9 číslicemi) */
+const cisloZ=v=>v.replace(/[\s\-\/().]/g,'').replace(/^(\+|00)420(?=\d{9}$)/,'');
 $('reg').onsubmit=async e=>{
   e.preventDefault();if(jede||busy)return;
-  const n=$('num').value.replace(/\s/g,''),pin=$('pin').value,msg=t=>{$('regP').textContent=t},o={cislo:n,pin};
+  const n=cisloZ($('num').value),pin=$('pin').value,msg=t=>{$('regP').textContent=t},o={cislo:n,pin};
   $('offline').hidden=true;
-  if(!/^\d{1,10}$/.test(n))return msg('Číslo zadej jen číslicemi, třeba 12.');
+  if(!/^\d{1,10}$/.test(n))return msg('Zadej svoje telefonní číslo, 9 číslic bez +420.');
+  $('num').value=n;
   if(!pinOk(pin))return msg('PIN má 4 až 8 číslic.');
   if(novyP&&$('pin2').value!==pin)return msg('PINy se neshodují. Napiš je znovu.');
   jede=$('regGo').disabled=true;msg('Ověřuji…');
@@ -972,13 +976,13 @@ $('reg').onsubmit=async e=>{
   if(scr!=='reg')return;
   if(r.st===404&&r.novy){msg('Číslo '+n+' je volné. Zopakuj PIN a profil se založí.');zalozit(true);return $('pin2').focus()}
   if(r.zamcenoDo)return msg('Moc špatných pokusů. Zkus to znovu '+kdy(r.zamcenoDo)+'.');
-  if(r.st===403){msg('Číslo '+n+' už existuje a PIN nesedí. Jestli není tvoje, zvol jiné.');$('pin').value='';return $('pin').focus()}
+  if(r.st===403){msg('Číslo '+n+' už má profil a PIN nesedí. Zkontroluj číslo i PIN.');$('pin').value='';return $('pin').focus()}
   if(r.st===-1)return msg('Úložiště telefonu je plné.');
-  msg(r.st===429?'Teď nejde založit další profil. Zkus to za hodinu.':me?'Nejde se připojit. Měření v telefonu běží dál, zkus to později.':'Nejde se připojit. Zkus to znovu, nebo zatím měř bez zálohy.');
+  msg(r.st===429?'Teď se registruje hodně lidí, zkus to za chvíli.':me?'Nejde se připojit. Měření v telefonu běží dál, zkus to později.':'Nejde se připojit. Zkus to znovu, nebo zatím měř bez zálohy.');
   $('offline').hidden=!!me;
 };
 $('num').oninput=()=>{if(novyP){zalozit(false);$('regP').textContent=''}$('offline').hidden=true};
-$('offline').onclick=()=>enter($('num').value.replace(/\s/g,''));
+$('offline').onclick=()=>enter(cisloZ($('num').value));
 $('zpet').onclick=()=>zavriNa('');
 $('regZpet').onclick=()=>{zavriNa('');if(pozv)say('Pozvánka do týmu počká na přihlášení.','Zahodit',()=>{setPozv('');say('Pozvánka je zahozená.')})};
 $('cloud').onclick=reg;
