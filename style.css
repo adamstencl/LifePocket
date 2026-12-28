@@ -2423,8 +2423,10 @@ label.sc-tog{cursor:pointer;min-height:48px}
 .ch-link{background:none;border:none;color:var(--text2);font-family:'Crimson Pro',serif;font-size:14px;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 4px;text-align:left}
 .ch-del{color:var(--red)}
 .ch-days{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.ch-day{min-height:52px;border-radius:12px;border:1px solid var(--border2);background:var(--card2);color:var(--text);font-family:'Crimson Pro',serif;font-size:16px;font-weight:600;cursor:pointer}
+.ch-day{min-height:52px;border-radius:12px;border:1px solid var(--border2);background:var(--card2);color:var(--text);font-family:'Crimson Pro',serif;font-size:16px;font-weight:600;line-height:1.2;padding:6px 8px;cursor:pointer}
 .ch-day.on{border-color:var(--green);background:rgba(61,214,140,.12)}
+.ch-day:only-child{grid-column:1/-1}
+@media (max-width:380px){.ch-days{grid-template-columns:1fr}} /* úzký displej: Splnit dnešek / včerejšek pod sebou (5.28.5) */
 .ch-manage{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin-top:14px;padding-top:10px;border-top:1px solid var(--border)}
 .ch-pre{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .ch-pre-b{font-size:14px;max-width:100%;white-space:normal;text-align:left}
@@ -2621,7 +2623,7 @@ html.lp-boot #auth-mode-lbl{visibility:hidden}
 .pc-dw .ch-link{display:block}
 .pc-week{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
 .pc-wname{flex:1;min-width:0;min-height:44px;padding:0;border:none;background:none;color:var(--text);font-family:'Crimson Pro',serif;font-size:15px;font-weight:600;text-align:left;cursor:pointer;overflow-wrap:anywhere}
-.pc-week .pc-check{width:auto;flex:none;min-height:44px;margin:0;padding:0 14px;font-size:15px}
+.pc-week .pc-check{width:auto;flex:none;max-width:55%;min-height:44px;margin:0;padding:4px 12px;font-size:15px;line-height:1.2}
 .pc-wbtn{flex:none;min-height:44px;white-space:nowrap}
 .pc-sub{display:block;font-size:13px;font-weight:400;color:var(--text2);overflow:hidden;text-overflow:ellipsis}
 .pc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:14px 0 4px;text-align:center;font-size:12px;color:var(--text3)}

@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28.4';
+const APP_VERSION = '5.28.5';
 const CHANGELOG = [
+  { v:'5.28.5', items:[
+    '✅ Tlačítko u výzvy teď říká Splnit dnešek (po splnění „✓ Dnes splněno“, dalším klepnutím splnění zrušíš)'
+  ], en:[
+    '✅ The challenge button now says Mark today done (once done it shows “✓ Done today”, tap again to undo)'
+  ]},
   { v:'5.28.4', items:[
     '🚗 Odvoz: při slabém signálu se volba uloží a odešle po připojení; když mezitím odvoz převzal někdo jiný, hned to uvidíš',
     '✅ Sdílený seznam: když odškrtává víc lidí naráz, nic se neztratí ani neskončí chybou',
@@ -16203,6 +16208,11 @@ window.openChal = (gid, cid) => {
   const ov = document.getElementById('m-chal');
   if(ov && !ov.classList.contains('open')) { om('m-chal'); focusOverlay(ov); }
 };
+// Text tlačítka splnění dne (5.28.5): nesplněno „Splnit dnešek“, splněno „✓ Dnes splněno“ (druhé klepnutí ruší)
+function chDayBtnAttrs(on, yest, last) {
+  const txt = t(on ? (yest ? 'ch.doneYest' : 'ch.doneToday') : (yest ? 'ch.markYest' : 'ch.markToday')) + (last ? ' ' + t('ch.lastDay') : '');
+  return {txt: esc(txt), aria: on ? ` aria-label="${esc(t(yest ? 'ch.undoYest' : 'ch.undoToday'))}"` : ''};
+}
 function renderChalSheet() {
   const tEl = document.getElementById('chal-title'), bEl = document.getElementById('chal-body');
   if(!tEl || !bEl || !_chSheet) return;
@@ -16219,9 +16229,9 @@ function renderChalSheet() {
     <button type="button" class="btn-p ch-big" data-a0="${esc(gid)}" data-a1="${esc(cid)}" onclick="chJoin(this.dataset.a0,this.dataset.a1)">${tH('ch.join')}</button>`;
   else if(c.kind === 'daily') {
     const days = chPartDays(c, e), j = chJoinDs(c, e);
-    const dayBtn = (ds, key) => ds < j || ds > c.to ? '' :
-      `<button type="button" class="ch-day${days.has(ds) ? ' on' : ''}" aria-pressed="${days.has(ds)}" data-a0="${esc(gid)}" data-a1="${esc(cid)}" data-a2="${ds}" onclick="chDay(this.dataset.a0,this.dataset.a1,this.dataset.a2)">${days.has(ds) ? '✅' : '⬜'} ${tH(key)}</button>`;
-    act = `<div class="ch-days">${dayBtn(today, 'ch.today')}${dayBtn(y, 'ch.yesterday')}</div>`;
+    const dayBtn = ds => { if(ds < j || ds > c.to) return ''; const on = days.has(ds), b = chDayBtnAttrs(on, ds !== today);
+      return `<button type="button" class="ch-day${on ? ' on' : ''}" aria-pressed="${on}"${b.aria} data-a0="${esc(gid)}" data-a1="${esc(cid)}" data-a2="${ds}" onclick="chDay(this.dataset.a0,this.dataset.a1,this.dataset.a2)">${b.txt}</button>`; };
+    act = `<div class="ch-days">${dayBtn(today)}${dayBtn(y)}</div>`;
   } else {
     const u = c.unit ? ' ' + esc(c.unit) : '';
     act = `<div class="ch-quick" role="group" aria-label="${tH('ch.quick')}">${[1, 5, 10, 50].map(k =>
@@ -16850,11 +16860,11 @@ function pcBarHTML(c, me) {
   const pct = Math.min(100, Math.round(me.n / c.goal * 100)), txt = t('pc.progress', {n: me.n, goal: c.goal});
   return `<div class="ch-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.goal}" aria-valuenow="${Math.min(me.n, c.goal)}" aria-label="${esc(txt)}"><div class="ch-fill${me.n >= c.goal ? ' done' : ''}" style="width:${pct}%"></div></div>`;
 }
-// Tlačítko „Splněno dnes“ (ráno po konci „Splněno včera (poslední den)“)
+// Tlačítko „Splnit dnešek“ (ráno po konci „Splnit včerejšek (poslední den)“)
 function pcCheckBtn(c, me, compact) {
   const today = toDS(), late = pcState(c, today) === 'late', ds = late ? c.end : today, on = me.d.includes(ds);
-  const lbl = late ? t('pc.yesterdayLast') : t(on ? 'pc.todayDone' : 'pc.today');
-  return `<button type="button" class="pc-check" aria-pressed="${on}"${_pcPending[c.id] ? ' disabled' : ''} data-a0="${esc(c.id)}" data-a1="${late ? 'y' : 't'}" onclick="pcDay(this.dataset.a0,this.dataset.a1)">${on ? '✅' : '⬜'} ${esc(compact ? t(late ? 'pc.yesterday' : 'pc.todayShort') : lbl)}</button>`;
+  const b = chDayBtnAttrs(on, late, late && !compact);
+  return `<button type="button" class="pc-check" aria-pressed="${on}"${b.aria}${_pcPending[c.id] ? ' disabled' : ''} data-a0="${esc(c.id)}" data-a1="${late ? 'y' : 't'}" onclick="pcDay(this.dataset.a0,this.dataset.a1)">${b.txt}</button>`;
 }
 function pcResultText(c, me) {
   return me.n >= c.goal ? t('pc.resGood', {n: me.n, days: c.days, g: prof?.gender}) : t('pc.resTry', {n: me.n, g: prof?.gender});
@@ -17208,9 +17218,9 @@ function pcRenderSheet() {
   if(me) {
     if(st === 'run' || st === 'late') {
       const y = addDays(today, -1);
-      const btn = (ds, w, key) => ds < c.start || ds > c.end ? '' :
-        `<button type="button" class="ch-day${me.d.includes(ds) ? ' on' : ''}" aria-pressed="${me.d.includes(ds)}"${_pcPending[c.id] ? ' disabled' : ''} data-a0="${cid}" data-a1="${w}" onclick="pcDay(this.dataset.a0,this.dataset.a1)">${me.d.includes(ds) ? '✅' : '⬜'} ${tH(key)}</button>`;
-      h += `<div class="ch-days">${st === 'run' ? btn(today, 't', 'pc.todayShort') : ''}${btn(y, 'y', st === 'late' ? 'pc.yesterdayLast' : 'pc.yesterday')}</div>`;
+      const btn = (ds, w) => { if(ds < c.start || ds > c.end) return ''; const on = me.d.includes(ds), b = chDayBtnAttrs(on, w === 'y', w === 'y' && st === 'late');
+        return `<button type="button" class="ch-day${on ? ' on' : ''}" aria-pressed="${on}"${b.aria}${_pcPending[c.id] ? ' disabled' : ''} data-a0="${cid}" data-a1="${w}" onclick="pcDay(this.dataset.a0,this.dataset.a1)">${b.txt}</button>`; };
+      h += `<div class="ch-days">${st === 'run' ? btn(today, 't') : ''}${btn(y, 'y')}</div>`;
     } else if(st === 'soon') h += `<p class="ch-mine">✅ ${tH('pc.soonIn', {d: fmtDate(c.start, 'dm'), g: prof?.gender})}</p>`;
     else h += `<p class="ch-num">${esc(pcResultText(c, me))}</p>`;
     const sk = st === 'over' ? 0 : pcStreak(me.d);
@@ -18450,8 +18460,8 @@ function tgSecHTML(gid, c, first, multi, today) {
     }).join('')}</ul>`;
     if(ps.length >= 2 && doneN === ps.length) h += `<p class="ch-allday">${tH('ch.allToday')}</p>`;
     if(joined) {
-      const on = chPartDays(c, c.p[me]).has(today);
-      h += `<button type="button" class="${on ? 'btn-s' : 'btn-p'} tg-btn" aria-pressed="${on}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="tgDay(this.dataset.a0,this.dataset.a1)">${tH(on ? 'tog.marked' : 'tog.mark')}</button>`;
+      const on = chPartDays(c, c.p[me]).has(today), b = chDayBtnAttrs(on, false);
+      h += `<button type="button" class="${on ? 'btn-s' : 'btn-p'} tg-btn" aria-pressed="${on}"${b.aria} data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="tgDay(this.dataset.a0,this.dataset.a1)">${b.txt}</button>`;
     } else if(today <= c.to) h += `<button type="button" class="btn-s tg-btn" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="chJoin(this.dataset.a0,this.dataset.a1)">${tH('ch.join')}</button>`;
   } else {
     const s = chStats(c, members);
