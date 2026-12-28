@@ -2411,6 +2411,8 @@ label.sc-tog{cursor:pointer;min-height:48px}
 .ch-res{font-size:14px;color:var(--text2);margin-top:8px;line-height:1.4;overflow-wrap:anywhere}
 .ch-dw .ch-card{background:var(--card2)}
 .ch-dw .ch-card:last-child{margin-bottom:0}
+.ch-dw .ch-more{margin-top:12px}
+.ch-more-l{display:block;margin-top:6px}
 .ch-note{font-size:13px;color:var(--text3);line-height:1.45;margin:10px 0 0}
 .ch-big{width:100%;min-height:48px;margin-top:10px}
 .ch-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
@@ -2431,6 +2433,32 @@ label.sc-tog{cursor:pointer;min-height:48px}
 .ch-row2[hidden]{display:none}
 .ch-row2 .fg{min-width:0}
 .ch-xp{font-size:15px;font-weight:700;color:var(--accent);margin-top:6px}
+/* Výzvy naživo (5.28): dění ostatních, Dnes ✓/○ s povzbuzením, řádek další výzvy na Domů, oslava dne */
+.ch-live{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:3px}
+.ch-live li{font-size:13px;color:var(--text2);line-height:1.35;overflow-wrap:anywhere;display:flex;align-items:baseline;gap:6px}
+.ch-live-d{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent);transform:translateY(-1px)}
+.ch-live-t{color:var(--text3);white-space:nowrap}
+.ch-today{margin-top:8px;font-size:14px;color:var(--text2);line-height:1.4}
+.ch-today-l{color:var(--text3);margin-right:4px}
+.ch-tps{display:inline;list-style:none;margin:0;padding:0}
+.ch-tp{display:inline-flex;align-items:center;gap:3px;margin-right:10px;white-space:nowrap;color:var(--text)}
+.ch-tk{color:var(--text3);font-weight:700}
+.ch-tp.on .ch-tk{color:var(--text)}
+.ch-cheer{min-height:32px;padding:0 10px;margin-left:2px;border-radius:16px;border:1px solid var(--border2);background:var(--card);color:var(--text);font-family:'Crimson Pro',serif;font-size:14px;cursor:pointer;position:relative}
+.ch-cheer--i{min-width:32px;padding:0 6px}
+.ch-cheer::after{content:'';position:absolute;inset:-6px 0}
+.ch-cheer--i::after{inset:-6px}
+.ch-cheered{font-size:12px;color:var(--text3)}
+.ch-allday{font-size:14px;font-weight:700;color:var(--text);margin:6px 0 0}
+.ch-row{display:flex;align-items:center;gap:10px;padding:10px 2px 2px;margin-top:4px;border-top:1px solid var(--border);min-width:0}
+.ch-em--s{font-size:20px}
+.ch-row .ch-name{font-size:15px}
+.ch-rbtn{flex:none;width:auto;min-height:44px;padding:0 14px;white-space:nowrap}
+.ch-cele{animation:ch-cele .8s ease-out}
+@keyframes ch-cele{0%{box-shadow:0 0 0 0 rgba(61,214,140,.45);transform:scale(1)}40%{transform:scale(1.015)}100%{box-shadow:0 0 0 12px rgba(61,214,140,0);transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.ch-cele{animation:none}}
+html.style-modern.style-clean .tg-p .ch-cheer,html.style-modern.style-clean .tg-p .ch-cheered{margin:2px 0 0}
+html.style-modern.style-clean .tg .ch-live{margin-top:12px}
 /* Výzvy k akci pro sdílení a jednorázové tipy (4.49) */
 .cta-slot:empty{display:none}
 .cta-slot{margin:4px 0 2px}

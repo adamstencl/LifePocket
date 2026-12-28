@@ -109,7 +109,7 @@ if (fmsg) fmsg.onBackgroundMessage(payload => {
   return self.registration.showNotification(d.title || 'LifePocket', opts);
 });
 
-const CACHE = 'lifepocket-v142';
+const CACHE = 'lifepocket-v144';
 // Neměnné soubory z CDN (Firebase SDK s verzí v adrese, soubory fontů): cache-first, přežije update SW (4.74)
 const CDN_CACHE = 'lp-cdn-v1';
 const isImmutableCdn = u => u.startsWith('https://www.gstatic.com/firebasejs/') || u.startsWith('https://fonts.gstatic.com/');
@@ -332,8 +332,10 @@ function onNotifClick(e) {
   } else if (data.open === 'grpfeed' && typeof data.gid === 'string' && /^[A-Z]{3,8}-[A-Z0-9]{4,8}$/.test(data.gid)) {
     // Upozornění ze skupiny → „Co je nového“: otevřené okno dostane zprávu, jinak se otevře s parametry v URL
     const mod = ['shop', 'cal', 'meal', 'check', 'pantry', 'habit', 'goal', 'react', 'challenge', 'note', 'recipe'].includes(data.module) ? data.module : '';
-    e.waitUntil(openInApp({type: 'OPEN_GRPFEED', gid: data.gid, module: mod},
-      '/?open=grpfeed&gid=' + encodeURIComponent(data.gid) + (mod ? '&m=' + mod : '')));
+    // Výzva (5.28): cid → appka otevře rovnou detail výzvy
+    const cid = mod === 'challenge' && typeof data.cid === 'string' && /^[A-Za-z0-9]{1,40}$/.test(data.cid) ? data.cid : '';
+    e.waitUntil(openInApp({type: 'OPEN_GRPFEED', gid: data.gid, module: mod, cid},
+      '/?open=grpfeed&gid=' + encodeURIComponent(data.gid) + (mod ? '&m=' + mod : '') + (cid ? '&cid=' + cid : '')));
   } else if (data.open === 'pc') {
     // Výzva měsíce / týdne (4.63) → detail výzvy
     const cid = typeof data.cid === 'string' && /^(m-20\d{2}-(0[1-9]|1[0-2])|w-20\d{2}-W[0-5]\d)$/.test(data.cid) ? data.cid : '';

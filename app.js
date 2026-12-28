@@ -69,8 +69,24 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.27.2';
+const APP_VERSION = '5.28.1';
 const CHANGELOG = [
+  { v:'5.28.1', items:[
+    '➕ Tlačítko Další výzva je teď i na Domů, v Návycích a v detailu výzvy'
+  ], en:[
+    '➕ The Another challenge button is now also on Home, in Habits and in the challenge detail'
+  ]},
+  { v:'5.28', items:[
+    '🤝 Společné výzvy jsou živější: u výzvy vidíš, co se v ní děje (kdo se přidal, kdo splnil a kdy), a u denní výzvy, kdo už má dnešek hotový',
+    '👏 Kdo dnes ještě nesplnil, toho můžeš jedním klepnutím povzbudit. Když to dáte všichni, appka to oslaví',
+    '🔔 Upozornění, když se někdo přidá nebo přispěje, a večer připomínka, když ostatní už splnili (vypneš v Nastavení → Upozornění ze skupin). Klepnutí otevře rovnou výzvu',
+    '➕ Ve skupině teď můžou běžet až 3 výzvy najednou'
+  ], en:[
+    '🤝 Group challenges feel more alive: see what is happening (who joined, who did it and when), and in daily challenges who has already done today',
+    '👏 Cheer on anyone who has not done today yet with one tap. When you all make it, the app celebrates',
+    '🔔 Notifications when someone joins or contributes, plus an evening reminder when the others are already done (turn it off in Settings → Group notifications). Tapping opens the challenge',
+    '➕ Up to 3 challenges can now run in a group at once'
+  ]},
   { v:'5.27.2', items:[
     '🤝 V detailu společné výzvy hned vidíš, ve které skupině je a kdo ze skupiny se může ještě přidat. Když ve skupině nikdo další není, můžeš rovnou poslat pozvánku',
     '👀 Přepínač u výzvy se teď jmenuje srozumitelněji: Ukázat, kolik kdo splnil'
@@ -15276,7 +15292,7 @@ let _gaSeq = 0;
 function gaKey(gid, module, action, x) {
   let key = gid+'|'+module+'|'+action;
   if(action === 'streak' || module === 'goal' || module === 'challenge' || module === 'note' || module === 'recipe') key += '|'+(x?.ref || '');
-  if(module === 'react') key += '|'+(x?.to || '') + (x?.rid ? '|c'+(++_gaSeq) : '');
+  if(module === 'react') key += '|'+(x?.to || '') + (x?.rid ? '|c'+(++_gaSeq) : '') + (typeof x?.ref === 'string' && x.ref.startsWith('s_chn_') ? '|'+x.ref : ''); // povzbuzení k výzvě zvlášť (5.28)
   if(typeof x?.ref === 'string' && x.ref.startsWith('feed:')) key += '|'+x.ref; // krmení (5.17): každý mazlíček a čas zvlášť
   if(typeof x?.ref === 'string' && x.ref.startsWith('with:')) key += '|w'; // u koho je mazlíček (5.17.2): nesloučit s událostí
   return key;
@@ -15289,7 +15305,7 @@ function logGroupActivity(gid, module, action, title = '', count = 1, x = null) 
   if(!b) { b = {gid, module, action, titles:[], occ:new Map(), noTitle:false, count:0, t0:Date.now(), timer:0, ems:[]}; _gaBuf.set(key, b); }
   if(x) {
     if(typeof x.ref === 'string' && x.ref && !b.ref) b.ref = x.ref.slice(0, 200); // sloučený záznam = první položka
-    if(Number.isInteger(x.val)) b.val = x.val;
+    if(Number.isInteger(x.val)) b.val = x.add ? Math.min(1000, (b.val || 0) + x.val) : x.val; // add: příspěvky výzvy se sčítají (5.28)
     if(typeof x.to === 'string' && x.to) b.to = x.to.slice(0, 128);
     if(typeof x.em === 'string' && RX_EM[x.em] && !b.ems.includes(x.em)) b.ems.push(x.em);
     // Komentář: jen odkaz na reakci (text se do aktivity nekopíruje → smazaný komentář zmizí i z feedu)
@@ -15411,6 +15427,7 @@ function startGroupSocial(gid) {
       where('ts','>',Timestamp.fromMillis(Date.now() - RX_TTL_MS)), orderBy('ts','desc'), limit(500)), snap => {
     rxByGroup[gid] = snap.docs.map(d => ({...d.data({serverTimestamps:'estimate'}), _id: d.id}));
     refreshRxUI(gid);
+    renderChallengeUI(); // povzbuzení u výzvy (5.28)
   }, e => { delete _rxUnsub[gid]; familyListenErr(e); });
   startGroupChallenges(gid);
 }
@@ -15805,13 +15822,28 @@ function chStats(c, members) {
   return {parts, sum, goal, done, pct: goal > 0 ? Math.min(100, Math.round(sum / goal * 100)) : 0};
 }
 function chFind(gid, cid) { return (chByGroup[gid] || []).find(c => c.id === cid) || null; }
-// Běžící výzva skupiny (nejvýš jedna) a výsledek poslední skončené (do 7 dní po konci)
+// Běžící výzvy skupiny (5.28: nejvýš CH_MAX_RUN, nejbližší konec první) a skončené do 7 dní po konci (nejnovější první)
+const CH_MAX_RUN = 3;
 function chCurrent(gid) {
   const today = toDS(), list = chByGroup[gid] || [];
-  const cur = list.filter(c => !chOver(c, today)).sort((a, b) => a.from.localeCompare(b.from))[0] || null;
-  const last = list.filter(c => chOver(c, today) && addDays(c.to, CH_RESULT_DAYS) >= today)
-    .sort((a, b) => b.to.localeCompare(a.to))[0] || null;
-  return {cur, last};
+  const curs = list.filter(c => !chOver(c, today))
+    .sort((a, b) => a.to.localeCompare(b.to) || a.from.localeCompare(b.from) || a.id.localeCompare(b.id));
+  const lasts = list.filter(c => chOver(c, today) && addDays(c.to, CH_RESULT_DAYS) >= today)
+    .sort((a, b) => b.to.localeCompare(a.to));
+  return {cur: curs[0] || null, curs, last: lasts[0] || null, lasts};
+}
+const chFull = gid => chCurrent(gid).curs.length >= CH_MAX_RUN;
+// Skupina pro „Další výzva“ (5.28.1): načtená, s volným místem; přednost má zadaná, pak hlavní skupina
+function chNewGid(prefer) {
+  const gids = myGroupIds().filter(g => Array.isArray(chByGroup[g]) && !chFull(g));
+  return gids.includes(prefer) ? prefer : gids.includes(familyId) ? familyId : gids[0] || '';
+}
+// Sekundární tlačítko „➕ Další výzva“ (při více skupinách s názvem skupiny); při plné skupině nic
+function chMoreBtnHTML(prefer, cls) {
+  const g = chNewGid(prefer);
+  if(!g) return '';
+  const lbl = t('ch.newMore') + (myGroupIds().length > 1 ? ' · ' + groupLabel(g) : '');
+  return `<button type="button" class="${cls}" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">➕ ${esc(lbl)}</button>`;
 }
 function chCanManage(gid, c) {
   const m = groupDataOf(gid)?.members?.[CU?.uid];
@@ -15823,12 +15855,148 @@ function startGroupChallenges(gid) {
   if(!CU || !okFamilyCode(gid) || _chUnsub[gid]) return;
   _chUnsub[gid] = onSnapshot(query(collection(db,'families',gid,'challenges'), where('expireAt','>',Timestamp.now()), orderBy('expireAt','desc'), limit(10)), snap => {
     chByGroup[gid] = snap.docs.map(d => chNorm(d.id, d.data())).filter(Boolean);
+    chLiveSync(gid);
     renderChallengeUI();
     chCheckDone();
+    chOpenPending(gid);
   }, e => { delete _chUnsub[gid]; familyListenErr(e); });
+}
+// ── Živé dění výzvy (5.28): aktivita skupiny s ref <cid>:<den>:<typ> (j přidal se, d/a splnil den, s příspěvek, val = kolik);
+// jeden listener na běžící výzvu (rozsah na jednom poli ref, bez složeného indexu). Ukazuje se jen dění ostatních.
+const CH_LIVE_RE = /^([A-Za-z0-9]{1,40}):(\d{4}-\d{2}-\d{2}):([jdas])$/;
+const chLiveBy = {};                          // cid → [aktivita]
+const _chLiveUnsub = {};                      // gid → Map(cid → unsub)
+function chLiveSync(gid) {
+  if(!CU || !okFamilyCode(gid)) return;
+  const want = new Set(chCurrent(gid).curs.map(c => c.id));
+  const m = _chLiveUnsub[gid] || (_chLiveUnsub[gid] = new Map());
+  for(const [cid, un] of m) if(!want.has(cid)) { un(); m.delete(cid); delete chLiveBy[cid]; }
+  for(const cid of want) {
+    if(m.has(cid)) continue;
+    m.set(cid, onSnapshot(query(collection(db,'families',gid,'activity'), where('ref','>=',cid), where('ref','<=',cid + ':~'), orderBy('ref','desc'), limit(60)), snap => {
+      chLiveBy[cid] = snap.docs.map(d => d.data({serverTimestamps:'estimate'}))
+        .filter(a => a.module === 'challenge' && typeof a.ts?.toMillis === 'function' && chLiveType(a, cid))
+        .map(a => ({...a, _ts: a.ts.toMillis()})).sort((a, b) => b._ts - a._ts); // podle času záznamu, ne podle ref
+      renderChallengeUI();
+    }, e => { m.delete(cid); console.warn('[LP] vyzva zive', e?.code || e?.name); }));
+  }
+}
+function chLiveStop(gid) {
+  const m = _chLiveUnsub[gid]; if(!m) return;
+  for(const [cid, un] of m) { un(); delete chLiveBy[cid]; }
+  delete _chLiveUnsub[gid];
+}
+// Typ záznamu výzvy: 'new' (založení), 'win' (splněná výzva), j / d / a / s; cizí nebo neplatný = ''
+function chLiveType(a, cid) {
+  if(typeof a?.ref !== 'string') return '';
+  if(a.ref === cid) return a.action === 'add' ? 'new' : a.action === 'done' ? 'win' : '';
+  const m = CH_LIVE_RE.exec(a.ref);
+  if(!m || m[1] !== cid || (m[3] === 'j') !== (a.action === 'add')) return '';
+  return m[3];
+}
+function chLiveTime(ms) {
+  const ds = toDS(new Date(ms)), today = toDS();
+  if(ds === today) return gfTime(ms);
+  return ds === addDays(today, -1) ? t('ch.live.yday') : fmtDate(ds, 'dm');
+}
+function chLiveHTML(gid, c, max = 3) {
+  const members = groupDataOf(gid)?.members || {};
+  const still = a => { const ty = chLiveType(a, c.id); if(ty !== 'd' && ty !== 'a') return true;   // mezitím odškrtnutý den = neukazovat
+    return !!c.p?.[a.uid] && chPartDays(c, c.p[a.uid]).has(CH_LIVE_RE.exec(a.ref)[2]); };
+  const items = (chLiveBy[c.id] || []).filter(a => a.uid !== CU?.uid && members[a.uid] && chLiveType(a, c.id) && chLiveType(a, c.id) !== 'win' && still(a))
+    .sort((a, b) => b._ts - a._ts).slice(0, max);
+  if(!items.length) return '';
+  const txt = a => {
+    const ty = chLiveType(a, c.id), v = {name: cutName(members[a.uid]?.name, 40) || t('gf.someone'), g: a.g === 'f' ? 'f' : ''};
+    if(ty === 'new') return t('ch.live.new', v);
+    if(ty === 'j') return t('ch.live.join', v);
+    if(ty === 's') return c.board && Number.isInteger(a.val) && a.val > 0 ? t('ch.live.add', {...v, n: fmtNum(a.val), unit: c.unit}).trim() : t('ch.live.contrib', v);
+    return t('ch.live.done', v);
+  };
+  return `<ul class="ch-live" aria-label="${tH('ch.live.aria')}">${items.map(a => `<li><span class="ch-live-d" aria-hidden="true"></span>${esc(txt(a))} <span class="ch-live-t">· ${esc(chLiveTime(a._ts))}</span></li>`).join('')}</ul>`;
+}
+// ── Dnes u denní výzvy (5.28): kdo dnes splnil (to je „kdo přispěl“, vidí se i bez žebříčku), 👏 Povzbudit u ostatních ──
+const CH_UID_RE = /^[A-Za-z0-9]{1,128}$/;
+const chCheerTarget = (cid, ds, to) => 's_chn_' + cid + '_' + ds + '_' + to;
+function chCheered(gid, cid, to, ds = toDS()) {
+  const rid = chCheerTarget(cid, ds, to) + '_' + CU?.uid + '_clap';
+  return (rxByGroup[gid] || []).some(r => r._id === rid);
+}
+function chTodayParts(gid, c, today = toDS()) {
+  const members = groupDataOf(gid)?.members || {};
+  return Object.keys(c.p || {}).filter(u => members[u] && chJoinDs(c, c.p[u]) <= today);
+}
+const chAllToday = (gid, c, today = toDS()) => { const ps = chTodayParts(gid, c, today); return ps.length >= 2 && ps.every(u => chPartDays(c, c.p[u]).has(today)); };
+function chTodayHTML(gid, c, mode) {
+  const today = toDS();
+  if(c.kind !== 'daily' || chOver(c, today) || today < c.from || today > c.to) return '';
+  const members = groupDataOf(gid)?.members || {}, me = CU?.uid;
+  const ps = chTodayParts(gid, c, today);
+  if(ps.length < 2) return '';
+  const nm = u => u === me ? t('ch.you') : (cutName(members[u]?.name, 40) || t('gf.someone'));
+  ps.sort((a, b) => (a === me ? 1 : b === me ? -1 : nm(a).localeCompare(nm(b), LOCALE)));   // ty na konci
+  const done = u => chPartDays(c, c.p[u]).has(today);
+  const full = mode === 'sheet';
+  const chip = u => {
+    const d = done(u);
+    let b = '';
+    if(!d && u !== me && members[me] && c.p?.[me] && CH_UID_RE.test(u)) b = chCheered(gid, c.id, u)
+      ? ` <span class="ch-cheered">${tH('ch.cheered')}</span>`
+      : ` <button type="button" class="ch-cheer${full ? '' : ' ch-cheer--i'}" aria-label="${esc(t('ch.cheerAria', {name: nm(u)}))}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" data-a2="${esc(u)}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)"><span aria-hidden="true">👏</span>${full ? ' ' + tH('ch.cheer') : ''}</button>`;
+    return `<li class="ch-tp${d ? ' on' : ''}">${esc(nm(u))} <span class="ch-tk" aria-hidden="true">${d ? '✓' : '○'}</span><span class="sr-only">${tH(d ? 'ch.tDone' : 'ch.tWait')}</span>${b}</li>`;
+  };
+  const all = ps.every(done);
+  return `<div class="ch-today${all ? ' all' : ''}"><span class="ch-today-l">${tH('ch.todayL')}</span><ul class="ch-tps">${ps.map(chip).join('')}</ul>${all ? `<div class="ch-allday">${tH('ch.allToday')}</div>` : ''}</div>`;
+}
+window.chCheer = (gid, cid, to) => {
+  const c = chFind(gid, cid), today = toDS(), members = groupDataOf(gid)?.members || {};
+  if(!CU || !c || !myGroupIds().includes(gid) || to === CU.uid || !CH_UID_RE.test(to) || !members[to] || !members[CU.uid] || !c.p?.[CU.uid] || !c.p?.[to] || chOver(c)) return;
+  if(chCheered(gid, cid, to)) { toast(t('ch.cheerOnce', {g: prof?.gender})); return; }
+  const target = chCheerTarget(cid, today, to), rid = target + '_' + CU.uid + '_clap';
+  if(!RX_TARGET_RE.test(target)) return;
+  // Reakce 👏 s cílem s_chn_…: ID = cíl_autor_em → podruhé ji pravidla nezaloží (1× za den na dvojici); push přes aktivitu react
+  (rxByGroup[gid] || (rxByGroup[gid] = [])).push({_id: rid, kind: 'e', target, to, uid: CU.uid, em: 'clap'});
+  setDoc(doc(db,'families',gid,'reactions',rid), {kind: 'e', target, to, uid: CU.uid, em: 'clap', ts: serverTimestamp(), expireAt: Timestamp.fromMillis(Date.now() + RX_TTL_MS)})
+    .then(() => { logGroupActivity(gid, 'react', 'add', c.title, 1, {ref: target, to, em: 'clap'}); gamePraise(gid + '|' + target); })
+    .catch(async e => {
+      // Už povzbuzeno z jiného zařízení (pravidla nedovolí založit podruhé) → žádná chyba, jen stav
+      if(e?.code === 'permission-denied') {
+        try { if((await getDoc(doc(db,'families',gid,'reactions',rid))).exists()) { toast(t('ch.cheerOnce', {g: prof?.gender})); renderChallengeUI(); return; } } catch(e2) {}
+      }
+      console.warn('[LP] povzbuzeni', e?.code || e?.name); rxDropLocal(gid, rid); renderChallengeUI(); toast(t('ch.cheerErr'));
+    });
+  toast(t('ch.cheerSent', {name: cutName(members[to]?.name, 40) || t('gf.someone')}));
+  renderChallengeUI();
+};
+// Oslava vlastního dne (5.28): krátká animace karty (ne při prefers-reduced-motion)
+let _chCele = null;
+const chCeleCls = cid => _chCele && _chCele.cid === cid && Date.now() < _chCele.until ? ' ch-cele' : '';
+function chCelebrateDay(cid) {
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  _chCele = {cid, until: Date.now() + 900};
+}
+// Otevření výzvy z notifikace: počká na první snapshot výzev skupiny (nejvýš 8 s), pak detail, jinak feed výzev
+let _chOpenWait = null;
+function chOpenFromNotif(gid, cid) {
+  if(Array.isArray(chByGroup[gid])) { chOpenNow(gid, cid); return; }
+  clearTimeout(_chOpenWait?.timer);
+  _chOpenWait = {gid, cid, timer: setTimeout(() => { const w = _chOpenWait; _chOpenWait = null; if(w) chOpenNow(w.gid, w.cid); }, 8000)};
+}
+function chOpenPending(gid) {
+  const w = _chOpenWait;
+  if(!w || w.gid !== gid) return;
+  clearTimeout(w.timer); _chOpenWait = null;
+  chOpenNow(gid, w.cid);
+}
+function chOpenNow(gid, cid) {
+  if(!myGroupIds().includes(gid)) return;
+  const {cur, last} = chCurrent(gid);
+  const c = (cid && chFind(gid, cid)) || cur || last;
+  if(c) window.openChal(gid, c.id); else window.openGroupFeed(gid, 'challenge');
 }
 function stopGroupChallenges(gid) {
   if(_chUnsub[gid]) { _chUnsub[gid](); delete _chUnsub[gid]; }
+  chLiveStop(gid);
   delete chByGroup[gid];
   if(_chSheet?.gid === gid && document.getElementById('m-chal')?.classList.contains('open')) cm('m-chal');
   renderChallengeUI();
@@ -15867,6 +16035,7 @@ function chBarHTML(c, st) {
 }
 // Karta výzvy: mode 'grp' (karta skupiny), 'dash' (Domů, s názvem skupiny), 'sheet' (detail bez tlačítka)
 function chCardHTML(gid, c, mode) {
+  if(mode === 'row') return chRowHTML(gid, c);
   const compact = mode === 'dash';
   const members = groupDataOf(gid)?.members || {};
   const st = chStats(c, members);
@@ -15879,10 +16048,25 @@ function chCardHTML(gid, c, mode) {
   const kind = c.kind === 'daily' ? t('ch.kind.daily') : t('ch.kind.sum');
   const head = `<div class="ch-top"><span class="ch-em" aria-hidden="true">${em}</span><div class="ch-tt">
       <div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${compact || mode === 'sheet' ? esc(groupLabel(gid)) + ' · ' : ''}${esc(kind)} · ${esc(chMetaText(c))}</div></div></div>`;
-  const body = head + chBarHTML(c, st) + `<div class="ch-num">${esc(chNumText(c, st))}</div>` + chWhoHTML(gid, c, st) + foot;
-  if(mode === 'sheet') return `<div class="ch-card ch-card--sheet">${body}</div>`;
-  return `<div class="ch-card">${body}
-    <button type="button" class="${joined ? 'btn-s' : 'btn-p'} ch-btn" data-a0="${esc(gid)}" onclick="openChal(this.dataset.a0)">${joined ? tH('ch.contribute') : tH('ch.join')}</button></div>`;
+  const body = head + chBarHTML(c, st) + `<div class="ch-num">${esc(chNumText(c, st))}</div>` + chWhoHTML(gid, c, st)
+    + chTodayHTML(gid, c, mode) + foot + chLiveHTML(gid, c);
+  if(mode === 'sheet') return `<div class="ch-card ch-card--sheet${chCeleCls(c.id)}">${body}</div>`;
+  return `<div class="ch-card${chCeleCls(c.id)}">${body}
+    <button type="button" class="${joined ? 'btn-s' : 'btn-p'} ch-btn" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="openChal(this.dataset.a0,this.dataset.a1)">${joined ? tH('ch.contribute') : tH('ch.join')}</button></div>`;
+}
+// Domů při 2+ výzvách (5.28): další výzvy jako řádek (název, stav, tlačítko), plná karta jen první
+function chRowHTML(gid, c) {
+  const members = groupDataOf(gid)?.members || {};
+  const st = chStats(c, members), today = toDS();
+  const joined = !!c.p?.[CU?.uid] && !!members[CU?.uid];
+  let state = chNumText(c, st);
+  if(c.kind === 'daily' && today >= c.from && today <= c.to) {
+    const ps = chTodayParts(gid, c, today);
+    if(ps.length) state = t('ch.rowToday', {k: ps.filter(u => chPartDays(c, c.p[u]).has(today)).length, n: ps.length});
+  }
+  return `<div class="ch-row${chCeleCls(c.id)}"><span class="ch-em ch-em--s" aria-hidden="true">${esc(c.emoji || (c.kind === 'daily' ? '📅' : '🤝'))}</span>
+    <div class="ch-tt"><div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${esc(groupLabel(gid))} · ${esc(state)}</div></div>
+    <button type="button" class="${joined ? 'btn-s' : 'btn-p'} ch-rbtn" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="openChal(this.dataset.a0,this.dataset.a1)">${joined ? tH('ch.contribute') : tH('ch.join')}</button></div>`;
 }
 // S kým výzvu mám (detail): kdo ze skupiny se ještě nepřidal, nebo pozvánka, když je člověk ve skupině sám
 function chOthersHTML(gid, c) {
@@ -15905,20 +16089,21 @@ function chResultHTML(gid, c) {
 // Sekce v kartě skupiny
 function chGroupHTML(gid) {
   if(!CU || !okFamilyCode(gid)) return '';
-  const {cur, last} = chCurrent(gid);
+  const {curs, lasts} = chCurrent(gid);
   let h = `<div class="ch-h">🤝 ${tH('ch.title')}</div>`;
-  if(cur) h += chCardHTML(gid, cur, 'grp');
-  else h += `<div class="ch-empty">${tH('ch.empty')}</div>
-    <button type="button" class="btn-s ch-btn" data-a0="${esc(gid)}" onclick="openChalNew(this.dataset.a0)">➕ ${tH('ch.new')}</button>`;
-  if(last) h += chResultHTML(gid, last);
+  for(const c of curs) h += chCardHTML(gid, c, 'grp');
+  if(!curs.length) h += `<div class="ch-empty">${tH('ch.empty')}</div>`;
+  if(curs.length < CH_MAX_RUN) h += `<button type="button" class="btn-s ch-btn" data-a0="${esc(gid)}" onclick="openChalNew(this.dataset.a0)">➕ ${tH(curs.length ? 'ch.newMore' : 'ch.new')}</button>`;
+  for(const c of lasts) h += chResultHTML(gid, c);
   return `<div class="ch-box">${h}</div>`;
 }
 // Domů: běžící výzvy ve všech mých skupinách
 function chDashHTML() {
   if(!CU) return '';
-  let h = '';
-  for(const gid of myGroupIds()) { const {cur} = chCurrent(gid); if(cur) h += chCardHTML(gid, cur, 'dash'); }
-  return h ? `<div class="dw ch-dw" style="cursor:default"><div class="dw-head"><div class="dw-title">🤝 ${tH('ch.title')}</div></div>${h}</div>` : (isSimple() ? '' : ctaChHTML()); // jednoduchý režim: bez nabídky skupinové výzvy
+  // Všechny běžící výzvy ze všech skupin, nejbližší konec první; plná karta jen první, další jako řádky (5.28)
+  const all = myGroupIds().flatMap(gid => chCurrent(gid).curs.map(c => [gid, c])).sort((a, b) => a[1].to.localeCompare(b[1].to));
+  const h = all.map(([gid, c], i) => chCardHTML(gid, c, i ? 'row' : 'dash')).join('');
+  return h ? `<div class="dw ch-dw" style="cursor:default"><div class="dw-head"><div class="dw-title">🤝 ${tH('ch.title')}</div></div>${h}${chMoreBtnHTML(all[0][0], 'btn-s ch-btn ch-more')}</div>` : (isSimple() ? '' : ctaChHTML()); // jednoduchý režim: bez nabídky skupinové výzvy
 }
 function renderChallengeUI() {
   document.querySelectorAll('[data-ch-slot]').forEach(el => { el.innerHTML = chGroupHTML(el.dataset.gid); });
@@ -15929,10 +16114,10 @@ function renderChallengeUI() {
 }
 
 // ── Sheet výzvy: detail, přispění, správa; nová výzva ──
-window.openChal = gid => {
+window.openChal = (gid, cid) => {
   if(!myGroupIds().includes(gid)) return;
   const {cur, last} = chCurrent(gid);
-  const c = cur || last;                 // z feedu i na skončenou výzvu (výsledek)
+  const c = (cid && chFind(gid, cid)) || cur || last;   // z feedu i na skončenou výzvu (výsledek)
   if(!c) { window.openChalNew(gid); return; }
   _chSheet = {gid, cid: c.id};
   _chFix = null;
@@ -15985,13 +16170,14 @@ function renderChalSheet() {
     + (over || today > c.to ? '' : chOthersHTML(gid, c))   // po konci se přidat nejde
     + act
     + (manage ? `<div class="ch-manage">${manage}</div>` : '')
-    + `<p class="ch-note">${tH(c.board ? 'ch.privBoard' : 'ch.priv', {g: prof?.gender})}</p>`;
+    + `<p class="ch-note">${tH(c.board ? 'ch.privBoard' : 'ch.priv', {g: prof?.gender})}</p>`
+    + (chFull(gid) ? '' : `<button type="button" class="ch-link ch-more-l" data-a0="${esc(gid)}" onclick="openChalNew(this.dataset.a0)">➕ ${tH('ch.newAnother')}</button>`);
   for(const [i, v, f] of keep) { const el = document.getElementById(i); if(!el) continue; if(v != null) el.value = v; if(f) el.focus(); }
 }
 
 window.openChalNew = gid => {
   if(!myGroupIds().includes(gid)) return;
-  if(chCurrent(gid).cur) { window.openChal(gid); return; }
+  if(chFull(gid)) { toast(t('ch.oneOnly', {n: CH_MAX_RUN})); window.openChal(gid); return; }
   _chSheet = {gid, mode: 'new'};
   const tEl = document.getElementById('chal-title'), bEl = document.getElementById('chal-body');
   if(!tEl || !bEl) return;
@@ -16046,7 +16232,7 @@ function chSweep(gid) {
 }
 window.chCreate = gid => {
   if(!CU || !myGroupIds().includes(gid) || _accDeleting || _accDeleted) return;
-  if(chCurrent(gid).cur) { toast(t('ch.oneOnly')); window.openChal(gid); return; }
+  if(chFull(gid)) { toast(t('ch.oneOnly', {n: CH_MAX_RUN})); window.openChal(gid); return; }
   const val = i => document.getElementById(i)?.value ?? '';
   const kind = document.getElementById('ch-k-daily')?.classList.contains('active') ? 'daily' : 'sum';
   const title = cutName(val('ch-f-title'), 60);
@@ -16108,7 +16294,8 @@ window.chJoin = (gid, cid) => {
   const today = toDS();
   if(today > c.to) { toast(t('ch.over')); return; }   // ráno po konci denní výzvy už jen odškrtnout včerejšek
   const entry = c.kind === 'daily' ? {n: 0, d: [], j: today < c.from ? c.from : today} : {n: 0};
-  updateDoc(chRef(gid, cid), new FieldPath('p', CU.uid), entry).catch(chErr);
+  updateDoc(chRef(gid, cid), new FieldPath('p', CU.uid), entry)
+    .then(() => logGroupActivity(gid, 'challenge', 'add', c.title, 1, {ref: cid + ':' + today + ':j'})).catch(chErr); // 5.28: ostatním „přidal se“
   chApplyLocal(gid, c, entry);
   toast(t('ch.joinedToast'));
 };
@@ -16121,6 +16308,7 @@ window.chAdd = (gid, cid, k) => {
   if(!diff) return;
   updateDoc(chRef(gid, cid), new FieldPath('p', CU.uid, 'n'), increment(diff)).catch(chErr);
   chApplyLocal(gid, c, {n: next});
+  chSumLog(gid, c, diff);
   toast(t(diff > 0 ? 'ch.added' : 'ch.removed', {n: fmtNum(Math.abs(diff)), unit: c.unit}).trim());
 };
 window.chAddInput = (gid, cid) => {
@@ -16150,6 +16338,7 @@ window.chSetTotalSave = (gid, cid) => {
   if(v === cur) { renderChalSheet(); return; }
   updateDoc(chRef(gid, cid), new FieldPath('p', CU.uid, 'n'), v).catch(chErr);
   chApplyLocal(gid, c, {n: v});
+  chSumLog(gid, c, v - cur);
   renderChalSheet();
 };
 // Denní výzva: dnes nebo včera (lokální datum), celý záznam {n, d} najednou (n = počet dní)
@@ -16162,8 +16351,23 @@ window.chDay = (gid, cid, ds) => {
   if(days.has(ds)) days.delete(ds); else days.add(ds);
   const entry = {n: days.size, d: [...days].sort(), j};
   updateDoc(chRef(gid, cid), new FieldPath('p', CU.uid), entry).catch(chErr);
+  const on = days.has(ds);
+  if(ds === today) chDayLog(gid, c, entry, on, today);
   chApplyLocal(gid, c, entry);
 };
+// Příspěvek do součtu (5.28): ostatním „přidal 20“ (val se v bufferu aktivity sčítá); ubrání se nehlásí
+function chSumLog(gid, c, diff) {
+  if(diff > 0) logGroupActivity(gid, 'challenge', 'done', c.title, 1, {ref: c.id + ':' + toDS() + ':s', val: Math.min(diff, CH_ADD_MAX), add: true});
+}
+// Dnešek denní výzvy (5.28): d = splnil, a = splnil jako poslední (všichni dnes); zrušení do 4 s se nezapíše vůbec
+function chDayLog(gid, c, entry, on, today) {
+  const base = c.id + ':' + today + ':';
+  if(!on) { unlogGroupActivity(gid, 'challenge', 'done', c.title, {ref: base + 'd'}); unlogGroupActivity(gid, 'challenge', 'done', c.title, {ref: base + 'a'}); return; }
+  const all = chAllToday(gid, {...c, p: {...c.p, [CU.uid]: entry}}, today);
+  logGroupActivity(gid, 'challenge', 'done', c.title, 1, {ref: base + (all ? 'a' : 'd')});
+  chCelebrateDay(c.id);
+  toast(t(all ? 'ch.allToday' : 'ch.dayDone'));
+}
 window.chLeave = async (gid, cid) => {
   if(!chFind(gid, cid)) return;
   if(!(await lpConfirm(t('ch.leaveConfirm'), {danger: true}))) return;
@@ -17626,7 +17830,7 @@ window.ctaChHide = () => { const s = ctaSlot(); lsSave('lp_cta_ch', Date.now() +
 // Šablona: otevře předvyplněný formulář nové výzvy; spouští až uživatel tlačítkem „Spustit“
 window.ctaChQuick = (gid, id) => {
   if(!ctaGroups().includes(gid) || !CH_PRESETS.some(p => p.id === id)) return;
-  if(chCurrent(gid).cur) { window.openChal(gid); return; }
+  if(chFull(gid)) { window.openChal(gid); return; }
   window.openChalNew(gid);
   window.chPreset(id);
 };
@@ -18148,7 +18352,7 @@ function tgSecHTML(gid, c, first, multi, today) {
   const members = groupDataOf(gid)?.members || {}, me = CU.uid, hid = 'tg-h-' + esc(gid);
   const left = chDaysLeft(c, today);
   const meta = [multi ? groupLabel(gid) : '', today > c.to ? '' : left <= 1 ? t('tog.lastDay') : t('tog.left', {n: left})].filter(Boolean).join(', ');
-  let h = `<section class="tg" aria-labelledby="${hid}"><div class="tg-hd">${first ? `<h2 class="tg-h" id="${hid}">${tH('tog.title')}</h2>` : ''}${meta ? `<span class="tg-meta">${esc(meta)}</span>` : ''}</div>
+  let h = `<section class="tg${chCeleCls(c.id)}" aria-labelledby="${hid}"><div class="tg-hd">${first ? `<h2 class="tg-h" id="${hid}">${tH('tog.title')}</h2>` : ''}${meta ? `<span class="tg-meta">${esc(meta)}</span>` : ''}</div>
     <p class="tg-nm"${first ? '' : ` id="${hid}"`}>${esc(c.title)}</p>`;
   const joined = !!c.p?.[me] && !!members[me];
   if(c.kind === 'daily') {
@@ -18160,8 +18364,13 @@ function tgSecHTML(gid, c, first, multi, today) {
     h += `<p class="tg-st">${tH('tog.today', {done: doneN, n: ps.length})}${st >= 2 ? ' ' + tH('tog.streak', {n: st}) : ''}</p>`;
     if(ps.length) h += `<ul class="tg-who" aria-label="${tH('tog.whoAria')}">${ps.map(u => {
       const name = nm(u), d = isDone(u), init = esc(([...String(mbName(gid, u, name) || name)][0] || '?').toUpperCase());
-      return `<li class="tg-p">${d ? `<span class="tg-badge">${mbTagHTML(u, mbName(gid, u, name) || name)}<i aria-hidden="true">✓</i></span>` : `<span class="tg-wait" aria-hidden="true">${init}</span>`}<span class="tg-pn">${esc(name)}</span><span class="tg-ps">${tH(d ? 'tog.done' : 'tog.wait')}</span></li>`;
+      // 👏 Povzbudit (5.28): u člena, který dnes ještě nesplnil (1× za den na dvojici)
+      const cheer = !d && u !== me && members[me] && c.p?.[me] && CH_UID_RE.test(u) && today >= c.from && today <= c.to
+        ? (chCheered(gid, c.id, u) ? `<span class="ch-cheered">${tH('ch.cheered')}</span>`
+          : `<button type="button" class="ch-cheer ch-cheer--i" aria-label="${esc(t('ch.cheerAria', {name}))}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" data-a2="${esc(u)}" onclick="chCheer(this.dataset.a0,this.dataset.a1,this.dataset.a2)"><span aria-hidden="true">👏</span></button>`) : '';
+      return `<li class="tg-p">${d ? `<span class="tg-badge">${mbTagHTML(u, mbName(gid, u, name) || name)}<i aria-hidden="true">✓</i></span>` : `<span class="tg-wait" aria-hidden="true">${init}</span>`}<span class="tg-pn">${esc(name)}</span><span class="tg-ps">${tH(d ? 'tog.done' : 'tog.wait')}</span>${cheer}</li>`;
     }).join('')}</ul>`;
+    if(ps.length >= 2 && doneN === ps.length) h += `<p class="ch-allday">${tH('ch.allToday')}</p>`;
     if(joined) {
       const on = chPartDays(c, c.p[me]).has(today);
       h += `<button type="button" class="${on ? 'btn-s' : 'btn-p'} tg-btn" aria-pressed="${on}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="tgDay(this.dataset.a0,this.dataset.a1)">${tH(on ? 'tog.marked' : 'tog.mark')}</button>`;
@@ -18169,9 +18378,9 @@ function tgSecHTML(gid, c, first, multi, today) {
   } else {
     const s = chStats(c, members);
     h += `<p class="tg-st">${esc(t('tog.sum', {sum: fmtNum(s.sum), goal: fmtNum(s.goal), unit: c.unit}).trim())}</p>${chBarHTML(c, s)}
-      <button type="button" class="btn-s tg-btn" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="openChal(this.dataset.a0)">${tH(joined ? 'ch.contribute' : 'ch.join')}</button>`;
+      <button type="button" class="btn-s tg-btn" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="openChal(this.dataset.a0,this.dataset.a1)">${tH(joined ? 'ch.contribute' : 'ch.join')}</button>`;
   }
-  return h + '</section>';
+  return h + chLiveHTML(gid, c) + '</section>';
 }
 window.tgDay = (gid, cid) => window.chDay(gid, cid, toDS());
 // Chyba v cizích datech nesmí shodit seznam návyků
@@ -18185,9 +18394,10 @@ function renderTogetherIn() {
   const gids = CU && isClean() ? myGroupIds() : [];
   if(!gids.length) { box.innerHTML = ''; return; }
   const today = toDS(), multi = gids.length > 1;
-  let h = '', first = true;
-  for(const gid of gids) { const {cur} = chCurrent(gid); if(cur) { h += tgSecHTML(gid, cur, first, multi, today); first = false; } }
-  if(!h) { const g = gids.includes(familyId) ? familyId : gids[0]; h = `<button type="button" class="tg-new" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">${tH('tog.new')}</button>`; }
+  let h = '', first = true, g1 = '';
+  for(const gid of gids) for(const c of chCurrent(gid).curs) { h += tgSecHTML(gid, c, first, multi, today); first = false; g1 = g1 || gid; }
+  if(h) h += chMoreBtnHTML(g1, 'tg-new tg-more'); // 5.28.1: další výzva i když 1–2 běží
+  else { const g = gids.includes(familyId) ? familyId : gids[0]; h = `<button type="button" class="tg-new" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">${tH('tog.new')}</button>`; }
   const ae = document.activeElement, fk = ae && box.contains(ae) ? {c: ae.classList.contains('tg-new') ? 'tg-new' : 'tg-btn', a0: ae.dataset?.a0, a1: ae.dataset?.a1} : null;
   box.innerHTML = h;
   if(fk) [...box.querySelectorAll('button.' + fk.c)].find(b => b.dataset.a0 === fk.a0 && b.dataset.a1 === fk.a1)?.focus({preventScroll: true});
@@ -18639,6 +18849,10 @@ function gfWhat(a, gid) {
   const count = Number.isInteger(a.count) && a.count > 0 ? a.count : 1;
   const title = typeof a.title === 'string' ? a.title.trim() : '';
   if(a.module === 'habit' && a.action === 'streak') return t('gf.a.habit.streak', {n: Number.isInteger(a.val) ? a.val : 0}) + (title ? ': ' + title : '');
+  // Výzva naživo (5.28): ref <cid>:<den>:<typ>
+  const chm = a.module === 'challenge' && typeof a.ref === 'string' ? CH_LIVE_RE.exec(a.ref) : null;
+  if(chm && chLiveType(a, chm[1])) return t('gf.a.challenge.' + {j: 'join', d: 'day', a: 'all', s: 'sum'}[chm[3]]) + (title ? ': ' + title : '');
+  if(a.module === 'react' && typeof a.ref === 'string' && a.ref.startsWith('s_chn_')) return t('gf.a.react.cheer', {title});
   if(a.module === 'goal' && a.action === 'progress') return t('gf.a.goal.progress', {n: Number.isInteger(a.val) ? a.val : 0}) + (title ? ': ' + title : '');
   if(a.module === 'react') {
     const ems = String(a.em || '').split(',').map(k => RX_EM[k] || '').join('');
@@ -18669,6 +18883,7 @@ function gfTargetMod(a, items) {
   if(gfIsFeed(a) || gfIsWith(a)) return 'pets';
   if(a.module !== 'react') return a.module;
   const ref = typeof a.ref === 'string' ? a.ref : '';
+  if(ref.startsWith('s_chn_')) return 'challenge'; // povzbuzení k výzvě (5.28)
   if(ref.startsWith('s_g_')) return 'goal';
   if(ref.startsWith('s_n_')) return 'note';
   if(ref.startsWith('s_r_')) return 'recipe';
@@ -18678,6 +18893,9 @@ function gfTargetMod(a, items) {
 // Sdílená poznámka / recept, na kterou záznam odkazuje (sid zrcadla), jinak ''
 function gfItemRef(a, items) {
   const nr = r => typeof r === 'string' && SH_NR_SID_RE.test(r);
+  // Výzva (5.28): cid z ref (holé cid, <cid>:<den>:<typ>, povzbuzení s_chn_<cid>_…)
+  if(a.module === 'challenge' && typeof a.ref === 'string') { const m = /^([A-Za-z0-9]{1,40})(:|$)/.exec(a.ref); return m ? m[1] : ''; }
+  if(a.module === 'react' && typeof a.ref === 'string' && a.ref.startsWith('s_chn_')) { const m = /^s_chn_([A-Za-z0-9]{1,40})_/.exec(a.ref); return m ? m[1] : ''; }
   if(a.module === 'note' || a.module === 'recipe') return nr(a.ref) ? a.ref : '';
   if(a.module !== 'react' || typeof a.ref !== 'string') return '';
   if(a.ref.startsWith('s_')) return nr(a.ref.slice(2)) ? a.ref.slice(2) : '';
@@ -18690,6 +18908,7 @@ function gfItemRef(a, items) {
 // Klepnutí na ikonu řádku: poznámka a recept se otevřou jen ke čtení (vlastní u mě), ostatní moduly jako dřív
 window.gfOpenItem = (m, ref) => {
   if(ref && (m === 'note' || m === 'recipe') && _gf.gid) { window.openSharedItem(_gf.gid, ref); return; }
+  if(m === 'challenge' && _gf.gid) { const gid = _gf.gid; cm('m-grpfeed'); window.openChal(gid, ref || ''); return; }
   window.gfOpenModule(m);
 };
 function renderGroupFeed() {
@@ -18732,7 +18951,8 @@ function renderGroupFeed() {
     const mine = a.uid === CU?.uid;
     const who = mine ? t('gf.you') : (cutName(members[a.uid]?.name, 40) || cutName(a.name, 40) || t('gf.someone'));
     const unread = !mine && a._ts > _gf.prevSeen;
-    const ms = (a.module === 'habit' && a.action === 'streak') || a.module === 'goal' || (a.module === 'challenge' && a.action === 'done');
+    const ms = (a.module === 'habit' && a.action === 'streak') || a.module === 'goal'
+      || (a.module === 'challenge' && a.action === 'done' && !/:[ds]$/.test(String(a.ref || ''))); // krok výzvy není milník (5.28)
     // Pod řádkem návyku a cíle reakce (cíl a_<id>); u vlastního řádku jen souhrn, na sebe reagovat nejde
     const rx = ['habit', 'goal', 'note', 'recipe'].includes(a.module) && a._id
       ? (mine ? rxSumHTML(gid, 'a_' + a._id, a.title || '') : rxBarHTML(gid, 'a_' + a._id, a.uid, a.title || ''))
@@ -18753,9 +18973,10 @@ function captureGrpFeedLink() {
     if(u.searchParams.get('open') !== 'grpfeed') return;
     const gid = String(u.searchParams.get('gid') ?? '').trim().slice(0, 20).toUpperCase();
     const m = String(u.searchParams.get('m') ?? '');
-    ['open','gid','m'].forEach(k => u.searchParams.delete(k));
+    const cid = String(u.searchParams.get('cid') ?? '');
+    ['open','gid','m','cid'].forEach(k => u.searchParams.delete(k));
     history.replaceState(history.state, '', u.pathname + u.search + u.hash);
-    if(okFamilyCode(gid)) _pendingGrpFeed = {gid, m: GA_MODS.includes(m) ? m : null};
+    if(okFamilyCode(gid)) _pendingGrpFeed = {gid, m: GA_MODS.includes(m) ? m : null, cid: /^[A-Za-z0-9]{1,40}$/.test(cid) ? cid : ''};
   } catch(e) {}
 }
 captureGrpFeedLink();
@@ -18764,6 +18985,7 @@ function consumePendingGrpFeed() {
   if(!p || !CU || !prof) return;
   if(!myGroupIds().includes(p.gid)) return; // skupiny se ještě načítají, nebo v ní už nejsem
   _pendingGrpFeed = null;
+  if(p.m === 'challenge') { chOpenFromNotif(p.gid, p.cid || ''); return; } // 5.28: rovnou detail výzvy
   window.openGroupFeed(p.gid, p.m);
 }
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
@@ -18771,7 +18993,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
   if(!d || d.type !== 'OPEN_GRPFEED') return;
   const gid = String(d.gid ?? '').slice(0, 20);
   if(!okFamilyCode(gid)) return;
-  _pendingGrpFeed = {gid, m: GA_MODS.includes(d.module) ? d.module : null};
+  _pendingGrpFeed = {gid, m: GA_MODS.includes(d.module) ? d.module : null, cid: typeof d.cid === 'string' && /^[A-Za-z0-9]{1,40}$/.test(d.cid) ? d.cid : ''};
   if(document.getElementById('app')?.classList.contains('active')) consumePendingGrpFeed();
 });
 
@@ -18857,7 +19079,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 // Výchozí hodnoty musí být stejné jako GROUP_NOTIF_DEFAULTS ve functions/index.js
 const GROUP_NOTIF_DEFAULTS = {shop:'instant', cal:'instant', meal:'evening', check:'evening', pantry:'evening',
   habit:'evening', goal:'evening', react:'instant', challenge:'instant', note:'evening', recipe:'evening', quiet:{from:'22:00', to:'07:00'}, notifyChecked:false, msInstant:true,
-  feed:'rem'};
+  feed:'rem', chalNudge:true};
 const GN_OPTS = ['instant','q15','evening','off'];
 const GN_FEED_OPTS = ['rem','instant','off']; // krmení (5.17): jen místo připomínky / vždy / nikdy
 // Preference s výchozími hodnotami; neplatné hodnoty = výchozí (stejně jako server)
@@ -18871,6 +19093,7 @@ function groupNotifPrefs() {
   gp.notifyChecked = raw.notifyChecked === true;
   gp.msInstant = raw.msInstant !== false; // milníky (série 7/30/100, mezníky cílů) hned i při „Večer“
   gp.feed = GN_FEED_OPTS.includes(raw.feed) ? raw.feed : GROUP_NOTIF_DEFAULTS.feed;
+  gp.chalNudge = raw.chalNudge !== false; // 5.28: večer připomenout výzvu, když ostatní už splnili
   return gp;
 }
 function renderGroupNotifSettings() {
@@ -18894,6 +19117,7 @@ function renderGroupNotifSettings() {
       <div class="seg seg--block" role="radiogroup" aria-labelledby="gn-lbl-feed">${GN_FEED_OPTS.map(v =>
         `<button type="button" class="seg-btn${gp.feed === v ? ' active' : ''}" role="radio" aria-checked="${gp.feed === v}" data-a0="feed" data-a1="${v}" onclick="setGroupNotif(this.dataset.a0,this.dataset.a1)">${tH('gn.pref.feed.' + v)}</button>`).join('')}</div></div>` : ''}
     <label class="gn-check"><input type="checkbox" id="gn-checked"${gp.notifyChecked ? ' checked' : ''} onchange="setGroupNotif('notifyChecked',this.checked)"><span>${tH('gn.checked')}</span></label>
+    ${gp.challenge !== 'off' ? `<label class="gn-check"><input type="checkbox" id="gn-chnudge"${gp.chalNudge ? ' checked' : ''} onchange="setGroupNotif('chalNudge',this.checked)"><span>${tH('gn.chalNudge')}</span></label>` : ''}
     <div class="gf-day">${tH('gn.personal')}</div>
     ${GA_PERSONAL.map(row).join('')}
     <label class="gn-check"><input type="checkbox" id="gn-ms"${gp.msInstant ? ' checked' : ''} onchange="setGroupNotif('msInstant',this.checked)"><span>🎉 ${tH('gn.msInstant')}</span></label>` : '')
@@ -18917,7 +19141,7 @@ function saveGroupNotif(patch) {
   renderGroupNotifSettings();
 }
 window.setGroupNotif = (key, val) => {
-  const ok = (key === 'notifyChecked' || key === 'msInstant') ? typeof val === 'boolean' : key === 'feed' ? GN_FEED_OPTS.includes(val) : (GA_MODS.includes(key) && GN_OPTS.includes(val));
+  const ok = (key === 'notifyChecked' || key === 'msInstant' || key === 'chalNudge') ? typeof val === 'boolean' : key === 'feed' ? GN_FEED_OPTS.includes(val) : (GA_MODS.includes(key) && GN_OPTS.includes(val));
   if(!ok) return;
   saveGroupNotif({[key]: val});
 };

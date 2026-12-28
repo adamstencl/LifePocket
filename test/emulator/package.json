@@ -1,0 +1,15 @@
+{
+  "name": "lifepocket-emulator-tests",
+  "description": "Testy pravidel Firestore a cronu ve Firebase emulátoru (projekt demo-lifepocket, bez ostrých dat)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bash run.sh",
+    "test:e2e": "bash run-e2e.sh"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-sdk-app": "npm:firebase@10.12.0"
+  }
+}
