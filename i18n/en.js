@@ -1211,7 +1211,7 @@ export default {
   'ch.canJoin': 'Can still join: {names}',
   'ch.andMore': 'and {n} more',
   'ch.alone': 'You’re the only one in the group so far. Invite others with the group code.',
-  'ch.board': 'Contributions',
+  'ch.board': 'How much each person did',
   'ch.mine': 'My contribution: {n} {unit}',
   'ch.mineDaily': 'My days: {n} of {days}',
   'ch.doneShort': 'Done! You made it together.',

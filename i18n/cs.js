@@ -1222,7 +1222,7 @@ export default {
   'ch.alone': 'Ve skupině jsi zatím sám. Pozvi ostatní kódem skupiny.',
   'ch.alone#f': 'Ve skupině jsi zatím sama. Pozvi ostatní kódem skupiny.',
   'ch.alone#x': 'Ve skupině zatím nikdo další není. Pozvi ostatní kódem skupiny.',
-  'ch.board': 'Příspěvky',
+  'ch.board': 'Kolik kdo splnil',
   'ch.mine': 'Můj příspěvek: {n} {unit}',
   'ch.mineDaily': 'Moje dny: {n} z {days}',
   'ch.doneShort': 'Splněno! Dali jste to spolu.',
