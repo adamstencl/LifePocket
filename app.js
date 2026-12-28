@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28';
+const APP_VERSION = '5.28.1';
 const CHANGELOG = [
+  { v:'5.28.1', items:[
+    '➕ Tlačítko Další výzva je teď i na Domů, v Návycích a v detailu výzvy'
+  ], en:[
+    '➕ The Another challenge button is now also on Home, in Habits and in the challenge detail'
+  ]},
   { v:'5.28', items:[
     '🤝 Společné výzvy jsou živější: u výzvy vidíš, co se v ní děje (kdo se přidal, kdo splnil a kdy), a u denní výzvy, kdo už má dnešek hotový',
     '👏 Kdo dnes ještě nesplnil, toho můžeš jedním klepnutím povzbudit. Když to dáte všichni, appka to oslaví',
@@ -15828,6 +15833,18 @@ function chCurrent(gid) {
   return {cur: curs[0] || null, curs, last: lasts[0] || null, lasts};
 }
 const chFull = gid => chCurrent(gid).curs.length >= CH_MAX_RUN;
+// Skupina pro „Další výzva“ (5.28.1): načtená, s volným místem; přednost má zadaná, pak hlavní skupina
+function chNewGid(prefer) {
+  const gids = myGroupIds().filter(g => Array.isArray(chByGroup[g]) && !chFull(g));
+  return gids.includes(prefer) ? prefer : gids.includes(familyId) ? familyId : gids[0] || '';
+}
+// Sekundární tlačítko „➕ Další výzva“ (při více skupinách s názvem skupiny); při plné skupině nic
+function chMoreBtnHTML(prefer, cls) {
+  const g = chNewGid(prefer);
+  if(!g) return '';
+  const lbl = t('ch.newMore') + (myGroupIds().length > 1 ? ' · ' + groupLabel(g) : '');
+  return `<button type="button" class="${cls}" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">➕ ${esc(lbl)}</button>`;
+}
 function chCanManage(gid, c) {
   const m = groupDataOf(gid)?.members?.[CU?.uid];
   return !!m && (c.by === CU.uid || m.role === 'admin');
@@ -16086,7 +16103,7 @@ function chDashHTML() {
   // Všechny běžící výzvy ze všech skupin, nejbližší konec první; plná karta jen první, další jako řádky (5.28)
   const all = myGroupIds().flatMap(gid => chCurrent(gid).curs.map(c => [gid, c])).sort((a, b) => a[1].to.localeCompare(b[1].to));
   const h = all.map(([gid, c], i) => chCardHTML(gid, c, i ? 'row' : 'dash')).join('');
-  return h ? `<div class="dw ch-dw" style="cursor:default"><div class="dw-head"><div class="dw-title">🤝 ${tH('ch.title')}</div></div>${h}</div>` : (isSimple() ? '' : ctaChHTML()); // jednoduchý režim: bez nabídky skupinové výzvy
+  return h ? `<div class="dw ch-dw" style="cursor:default"><div class="dw-head"><div class="dw-title">🤝 ${tH('ch.title')}</div></div>${h}${chMoreBtnHTML(all[0][0], 'btn-s ch-btn ch-more')}</div>` : (isSimple() ? '' : ctaChHTML()); // jednoduchý režim: bez nabídky skupinové výzvy
 }
 function renderChallengeUI() {
   document.querySelectorAll('[data-ch-slot]').forEach(el => { el.innerHTML = chGroupHTML(el.dataset.gid); });
@@ -16153,7 +16170,8 @@ function renderChalSheet() {
     + (over || today > c.to ? '' : chOthersHTML(gid, c))   // po konci se přidat nejde
     + act
     + (manage ? `<div class="ch-manage">${manage}</div>` : '')
-    + `<p class="ch-note">${tH(c.board ? 'ch.privBoard' : 'ch.priv', {g: prof?.gender})}</p>`;
+    + `<p class="ch-note">${tH(c.board ? 'ch.privBoard' : 'ch.priv', {g: prof?.gender})}</p>`
+    + (chFull(gid) ? '' : `<button type="button" class="ch-link ch-more-l" data-a0="${esc(gid)}" onclick="openChalNew(this.dataset.a0)">➕ ${tH('ch.newAnother')}</button>`);
   for(const [i, v, f] of keep) { const el = document.getElementById(i); if(!el) continue; if(v != null) el.value = v; if(f) el.focus(); }
 }
 
@@ -18376,9 +18394,10 @@ function renderTogetherIn() {
   const gids = CU && isClean() ? myGroupIds() : [];
   if(!gids.length) { box.innerHTML = ''; return; }
   const today = toDS(), multi = gids.length > 1;
-  let h = '', first = true;
-  for(const gid of gids) for(const c of chCurrent(gid).curs) { h += tgSecHTML(gid, c, first, multi, today); first = false; }
-  if(!h) { const g = gids.includes(familyId) ? familyId : gids[0]; h = `<button type="button" class="tg-new" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">${tH('tog.new')}</button>`; }
+  let h = '', first = true, g1 = '';
+  for(const gid of gids) for(const c of chCurrent(gid).curs) { h += tgSecHTML(gid, c, first, multi, today); first = false; g1 = g1 || gid; }
+  if(h) h += chMoreBtnHTML(g1, 'tg-new tg-more'); // 5.28.1: další výzva i když 1–2 běží
+  else { const g = gids.includes(familyId) ? familyId : gids[0]; h = `<button type="button" class="tg-new" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">${tH('tog.new')}</button>`; }
   const ae = document.activeElement, fk = ae && box.contains(ae) ? {c: ae.classList.contains('tg-new') ? 'tg-new' : 'tg-btn', a0: ae.dataset?.a0, a1: ae.dataset?.a1} : null;
   box.innerHTML = h;
   if(fk) [...box.querySelectorAll('button.' + fk.c)].find(b => b.dataset.a0 === fk.a0 && b.dataset.a1 === fk.a1)?.focus({preventScroll: true});

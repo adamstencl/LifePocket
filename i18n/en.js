@@ -1254,6 +1254,7 @@ export default {
   'gf.a.challenge.sum': '➕ Challenge contribution',
   'gf.a.react.cheer': '👏 Cheer for the challenge “{title}”',
   'ch.newMore': 'Another challenge',
+  'ch.newAnother': 'Start another challenge',
   'ch.live.aria': 'What’s happening in the challenge',
   'ch.live.new': '{name} started the challenge',
   'ch.live.join': '{name} joined',

@@ -2411,6 +2411,8 @@ label.sc-tog{cursor:pointer;min-height:48px}
 .ch-res{font-size:14px;color:var(--text2);margin-top:8px;line-height:1.4;overflow-wrap:anywhere}
 .ch-dw .ch-card{background:var(--card2)}
 .ch-dw .ch-card:last-child{margin-bottom:0}
+.ch-dw .ch-more{margin-top:12px}
+.ch-more-l{display:block;margin-top:6px}
 .ch-note{font-size:13px;color:var(--text3);line-height:1.45;margin:10px 0 0}
 .ch-big{width:100%;min-height:48px;margin-top:10px}
 .ch-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}

@@ -1271,6 +1271,7 @@ export default {
   'gf.a.challenge.sum': '➕ Příspěvek do výzvy',
   'gf.a.react.cheer': '👏 Povzbuzení k výzvě „{title}“',
   'ch.newMore': 'Další výzva',
+  'ch.newAnother': 'Založit další výzvu',
   'ch.live.aria': 'Co se ve výzvě děje',
   'ch.live.new': '{name} založil výzvu', 'ch.live.new#f': '{name} založila výzvu',
   'ch.live.join': '{name} se přidal', 'ch.live.join#f': '{name} se přidala',
