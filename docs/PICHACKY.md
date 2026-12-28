@@ -22,7 +22,7 @@ Samostatná malá PWA na odpracované hodiny, postavená v chatu na claude.ai (1
 | `pichacky/index.html` | Celá appka v jednom souboru (HTML, CSS, JS), bez SDK, jen `fetch` na funkci. |
 | `pichacky/sw.js` | Vlastní service worker se scope `/pichacky/`, cache-first s obnovou na pozadí, `CACHE=PRE+'v8'` (v `FILES` i písma z `fonts/`). Při změně souborů Píchaček zvednout verzi. Obsluhuje `push` (připomínky ze serveru, `data.url` jen `/pichacky…` a nikdy `#pichnout`) a `notificationclick` (otevře nebo zaměří `data.url`, otevřenému oknu pošle `postMessage({url})`). |
 | `pichacky/manifest.webmanifest` | `id`, `start_url`, `scope` = `/pichacky/`. Nikdy nepoužívat `"id":"./"`: id se počítá od kořene domény a koliduje s LifePocketem (`id:"/"`), Android pak chce LifePocket nahradit. |
-| `pichacky/qrcode.js`, `pichacky/fonts/`, ikony | Knihovna qrcode-generator; písma Barlow 400/600/700 a Barlow Condensed 600/700 (latin + latin-ext, woff2 z npm `@fontsource/barlow` a `@fontsource/barlow-condensed` 5.3.1, licence `fonts/OFL.txt`). Staré `|
+| `pichacky/qrcode.js`, `pichacky/fonts/`, ikony | Knihovna qrcode-generator; písma Barlow 400/600/700 a Barlow Condensed 600/700 (latin + latin-ext, woff2 z npm `@fontsource/barlow` a `@fontsource/barlow-condensed` 5.3.1, licence `fonts/OFL.txt`). |
 | `pichacky-sprava/index.html` | Stránka správce, jeden soubor, bez service workeru, `noindex`. Písma (`/pichacky/fonts/`) a `qrcode.js` bere z `/pichacky/`. |
 | `pichacky-provoz/index.html` | Přehled provozovatele (akce `provoz`), jeden soubor, bez service workeru, `noindex`, písma z `/pichacky/fonts/`. |
 | `functions/pichacky.js` | Server: `createHandler(db, deps)`, testovatelný v node s falešnou DB. |
