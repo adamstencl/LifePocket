@@ -1002,6 +1002,61 @@ function pragueMs(hhmm) {
         await runCron(at + 60000);
         check('šťouchnutí jen jednou za den', sent.slice(n4).filter(m => /Spánek/.test(pushTxt(m))).length === 0, J(sent.slice(n4).map(pushTxt)));
       } else note('19:31 Praha už dnes proběhlo – šťouchnutí netestováno');
+      // Tlačítko výzvy na Domů (5.28.6), až po kontrolách cronu (Adamovo přidání by změnilo texty upozornění):
+      // Adam má denní splněnou (d1, řádek), denní nesplněnou (3. výzva, plná karta) a součtovou (řádek)
+      // Jana a Petr si d1 odškrtnou zpět → v řádku d1 je 👏 (víc lidí → detail), po Petrově splnění 👏 rovnou Janě
+      for(const u of [jana, petr]) await u.ev(`chDay(${gq()}, ${J(C.daily)}, toDS())`);
+      await adam.ev(`chJoin(${gq()}, ${J(C.third)})`);
+      await waitEv(adam, `!!chFind(${gq()}, ${J(C.third)})?.p?.adam`);
+      await adam.ev(`cm('m-chal'); sp('dashboard'); renderChallengeUI()`);
+      await sleep(300);
+      const dh0 = await adam.ev(`document.getElementById('ch-dash')?.innerHTML||''`);
+      const btnOf = (h, cid) => (h.match(new RegExp('<button[^>]*data-a1="' + cid + '"[^>]*>[^<]*</button>', 'g')) || []).join(' ');
+      check('Domů: nikde „Přispět"', !/Přispět/.test(dh0), dh0.slice(0, 200));
+      check('Domů: nesplněná denní = „Splnit dnešek" (chDay, primární)', /btn-p[^>]*onclick="chDay[^>]*>Splnit dnešek</.test(btnOf(dh0, C.third)), btnOf(dh0, C.third));
+      check('Domů: splněná denní (řádek) = tlumené „✓ Splněno", otevře detail', /btn-s[^"]*ch-btn--done[^>]*aria-pressed="true"[^>]*openChal[^>]*>✓ Splněno</.test(btnOf(dh0, C.daily)), btnOf(dh0, C.daily));
+      check('Domů: součtová = „Přidat" (otevře detail)', /openChal[^>]*>➕ Přidat</.test(btnOf(dh0, C.sum)), btnOf(dh0, C.sum));
+      const cheerOf = (h, cid) => (h.match(new RegExp('<button[^>]*ch-rcheer[^>]*data-a1="' + cid + '"[^>]*>', 'g')) || []).join(' ');
+      check('Domů, plná karta (dash): řádek „Dnes" s 👏 u Lenky', /ch-today/.test(dh0) && /data-a2="lenka"[^>]*onclick="chCheer/.test(dh0.slice(0, dh0.indexOf('ch-row'))), dh0.slice(0, 600));
+      const okW = await waitEv(adam, `(()=>{const p=chFind(${gq()}, ${J(C.daily)})?.p; return !p?.jana?.d?.includes(toDS()) && !p?.petr?.d?.includes(toDS())})()`);
+      await adam.ev(`renderChallengeUI()`);
+      const dhW = await adam.ev(`document.getElementById('ch-dash')?.innerHTML||''`);
+      check('řádek d1: Jana a Petr nesplnili → 👏 „Povzbudit ostatní" otevře detail', okW && /aria-label="Povzbudit ostatní"[^>]*openChal/.test(cheerOf(dhW, C.daily)), cheerOf(dhW, C.daily));
+      await petr.ev(`chDay(${gq()}, ${J(C.daily)}, toDS())`);
+      await waitEv(adam, `chFind(${gq()}, ${J(C.daily)})?.p?.petr?.d?.includes(toDS())`);
+      await adam.ev(`renderChallengeUI()`);
+      const dh = await adam.ev(`document.getElementById('ch-dash')?.innerHTML||''`);
+      const shots = async tag => {
+        for(const st of ['clean', 'modern']) for(const w of [390, 320]) {
+          await adam.ev(`applyStyle(${J(st)}, {silent: true, local: true}); renderChallengeUI()`);
+          await adam.page.setViewportSize({width: w, height: 844});
+          await sleep(300);
+          note(`snímek ${tag}/${st}/${w}: ` + J(await adam.ev(`(()=>{const d=document.getElementById('ch-dash'); if(!d) return 'ch-dash chybí, aktivní stránka ' + (document.querySelector('.page.active')?.id||'?'); const r=d.getBoundingClientRect(); return {len: d.innerHTML.length, top: Math.round(r.top), h: Math.round(r.height), sy: scrollY}})()`)));
+          await adam.page.locator('#ch-dash').scrollIntoViewIfNeeded().catch(() => {});
+          await sleep(200);
+          await shot(adam, `vyzvy-${tag}-${st}-${w}`);
+        }
+        await adam.page.setViewportSize({width: 390, height: 844});
+      };
+      check('řádek d1: nesplnila jen Jana → 👏 povzbudí rovnou (chCheer)', /aria-label="Povzbudit: Jana"[^>]*onclick="chCheer/.test(cheerOf(dh, C.daily)), cheerOf(dh, C.daily));
+      await shots('pred');
+      await adam.page.click(`#ch-dash button.ch-rcheer[data-a1="${C.daily}"]`);
+      const rxT = await adam.ev(`chCheerTarget(${J(C.daily)}, toDS(), 'jana')`);
+      const rxOk = await waitFor(async () => (await db.doc(`families/${G}/reactions/${rxT}_adam_clap`).get()).exists);
+      check('👏 z řádku na Domů zapíše reakci (Adam → Jana)', rxOk, rxT);
+      await adam.ev(`renderChallengeUI()`);
+      check('po povzbuzení ikona v řádku zmizí', !cheerOf(await adam.ev(`document.getElementById('ch-dash')?.innerHTML||''`), C.daily));
+      await adam.clearToasts();
+      await adam.page.click(`#ch-dash button[data-a1="${C.third}"][onclick^="chDay"]`);
+      const dOk = await waitEv(adam, `chFind(${gq()}, ${J(C.third)})?.p?.adam?.d?.includes(toDS())`);
+      await sleep(600);
+      const ad3 = (await db.doc(`families/${G}/challenges/${C.third}`).get()).data().p.adam;
+      check('Splnit dnešek na Domů: den zapsaný v DB', dOk && ad3?.d?.includes(TODAY) && ad3.n === 1, J(ad3));
+      const dh2 = await adam.ev(`document.getElementById('ch-dash')?.innerHTML||''`);
+      check('po Splnit dnešek: „✓ Dnes splněno" (tlumené, aria-pressed, otevře detail)', /btn-s[^"]*ch-btn--done[^>]*aria-pressed="true"[^>]*openChal[^>]*>✓ Dnes splněno</.test(btnOf(dh2, C.third)), btnOf(dh2, C.third));
+      check('po Splnit dnešek: toast', (await adam.toasts()).some(t => /splněn|všichni/i.test(t)), J(await adam.toasts()));
+      await shots('po');
+      await adam.ev(`applyStyle('home', {silent: true, local: true})`);
     });
 
     // ───────────────────────── 9. Odchod a smazání účtu ─────────────────────────
