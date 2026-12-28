@@ -21473,7 +21473,8 @@ window.deleteChecklist = async function(id) {
     await deleteDoc(doc(db,'users',CU.uid,'checklists',id));
   } else if (isFamilyList) {
     if (!fid) return;
-    await deleteDoc(doc(db,'families',fid,'checklists',id));
+    try { await deleteDoc(doc(db,'families',fid,'checklists',id)); }
+    catch(err) { toast('⚠️ '+userErr(err,'seznam')); return; }
     logGroupActivity(fid, 'check', 'del', list?.name || '');
   } else {
     await deleteDoc(doc(db,'users',CU.uid,'checklists',id));
