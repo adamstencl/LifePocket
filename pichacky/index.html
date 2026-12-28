@@ -327,7 +327,7 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
   <form id="tym" novalidate hidden><h2 id="tT" tabindex="-1"></h2><p id="tS"></p>
     <div id="tB" hidden><ul><li>Opravovat znamená i doplnit nebo smazat. Upravený záznam má značku „opravil správce“.</li>
       <li>Starší záznamy ani tvůj PIN neuvidí. Ostatní kolegové neuvidí nic.</li><li id="tD"></li></ul>
-    <label>Tvoje jméno<input id="tJ" type="text" maxlength="40" autocomplete="name"></label></div>
+    <label>Tvoje jméno<input id="tJ" type="text" maxlength="120" autocomplete="name"></label></div>
     <p id="tP" role="status"></p>
     <div class="acts"><button id="tGo" class="full" hidden>Připojit</button><button type="button" id="tNe">Teď ne</button></div></form>
   <div id="ucet" hidden><button type="button" id="zpet" class="ico">Zpět</button><h2 id="uT"></h2>
@@ -335,7 +335,7 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
       <div class="acts"><button type="button" id="opustit" hidden>Opustit tým</button><button type="button" id="kodem" hidden>Připojit se kódem</button></div>
       <div id="odchod" hidden><p id="odT"></p><p id="odP" role="status"></p>
         <div class="acts"><button type="button" id="opravdu">Opravdu opustit</button><button type="button" id="zustat">Zůstat</button></div></div>
-      <form id="kodF" novalidate hidden><label>Kód pozvánky<input id="kod" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <form id="kodF" novalidate hidden><label>Kód nebo odkaz pozvánky<input id="kod" type="text" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
         <p id="kodP" role="status"></p><button id="kodGo" class="full">Pokračovat</button></form></div>
     <form id="pinF" class="karta" novalidate><h3>Změna PINu</h3><input type="text" id="uNum" autocomplete="username" hidden>
       <label>Nový PIN<input id="novy" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
@@ -450,6 +450,7 @@ dialog h2{font-size:22px}#dT:focus-visible,#jakT:focus-visible{outline:0}
 </script>
 
 <script src="qrcode.js"></script>
+<script src="sifra.js"></script>
 <script>
 {
 const SCAN='#pichnout', LINK=new URL('./',location.href).href.split('#')[0]+SCAN, KEY='pichacky-zaznamy-', ME='pichacky-cislo';
@@ -1020,7 +1021,7 @@ $('odhlas').onclick=async()=>{
   if(!zbyva)await api({a:'odhlas',cislo:n,klic:k}).catch(()=>{});
   busy=false;$('odhlas').disabled=false;
   if(zbyva){ucet(klic()?'Odhlásit zatím nejde. Část záznamů ještě není v databázi a ztratila by se. Zkus to s připojením.':'');return flush()}
-  pushVyp(n,false);const q=skeny();smaz(n);odloz(q,n);localStorage.removeItem(ME);me='';fresh=false;rows=[];ceka=0;$('who').hidden=true;say('');reg();
+  pushVyp(n,false);const q=skeny();smaz(n);odloz(q,n);zapomenTk();localStorage.removeItem(ME);me='';fresh=false;rows=[];ceka=0;$('who').hidden=true;say('');reg();
 };
 
 /* smazání profilu: s platným klíčem na serveru (PIN), jinak jen data v telefonu; obojí až po druhém potvrzení */
@@ -1035,7 +1036,7 @@ $('smazat').onclick=()=>{
 $('smNe').onclick=()=>{$('smazF').hidden=true;$('smazat').hidden=false;$('smazat').focus()};
 /* po smazání: pryč i data čísla v telefonu včetně čekajících skenů, zpět na úvod */
 function smazano(n,text){
-  pushVyp(n,false);smaz(n);if(localStorage.getItem(ME)===n)localStorage.removeItem(ME);
+  pushVyp(n,false);smaz(n);zapomenTk();if(localStorage.getItem(ME)===n)localStorage.removeItem(ME);
   if(me!==n)return;
   me='';fresh=false;rows=[];ceka=0;pend=null;$('who').hidden=true;say('');reg();$('regP').textContent=text;
 }
@@ -1058,70 +1059,109 @@ $('smazF').onsubmit=async e=>{
 };
 
 /* tým: pozvánka z adresy nebo opsaný kód → náhled → souhlas; s měřením nesouvisí, chyba serveru zůstane jen v tomhle bloku
-   pozv = kód z odkazu, čeká na souhlas; nabidka = {kod, nazev, spravci, od} právě ukázaná; dotaz = pořadí, starší odpověď se zahodí */
-const POZV='pichacky-pozvanka', KOD=/^[A-HJKMNP-Z2-9]{8}$/, POZV_REG='Pozvánka do týmu je uložená. Nejdřív zadej číslo a PIN.', POZV_VADNA='Odkaz na pozvánku není celý. Řekni si správci o nový.', TYM_OFF='Nejde se připojit. Zkus to znovu.';
-let pozv='', nabidka=null, tymMuj=null, dotaz=0;
-const setPozv=k=>{pozv=k;try{k?localStorage.setItem(POZV,k):localStorage.removeItem(POZV)}catch{}};
+   pozv = kód z odkazu, čeká na souhlas; pozvK = klíč týmu z odkazu #tym-KOD.KLIC (fragment, k serveru nejde);
+   nabidka = {kod, klic, tid, nazev, spravci, od} právě ukázaná (čitelně); dotaz = pořadí, starší odpověď se zahodí.
+   Název týmu, jména a telefon jsou zašifrované klíčem týmu (sifra.js), vázané na tid (název) a pseudonym člena (jméno, tel; server ho
+   vrací v ja a spravciId); klíč je jen v odkazu a v localStorage pichacky-tk-<tid>, uloží se až po připojení nebo ověřený kontrolou */
+const POZV='pichacky-pozvanka', TK='pichacky-tk-', KOD=/^[A-HJKMNP-Z2-9]{8}$/, POZV_REG='Pozvánka do týmu je uložená. Nejdřív zadej číslo a PIN.', POZV_VADNA='Odkaz na pozvánku není celý. Řekni si správci o nový.', TYM_OFF='Nejde se připojit. Zkus to znovu.';
+const BEZ_KLICE='Samotný kód nestačí, jména v týmu jsou zašifrovaná. Otevři odkaz z pozvánky, nebo naskenuj QR kód od správce.';
+let pozv='', pozvK='', nabidka=null, tymMuj=null, dotaz=0;
+const setPozv=(k,klic='')=>{pozv=k;pozvK=k?klic:'';try{k?localStorage.setItem(POZV,k+(pozvK?'.'+pozvK:'')):localStorage.removeItem(POZV)}catch{}};
+const tk=tid=>{try{const k=localStorage.getItem(TK+tid);return Sifra.platny(k)?k:''}catch{return''}};
+const ulozTk=(tid,k)=>{try{localStorage.setItem(TK+tid,k)}catch{}};
+/* klíč z odkazu jen když sedí kontrola týmu (druhý telefon člena, ztracená odpověď na připojení) */
+const ulozOvereny=async(tid,k,kontrola)=>{if(k&&Sifra.platny(k)&&typeof kontrola==='string'&&await Sifra.kontrola(k)===kontrola)ulozTk(tid,k)};
+/* klíče týmů a příznaky kódu pro obnovy pryč (odhlášení, smazání profilu); sdílí je i správa na stejné doméně */
+const zapomenTk=()=>{try{for(const k of Object.keys(localStorage))if(k.startsWith(TK)||k.startsWith('pichacky-obnova-'))localStorage.removeItem(k)}catch{}};
+/* šifrované pole → text; '' = bez klíče nebo nejde přečíst (i šifra jiného člena) */
+const odkryj=async(k,x,druh,id)=>k&&await Sifra.desifruj(k,x,druh,id)||'';
+const odhal=async(t,k)=>({...t,nazev:await odkryj(k,t.nazev,'nazev',t.tid),jmeno:await odkryj(k,t.jmeno,'jmeno',t.ja),
+  spravci:Array.isArray(t.spravci)?await Promise.all(t.spravci.map((x,i)=>odkryj(k,x,'jmeno',t.spravciId?.[i]))):t.spravci});
+const vTymu=n=>n?' '+n:'';
 const zavriNa=(text,label,fn)=>{show('');draw();if(text)say(text,label,fn)};
 const datum=(t,o)=>loc(t,{timeZone:'Europe/Prague',...o});
-const spravci=(s,jeden,vic)=>s.length>1?'Správci '+s.slice(0,-1).join(', ')+' a '+s.at(-1)+' '+vic:'Správce '+s[0]+' '+jeden;
+/* jména správců; bez klíče (prázdná jména) jen „Správce“ / „Správci“ */
+const spravci=(s,jeden,vic)=>s.some(x=>!x)?(s.length>1?'Správci '+vic:'Správce '+jeden):s.length>1?'Správci '+s.slice(0,-1).join(', ')+' a '+s.at(-1)+' '+vic:'Správce '+s[0]+' '+jeden;
 const vidiOd=t=>spravci(t.spravci,'vidí','vidí')+' tvoje hodiny od '+datum(t.od,{day:'numeric',month:'numeric'});
 const tymOk=t=>!!t&&typeof t.nazev==='string'&&Array.isArray(t.spravci)&&t.od>0;
 async function tymApi(a,o){
   const n=me,k=klic(),r=await api({a,cislo:n,klic:k,...o}).catch(()=>({st:0}));
   if(r.st===401&&klic(n)===k){localStorage.setItem(KLIC+n,'');hero()}
+  if(r.st===409&&typeof r.nazev==='string')r.nazev=await odkryj(tk(r.tid),r.nazev,'nazev',r.tid); /* „už jsi v týmu …“ */
   return r;
 }
 /* proč se připojit nejde; '' = server nebo připojení */
 const tymNe=r=>r.st===404?'Pozvánka už neplatí. Řekni si správci o novou.':r.st===429?'Moc pokusů. Zkus to za hodinu.':r.st!==409?''
-  :r.plny?'Tým je plný. Řekni to správci.':r.bezSpravce?'Tým teď nemá správce, připojit se nejde.':'Už jsi v týmu '+r.nazev+'. Nejdřív ho opusť, pak pozvánku otevři znovu.';
+  :r.plny?'Tým je plný. Řekni to správci.':r.bezSpravce?'Tým teď nemá správce, připojit se nejde.':'Už jsi v '+(r.nazev?'týmu '+r.nazev:'jiném týmu')+'. Nejdřív ho opusť, pak pozvánku otevři znovu.';
 const konci=r=>r.st===404||r.st===409&&!r.plny; /* kód už k ničemu není */
-/* #tym-KOD v adrese: kód hned uložit a adresu přepsat; vrací 'ok', 'vadna' nebo '' */
+/* #tym-KOD.KLIC v adrese (starší odkaz jen #tym-KOD): hned uložit a adresu přepsat; vrací 'ok', 'vadna' nebo '' */
 function zAdresy(){
   if(!/^#tym-/i.test(location.hash))return'';
-  const k=(/^#tym-([a-z0-9]{8})(?![a-z0-9])/i.exec(location.hash)?.[1]||'').toUpperCase(),ok=KOD.test(k);
-  if(ok)setPozv(k);naPrehled();return ok?'ok':'vadna';
+  const m=/^#tym-([a-z0-9]{8})(?:\.([A-Za-z0-9_-]{43}))?(?![A-Za-z0-9_.-])/i.exec(location.hash),k=(m?.[1]||'').toUpperCase(),ok=KOD.test(k)&&(!m[2]||!window.Sifra||Sifra.platny(m[2])); /* sifra.js se offline nemusela načíst, měření to nesmí zastavit */
+  if(ok)setPozv(k,m[2]||'');naPrehled();return ok?'ok':'vadna';
+}
+/* náhled → nabídka: klíč z odkazu, nebo uložený z dřívějška, ověřený kontrolou týmu; jinak text, proč ne */
+async function sKlicem(kod,klic,r){
+  const k=klic||tk(r.tid);
+  if(!k)return BEZ_KLICE;
+  if(typeof r.kontrola!=='string'||await Sifra.kontrola(k)!==r.kontrola)return klic?POZV_VADNA:BEZ_KLICE;
+  return{...await odhal(r,k),kod,klic:k};
 }
 const pozvi=()=>klic()?souhlas():reg();
 async function souhlas(){
-  const q=++dotaz,kod=pozv;
+  const q=++dotaz,kod=pozv,klic=pozvK;
   show('tym');$('tT').textContent='Pozvánka do týmu';$('tS').textContent='Načítám…';$('tP').textContent='';$('tB').hidden=$('tGo').hidden=true;$('tT').focus();
   const r=await tymApi('tym-nahled',{kod});
   if(q!==dotaz||scr!=='tym')return;
   if(r.st===401)return reg();
-  if(r.st===200&&tymOk(r)&&!r.muj)return nabidni(kod,r);
+  if(r.st===200&&tymOk(r)&&!r.muj){
+    const n=await sKlicem(kod,klic,r).catch(()=>TYM_OFF);
+    if(q!==dotaz||scr!=='tym')return;
+    if(typeof n!=='string')return nabidni(n);
+    if(n!==TYM_OFF)setPozv('');
+    return zavriNa(n);
+  }
+  if(r.muj)await ulozOvereny(r.tid,klic,r.kontrola).catch(()=>{}); /* druhý telefon člena: klíč z odkazu se hodí */
   if(r.muj||konci(r))setPozv('');
-  const t=r.muj?'V týmu '+r.nazev+' už jsi.':tymNe(r);
+  const t=r.muj?'V týmu'+vTymu(await odkryj(tk(r.tid),r.nazev,'nazev',r.tid))+' už jsi.':tymNe(r);
+  if(q!==dotaz||scr!=='tym')return;
   t?zavriNa(t):zavriNa('Pozvánka do týmu počká na připojení.','Zkusit znovu',()=>{if(pozv)pozvi()});
 }
-function nabidni(kod,r){
-  const s=r.spravci,rok=o=>datum(o,{year:'numeric'});nabidka={...r,kod};
+function nabidni(r){
+  const s=r.spravci,rok=o=>datum(o,{year:'numeric'});nabidka=r;
   if(scr!=='tym')show('tym');
-  $('tT').textContent='Připojit se k týmu '+r.nazev+'?';
+  $('tT').textContent='Připojit se k týmu'+vTymu(r.nazev)+'?';
   $('tS').textContent=spravci(s,'uvidí','uvidí')+' tvoje záznamy od '+datum(r.od,{day:'numeric',month:'long',...(rok(r.od)!==rok(Date.now())&&{year:'numeric'})})+' a '+(s.length>1?'můžou':'může')+' je opravovat.';
   $('tD').textContent='Odejít můžeš kdykoli. Co zapíšeš do odchodu, '+(s.length>1?'správci uvidí':'správce uvidí')+' dál.';
   $('tP').textContent='';$('tB').hidden=$('tGo').hidden=false;$('tT').focus();
 }
 $('tym').onsubmit=async e=>{
-  e.preventDefault();const z=nabidka,jmeno=$('tJ').value.trim(),msg=t=>{$('tP').textContent=t};
+  e.preventDefault();const z=nabidka,jmeno=window.Sifra?Sifra.cisti($('tJ').value,40):'',msg=t=>{$('tP').textContent=t};
   if(jede||!z||$('tGo').hidden)return;
-  if(!jmeno){msg('Napiš jméno, ať správce ví, kdo jsi.');return $('tJ').focus()}
+  if(!window.Sifra)return msg(TYM_OFF);
+  if(!$('tJ').value.trim()){msg('Napiš jméno, ať správce ví, kdo jsi.');return $('tJ').focus()}
+  if(!jmeno){msg('Tohle jméno nejde použít. Napiš ho jinak.');return $('tJ').focus()}
   jede=$('tGo').disabled=true;msg('Připojuji…');
-  const r=await tymApi('tym-pripoj',{kod:z.kod,jmeno}),ok=r.st===200;
+  /* jméno a telefon jen zašifrované, vázané na vlastní pseudonym z náhledu; klíč se uloží až po připojení
+     (ztracená odpověď: pozvánka s klíčem zůstane a další náhled vrátí muj, klíč se pak uloží ověřený) */
+  const sif=await Promise.all([Sifra.zasifruj(z.klic,jmeno,'jmeno',z.ja),Sifra.zasifruj(z.klic,me,'tel',z.ja)]).catch(()=>null);
+  const r=sif?await tymApi('tym-pripoj',{kod:z.kod,jmeno:sif[0],tel:sif[1]}):{st:0},ok=r.st===200;
+  if(ok)ulozTk(z.tid,z.klic);
   jede=$('tGo').disabled=false;
   if((ok||konci(r))&&pozv===z.kod)setPozv('');
   if(scr!=='tym'||nabidka!==z)return; /* mezitím se píchlo */
   if(r.st===401)return reg();
   if(r.st===400){msg('Tohle jméno nejde použít. Napiš ho jinak.');return $('tJ').focus()} /* kód je ověřený předem, odmítlo se jméno */
-  ok||konci(r)?zavriNa(ok?'Jsi v týmu '+z.nazev+'. '+vidiOd(z):tymNe(r)):msg(tymNe(r)||TYM_OFF);
+  ok||konci(r)?zavriNa(ok?'Jsi v týmu'+vTymu(z.nazev)+'. '+vidiOd(z):tymNe(r)):msg(tymNe(r)||TYM_OFF);
 };
+if(window.Sifra)Sifra.omez($('tJ'),40); /* 40 grafémů, ne UTF-16 */
 $('tNe').onclick=()=>{setPozv('');zavriNa('Nepřipojeno. Kód můžeš zadat později, ťukni na svoje číslo.')};
 
 /* blok týmu u čísla: t = tým, nebo text ('' = v žádném týmu) */
 function tymBlok(t){
   const s=typeof t==='string';tymMuj=s?null:t;
-  $('tymP').hidden=t==='';$('tymP').firstElementChild.textContent=s?'':t.nazev;
-  $('tymP').lastElementChild.textContent=s?t:t.spravce?'Jsi správce, kolegové tě vidí jako '+t.jmeno+'.':t.spravci.length?vidiOd(t):'Teď nemá správce.';
+  $('tymP').hidden=t==='';$('tymP').firstElementChild.textContent=s?'':t.nazev||'Tvůj tým';
+  $('tymP').lastElementChild.textContent=s?t:t.spravce?'Jsi správce'+(t.jmeno?', kolegové tě vidí jako '+t.jmeno:'')+'.':t.spravci.length?vidiOd(t):'Teď nemá správce.';
   $('opustit').hidden=s;$('kodem').hidden=t!=='';$('odchod').hidden=$('kodF').hidden=true;
 }
 async function tymStav(){
@@ -1129,7 +1169,9 @@ async function tymStav(){
   const r=await tymApi('tym');
   if(q!==dotaz||scr!=='ucet')return;
   if(r.st===401)return ucet();
-  tymBlok(r.st===200&&r.tym===null?'':r.st===200&&tymOk(r.tym)?r.tym:'Tým se teď nenačetl. Měření běží i bez něj.');
+  const t=r.st===200&&tymOk(r.tym)?await odhal(r.tym,tk(r.tym.tid)):null; /* bez klíče „Tvůj tým“, hodiny jdou dál */
+  if(q!==dotaz||scr!=='ucet')return;
+  tymBlok(r.st===200&&r.tym===null?'':t||'Tým se teď nenačetl. Měření běží i bez něj.');
 }
 $('opustit').onclick=()=>{
   $('odT').textContent=tymMuj.spravce&&tymMuj.spravci.length===1?'Tým nemá jiného správce. Opustit ho jde, jen když v něm nikdo další není, a pak už ho nikdo nepřevezme.'
@@ -1144,21 +1186,26 @@ $('opravdu').onclick=async()=>{
   jede=$('opravdu').disabled=false;
   if(scr!=='ucet'||tymMuj!==t)return;
   if(r.st===401)return ucet();
-  if(r.st===200)return zavriNa('Už nejsi v týmu '+t.nazev+'.');
+  if(r.st===200)return zavriNa('Už nejsi v týmu'+vTymu(t.nazev)+'.');
   $('odP').textContent=r.st===409?'Jsi poslední správce. Nejdřív ve správě docházky udělej správcem někoho dalšího.':TYM_OFF;
 };
 $('kodem').onclick=()=>{$('kodem').hidden=true;$('kodF').hidden=false;$('kodP').textContent='';$('kod').focus()};
+/* opsaný kód, nebo vložený celý odkaz s klíčem (…#tym-KOD.KLIC) */
 $('kodF').onsubmit=async e=>{
   e.preventDefault();if(jede)return;
-  const kod=$('kod').value.toUpperCase().replace(/[^A-Z0-9]/g,''),msg=t=>{$('kodP').textContent=t};
+  if(!window.Sifra)return $('kodP').textContent=TYM_OFF;
+  const v=$('kod').value.trim(),[a,b='']=(v.includes('#tym-')?v.split('#tym-')[1]:v).split('.'),klic=b.trim(),msg=t=>{$('kodP').textContent=t};
+  const kod=a.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(klic&&!Sifra.platny(klic))return msg(POZV_VADNA);
   if(kod.length!==8)return msg('Kód má 8 znaků.');
   if(!KOD.test(kod))return msg('V kódu nikdy není I, L, O, 0 ani 1. Zkontroluj ho.');
   const q=++dotaz;jede=$('kodGo').disabled=true;msg('Ověřuji…');
-  const r=await tymApi('tym-nahled',{kod});
+  const r=await tymApi('tym-nahled',{kod}),n=r.st===200&&tymOk(r)&&!r.muj?await sKlicem(kod,klic,r).catch(()=>TYM_OFF):null;
   jede=$('kodGo').disabled=false;
   if(q!==dotaz||scr!=='ucet')return;
+  if(r.muj)await ulozOvereny(r.tid,klic,r.kontrola).catch(()=>{});
   if(r.st===401||r.muj)return ucet();
-  if(r.st===200&&tymOk(r))return nabidni(kod,r);
+  if(n)return typeof n==='string'?msg(n):nabidni(n);
   msg(r.st===404?'Tenhle kód neplatí. Zkontroluj ho, nebo si řekni správci o nový.':tymNe(r)||TYM_OFF);
 };
 
@@ -1213,7 +1260,8 @@ addEventListener('appinstalled',()=>$('inst').hidden=true);
 /* uložená pozvánka se ukáže až při otevření bez čekajícího skenu */
 try{
   if(chciKonec)naPrehled();
-  const z=zAdresy(),n=localStorage.getItem(ME),sken=pend||n&&skeny(n).length;pozv||=localStorage.getItem(POZV)||'';
+  const z=zAdresy(),n=localStorage.getItem(ME),sken=pend||n&&skeny(n).length;
+  if(!pozv)[pozv='',pozvK='']=(localStorage.getItem(POZV)||'').split('.');
   n?enter(n):reg();
   if(z==='vadna')n?say(POZV_VADNA):$('regP').textContent=POZV_VADNA;
   else if(n&&pozv&&(z||!sken))pozvi();

@@ -1,19 +1,30 @@
 // ── Píchačky (lifepocket.app/pichacky/): číslo + PIN a záloha odpracovaných hodin ──
 // Samostatná kolekce `pichacky`, s daty LifePocketu nesouvisí. Klient do ní nemůže (žádné pravidlo na ni nesedí),
 // čte a zapisuje jen tahle funkce. PIN ani klíč se nikdy neloguje, v databázi jsou jen jejich otisky.
-//   pichacky/{cislo}               {pin: {s, h}, silny, klice: {sha256(klíč): naposledy ms}, kliceSpravy: {totéž}, chyb, zamcenoDo, zalozeno, limit: {d, n}, tym: tid|null, pokusy: {h, n}, tymuZalozil}
+// Soukromí od návrhu: telefonní číslo se nikde neukládá ani neloguje. Hned na vstupu se z něj spočítá pseudonym
+//   id = 'p_' + base32(HMAC-SHA256(pepř, 'pichacky:' + číslo)) zkrácené na 26 znaků a dál se pracuje jen s ním
+//   (cesta profilu, členové a správci týmu, kdo opravil, _provoz). Pepř vygeneruje server sám do pichacky/_pepr.
+//   Názvy týmů, jména a telefonní čísla členů šifruje klient klíčem týmu (AES-GCM), server drží jen šifrový text
+//   a s ním nepracuje (validuje jen tvar). Klíč týmu server nikdy nedostane.
+//   pichacky/{id}                  {pin: {s, h}, silny, klice: {sha256(klíč): naposledy ms}, kliceSpravy: {totéž}, chyb, zamcenoDo, zalozeno, limit: {d, n}, tym: tid|null, pokusy: {h, n}, tymuZalozil}
 //                                  nebo jen {mazani: čas} = profil se právě maže (viz akce smaz), tváří se jako volné číslo
 //                                  kliceSpravy = přihlášení na stránce správce: nepočítá se do `vice` (telefon kvůli němu nečeká se skenem),
 //                                  po 30 dnech bez použití neplatí a změna PINu s ním chce i starý PIN
-//   pichacky/{cislo}/zaznamy/{id}  {start, end, est, del, u, s, up, zalozeno} + den, zacatek, konec, hodin (čitelně do konzole Firebase, u smazaných null)
+//   pichacky/{id}/zaznamy/{zid}    {start, end, est, del, u, s, up, zalozeno} + den, zacatek, konec, hodin (čitelně do konzole Firebase, u smazaných null)
 //                                  up: null | 'r' ručně opravil sám | 's' opravil správce (pak i uPred = u verze, ze které správce vycházel)
-//   pichacky/{cislo}/zmeny/{id}    {zaznam, kdo, kdy, pred, po} (jen opravy a jen u lidí v týmu; id od nejnovější)
-//   pichacky/_tymy/seznam/{tid}    {nazev, kod, zalozeno, spravci: [cislo], clenove: {[cislo]: {jmeno, od, do}}}
+//   pichacky/{id}/zmeny/{zid}      {zaznam, kdo (id), kdy, pred, po} (jen opravy a jen u lidí v týmu; id od nejnovější)
+//   pichacky/_tymy/seznam/{tid}    {v: 2, nazev, kod, zalozeno, kontrola, spravci: [id], clenove: {[id]: {jmeno, tel, od, do, poradi}}}
+//                                  nazev, jmeno, tel = šifrový text (base64url), kontrola = HMAC(klíč týmu, 'kontrola') od klienta;
+//                                  přidaná data šifry: název váže na tid, jméno a tel na pseudonym člena; poradi = stálé pořadí přidání (1, 2, …);
+//                                  týmy bez v: 2 jsou z doby před pseudonymy (klíče = čísla), nový kód je nevidí
 //   pichacky/_kody/seznam/{kod}    {tid}
 //   pichacky/_zakladani            {hodina, n, celkem, tymu, tymHodina, tymuHodina} (brzda zakládání profilů a týmů)
-//   pichacky/_provoz               {cisla: [cislo]} provozovatelé služby (akce provoz), zakládá se ručně v konzoli
+//   pichacky/_provoz               {cisla: [id]} pseudonymy provozovatelů (akce moje-id) služby (akce provoz), zakládá se ručně v konzoli
 //   pichacky/_push                 {verejny, soukromy, zalozeno} klíče VAPID pro oznámení push; vygeneruje je server sám
 //                                  při první akci push-klic, nikdo je nekopíruje, soukromý se nikdy neloguje ani nevrací
+//   pichacky/_pepr                 {pepr, zalozeno} tajný klíč pseudonymů; vygeneruje ho server sám při první akci s číslem,
+//                                  nikdy se neloguje ani nevrací (smazání = všechny profily se tváří jako nové)
+// Dokumenty pichacky/{číslo} (bez p_) a týmy bez v: 2 jsou stará data před pseudonymy: nic je nečte, nemaže ani nemigruje.
 // Profil navíc: push {sha256(endpoint): {sub: {endpoint, keys: {p256dh, auth}}, u, k: sha256(klíč telefonu)}} (nejvýš 5),
 //   bezi = start nejnovějšího otevřeného měření nebo null (přepočítá sync a oprava správce), pripomenuto = bezi,
 //   ke kterému už odešla připomínka „Pořád měříš?“ (createPripominky, plánovaná funkce každých 15 min)
@@ -27,7 +38,7 @@ const crypto = require('crypto');
 const scrypt = require('util').promisify(crypto.scrypt);
 
 const MINUTA = 60000, HODINA = 60 * MINUTA, DEN = 24 * HODINA;
-const CISLO_RE = /^\d{1,10}$/, PIN_RE = /^\d{4,8}$/, ID_RE = /^[a-z0-9]{4,40}$/;
+const CISLO_RE = /^\d{1,10}$/, PID_RE = /^p_[a-z2-7]{26}$/, PIN_RE = /^\d{4,8}$/, ID_RE = /^[a-z0-9]{4,40}$/;
 const KOD_ZNAKY = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', ID_ZNAKY = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const KOD_RE = /^[A-HJKMNP-Z2-9]{8}$/, MESIC_RE = /^20[2-9]\d-(0[1-9]|1[0-2])$/;
 const KLICU_MAX = 10;              // zařízení na profil i se správou, nejstarší vypadne
@@ -48,7 +59,9 @@ const VRATIT = 2 * MINUTA;         // smazání čerstvého začátku (tlačítk
 const RUCNE = HODINA;              // konec zapsaný o víc než tohle později není sken, ale ruční doplnění
 const BEZI_MAX = 14 * HODINA;      // delší otevřené měření je zapomenutý odchod, stejně jako v telefonu
 const TYMU_CELKEM = 200, TYMU_ZA_HODINU = 5, TYMU_NA_PROFIL = 3, CLENU_MAX = 100, POKUSU_HODINA = 20, ZMEN_HISTORIE = 50;
-const JMENO_MAX = 40, NAZEV_MAX = 60;
+const SIFRA_RE = /^[A-Za-z0-9_-]{39,240}$/; // AES-GCM: 12 B iv + aspoň 1 B textu + 16 B tag, base64url
+const KONTROLA_RE = /^[A-Za-z0-9_-]{43}$/;  // HMAC-SHA256, base64url
+const TID_RE = /^[a-z0-9]{16}$/;             // id týmu, volí ho klient při zakládání
 const DAVKA_LIDI = 20;             // členů najednou v přehledu týmu
 const RADKU_MESIC = 500, OTEVRENYCH = 20; // strop čtení na člena
 const MAZAT_DAVKA = 400, MAZAT_KOL = 100; // smazání profilu: dokumentů v jedné transakci (strop 500 zápisů), nejvýš kol
@@ -94,12 +107,34 @@ function mesicOd(mesic, dalsi = 0) {
   return utc - parseInt(praha(utc).cas, 10) * HODINA;
 }
 
-// Jméno nebo název: bez řídicích a neviditelných znaků, NFC, oříznuté; jinak null
-function text(v, max) {
-  if (typeof v !== 'string' || v.length > 500) return null;
-  const x = v.replace(/[\p{Cf}\p{Cs}]/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').normalize('NFC').trim(), n = [...x].length;
-  return n >= 1 && n <= max ? x : null;
+// Šifrový text jména, názvu nebo telefonu od klienta (server ho nečte), jinak null
+const sifra = (v) => tvar(v, SIFRA_RE) ? v : null;
+
+// Pseudonym čísla: 'p_' + 26 znaků base32 (130 bitů) z HMAC-SHA256(pepř, 'pichacky:' + číslo)
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+function pseudonym(pepr, cislo) {
+  const h = crypto.createHmac('sha256', pepr).update('pichacky:' + cislo, 'utf8').digest();
+  let bity = 0, n = 0, ven = '';
+  for (const x of h) {
+    n = (n << 8) | x; bity += 8;
+    while (bity >= 5 && ven.length < 26) { bity -= 5; ven += B32[(n >>> bity) & 31]; }
+    n &= 0xff;
+  }
+  return 'p_' + ven;
 }
+// Pepř z pichacky/_pepr v transakci (souběžné první volání ho vygeneruje jen jednou).
+// Nový jen když dokument chybí; poškozený se nikdy nepřepisuje (všechny profily by se tvářily jako nové), akce pak vrací 500.
+const nactiPepr = (db, now) => db.runTransaction(async (tx) => {
+  const ref = db.doc('pichacky/_pepr'), snap = await tx.get(ref);
+  if (snap.exists) {
+    const d = snap.data(), b = d && typeof d.pepr === 'string' && /^[A-Za-z0-9_-]{43,}$/.test(d.pepr) ? Buffer.from(d.pepr, 'base64url') : null;
+    if (!b || b.length < 32) throw Object.assign(new Error('pepr'), {code: 'pepr'});
+    return b;
+  }
+  const pepr = crypto.randomBytes(32);
+  tx.set(ref, {pepr: pepr.toString('base64url'), zalozeno: now()});
+  return pepr;
+});
 
 // Záznam od klienta → očištěný, nebo null. Volitelně z = u verze ze serveru, ze které změna vychází,
 // kdy = čas akce v telefonu (sken, ťuknutí); neplatné hodnoty se berou jako neposlané.
@@ -188,12 +223,15 @@ async function nactiVapid(db, now, novy) {
 }
 
 // Tým: člen včetně bývalých, aktivní člen, platní správci
+const novy = (tym) => !!tym && tym.v === 2; // tým s pseudonymy (starší týmy nový kód nevidí)
 const clovek = (tym, c) => ma(tym.clenove, c) ? tym.clenove[c] : null;
 const aktivni = (tym, c) => !!clovek(tym, c) && (tym.clenove[c].do ?? null) === null;
 const aktivnich = (tym) => Object.keys(tym.clenove || {}).filter(c => aktivni(tym, c)).length;
 const spravci = (tym) => (Array.isArray(tym.spravci) ? tym.spravci : []).filter(c => aktivni(tym, c));
 const jmenaSpravcu = (tym) => spravci(tym).map(c => tym.clenove[c].jmeno);
 const jePosledni = (tym, c) => spravci(tym).length === 1 && spravci(tym)[0] === c;
+// Stálé pořadí přidání do týmu (klient podle něj čísluje „Člen N“ bez klíče); i návrat bývalého člena je nové přidání
+const dalsiPoradi = (tym) => Math.max(0, ...Object.values(tym.clenove || {}).map(m => celeC(m && m.poradi) ? m.poradi : 0)) + 1;
 const vObdobi = (m, start) => start >= m.od && ((m.do ?? null) === null || start <= m.do);
 
 // Co je špatně na časech od správce, nebo null
@@ -238,6 +276,8 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
 
   const NE = {ok: false};
   let vapid = null; // klíče VAPID, po prvním načtení v paměti instance
+  let pepr = null;  // Promise pepře, po prvním načtení v paměti instance; nikdy se neloguje ani nevrací
+  const peprP = () => pepr ||= nactiPepr(db, now).catch((e) => { pepr = null; throw e; });
 
   // Chybný PIN se počítá do zámku: každá pátá chyba zamkne, další zámek je dvojnásobný
   function chybnyPin(tx, ref, p, t) {
@@ -252,7 +292,7 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
   const clen = (b, fn) => klicOk(b.klic) && db.runTransaction(async (tx) => {
     const t = now(), ref = profil(b.cislo), k = sha(b.klic), p = data(await tx.get(ref)), d = p && druh(p, k, t);
     if (!d) return [401, NE];
-    const tym = p.tym ? data(await tx.get(tymRef(p.tym))) : null, muj = tym && aktivni(tym, b.cislo) ? tym : null;
+    const tym = p.tym ? data(await tx.get(tymRef(p.tym))) : null, muj = novy(tym) && aktivni(tym, b.cislo) ? tym : null;
     if (d !== 'kliceSpravy' || t - p.kliceSpravy[k] < HODINA) return fn(tx, p, muj, t);
     let psano = false;
     const tx2 = {get: (...a) => tx.get(...a), getAll: (...a) => tx.getAll(...a), delete: (...a) => tx.delete(...a),
@@ -269,10 +309,10 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
     const h = Math.floor(t / HODINA), n = jeObj(p.pokusy) && p.pokusy.h === h ? p.pokusy.n || 0 : 0;
     if (n >= POKUSU_HODINA) return null;
     const k = data(await tx.get(kodRef(kod))), tym = k && data(await tx.get(tymRef(k.tid)));
-    return {pokusy: {h, n: n + 1}, tid: k && k.tid, tym: tym && tym.kod === kod ? tym : null};
+    return {pokusy: {h, n: n + 1}, tid: k && k.tid, tym: novy(tym) && tym.kod === kod ? tym : null};
   }
   // Proč se kódem připojit nejde, nebo null (muj = tým, ve kterém volající už je)
-  const prekazka = (p, muj, k) => !k.tym ? [404, NE] : muj && p.tym !== k.tid ? [409, {nazev: muj.nazev}]
+  const prekazka = (p, muj, k) => !k.tym ? [404, NE] : muj && p.tym !== k.tid ? [409, {nazev: muj.nazev, tid: p.tym}]
     : !spravci(k.tym).length ? [409, {bezSpravce: true}] : null;
   async function novyKod(tx) {
     for (;;) {
@@ -407,24 +447,34 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
 
     sync: (b) => klicOk(b.klic) && Array.isArray(b.zmeny) && b.zmeny.length <= ZMEN_MAX && odOk(b.od) && sync(b),
 
-    tym: (b) => clen(b, (tx, p, tym) => [200, {tym: tym && {nazev: tym.nazev, jmeno: tym.clenove[b.cislo].jmeno, od: tym.clenove[b.cislo].od,
-      spravce: spravci(tym).includes(b.cislo), spravci: jmenaSpravcu(tym)}}]),
+    // ja a spravciId: šifrová jména jsou vázaná na pseudonym (přidaná data), klient ho potřebuje k dešifrování
+    tym: (b) => clen(b, (tx, p, tym) => [200, {tym: tym && {tid: p.tym, nazev: tym.nazev, jmeno: tym.clenove[b.cislo].jmeno, od: tym.clenove[b.cislo].od,
+      spravce: spravci(tym).includes(b.cislo), spravci: jmenaSpravcu(tym), spravciId: spravci(tym), ja: b.cislo, kontrola: tym.kontrola}}]),
 
+    // Pseudonym vlastního čísla (provozovatel si ho zapíše do pichacky/_provoz.cisla); jen s platným klíčem
+    'moje-id': (b) => klicOk(b.klic) && (async () => {
+      const p = data(await profil(b.cislo).get());
+      return p && !p.mazani && maKlic(p, sha(b.klic), now()) ? [200, {id: b.cislo}] : [401, NE];
+    })(),
+
+    // tid volí klient (název je šifrovaný vázaně na tid, musí ho znát předem); obsazený = 409
     'tym-zaloz': (b) => {
-      const nazev = text(b.nazev, NAZEV_MAX), jmeno = text(b.jmeno, JMENO_MAX);
-      return !!nazev && !!jmeno && clen(b, async (tx, p, muj, t) => {
-        if (muj) return [409, {nazev: muj.nazev}];
+      const nazev = sifra(b.nazev), jmeno = sifra(b.jmeno), tel = sifra(b.tel);
+      return !!nazev && !!jmeno && !!tel && tvar(b.kontrola, KONTROLA_RE) && tvar(b.tid, TID_RE) && clen(b, async (tx, p, muj, t) => {
+        if (muj) return [409, {nazev: muj.nazev, tid: p.tym}];
         if (p.silny !== true) return [412, {pin: true}];
         const brzda = db.doc('pichacky/_zakladani'), z = data(await tx.get(brzda)) || {}, tymu = z.tymu || 0;
         const hodina = Math.floor(t / HODINA), zaHodinu = z.tymHodina === hodina ? z.tymuHodina || 0 : 0, moje = p.tymuZalozil || 0;
         if (tymu >= TYMU_CELKEM || zaHodinu >= TYMU_ZA_HODINU || moje >= TYMU_NA_PROFIL) return [429, NE];
-        const tid = nahodne(ID_ZNAKY, 16), kod = await novyKod(tx);
-        tx.set(tymRef(tid), {nazev, kod, zalozeno: t, spravci: [b.cislo],
-          clenove: {[b.cislo]: {jmeno, od: mesicOd(praha(t).den.slice(0, 7)), do: null}}});
+        const tid = b.tid;
+        if ((await tx.get(tymRef(tid))).exists) return [409, {obsazeno: true}];
+        const kod = await novyKod(tx);
+        tx.set(tymRef(tid), {v: 2, nazev, kod, zalozeno: t, kontrola: b.kontrola, spravci: [b.cislo],
+          clenove: {[b.cislo]: {jmeno, tel, od: mesicOd(praha(t).den.slice(0, 7)), do: null, poradi: 1}}});
         tx.set(kodRef(kod), {tid});
         tx.set(profil(b.cislo), {...p, tym: tid, tymuZalozil: moje + 1}); // za život profilu, odchod ho nesníží
         tx.set(brzda, {...z, tymu: tymu + 1, tymHodina: hodina, tymuHodina: zaHodinu + 1});
-        return [200, {kod}];
+        return [200, {kod, tid}];
       });
     },
 
@@ -432,19 +482,21 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
       const k = await podleKodu(tx, p, b.kod, t);
       if (!k) return [429, NE];
       tx.set(profil(b.cislo), {...p, pokusy: k.pokusy});
-      return prekazka(p, muj, k) || [200, {nazev: k.tym.nazev, spravci: jmenaSpravcu(k.tym), od: odKdy(t), ...(muj ? {muj: true} : {})}];
+      return prekazka(p, muj, k) || [200, {tid: k.tid, nazev: k.tym.nazev, spravci: jmenaSpravcu(k.tym), spravciId: spravci(k.tym), ja: b.cislo,
+        kontrola: k.tym.kontrola, od: odKdy(t),
+        ...(muj ? {muj: true} : {})}];
     }),
 
     // Kdo už v týmu je, dostane 200 beze změny (opakovaný požadavek po výpadku)
     'tym-pripoj': (b) => {
-      const jmeno = text(b.jmeno, JMENO_MAX);
-      return !!jmeno && tvar(b.kod, KOD_RE) && clen(b, async (tx, p, muj, t) => {
+      const jmeno = sifra(b.jmeno), tel = sifra(b.tel);
+      return !!jmeno && !!tel && tvar(b.kod, KOD_RE) && clen(b, async (tx, p, muj, t) => {
         const k = await podleKodu(tx, p, b.kod, t);
         if (!k) return [429, NE];
         const ne = prekazka(p, muj, k) || (!muj && aktivnich(k.tym) >= CLENU_MAX ? [409, {plny: true}] : null), pridat = !ne && !muj;
         tx.set(profil(b.cislo), {...p, pokusy: k.pokusy, ...(pridat ? {tym: k.tid} : {})});
-        if (pridat) tx.set(tymRef(k.tid), {...k.tym, clenove: {...k.tym.clenove, [b.cislo]: {jmeno, od: odKdy(t), do: null}}});
-        return ne || [200, {ok: true}];
+        if (pridat) tx.set(tymRef(k.tid), {...k.tym, clenove: {...k.tym.clenove, [b.cislo]: {jmeno, tel, od: odKdy(t), do: null, poradi: dalsiPoradi(k.tym)}}});
+        return ne || [200, {ok: true, tid: k.tid}];
       });
     },
 
@@ -479,19 +531,23 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
     provoz: (b) => provoz(b),
     'tym-uprav': (b) => uprav(b),
 
-    'tym-historie': (b) => tvar(b.koho, CISLO_RE) && tvar(b.id, ID_RE) && spravce(b, async (tx, p, tym) => {
+    'tym-historie': (b) => tvar(b.koho, PID_RE) && tvar(b.id, ID_RE) && spravce(b, async (tx, p, tym) => {
       const m = clovek(tym, b.koho), r = m && data(await tx.get(zaznamRef(b.koho, b.id)));
       if (!r || !vObdobi(m, r.start)) return [404, NE];
       const {docs} = await tx.get(db.collection(`pichacky/${b.koho}/zmeny`).where('zaznam', '==', b.id).limit(ZMEN_HISTORIE));
       // kdo: null = správce jiného týmu, ve kterém byl člověk dřív
-      return [200, {zmeny: docs.map(d => d.data()).map(x => ({kdo: (clovek(tym, x.kdo) || {jmeno: null}).jmeno, kdy: x.kdy, pred: x.pred, po: x.po}))}];
+      // kdoId kvůli dešifrování jména (vázané na pseudonym)
+      return [200, {zmeny: docs.map(d => d.data()).map(x => {
+        const m = clovek(tym, x.kdo);
+        return {kdo: m ? m.jmeno : null, kdoId: m ? x.kdo : null, kdy: x.kdy, pred: x.pred, po: x.po};
+      })}];
     }),
 
     'tym-clen': (b) => {
-      const jmeno = b.jmeno === undefined ? null : text(b.jmeno, JMENO_MAX);
+      const jmeno = b.jmeno === undefined ? null : sifra(b.jmeno);
       const platne = !!jmeno || b.odeber === true || typeof b.spravce === 'boolean';
       const jedno = [b.jmeno, b.odeber, b.spravce].filter(x => x !== undefined).length === 1;
-      return tvar(b.koho, CISLO_RE) && platne && jedno && spravce(b, async (tx, p, tym, t) => {
+      return tvar(b.koho, PID_RE) && platne && jedno && spravce(b, async (tx, p, tym, t) => {
         const m = clovek(tym, b.koho), je = aktivni(tym, b.koho), uz = spravci(tym).includes(b.koho), ref = tymRef(p.tym);
         if (!m || (b.spravce === true && !je)) return [404, NE];
         if (jmeno) tx.set(ref, {...tym, clenove: {...tym.clenove, [b.koho]: {...m, jmeno}}});
@@ -518,7 +574,7 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
 
   // Docházka týmu za pražský měsíc. Dotazy jen na jednopolní indexy (dvě rovnosti Firestore sloučí sám).
   async function prehled(b) {
-    const r = await spravce(b, (tx, p, tym) => ({tym}));
+    const r = await spravce(b, (tx, p, tym) => ({tym, tid: p.tym}));
     if (!r || !r.tym) return r;
     const tym = r.tym, t = now(), od = mesicOd(b.mesic), konec = mesicOd(b.mesic, 1);
     const jeden = async ([cislo, m]) => {
@@ -533,16 +589,17 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
         const {del, ...x} = ven(d.id, d.data());
         if (!del && vObdobi(m, x.start)) radky.set(x.id, {...x, ...(x.start < od || x.start >= konec ? {mimo: true} : {})});
       }
-      return {cislo, jmeno: m.jmeno, od: m.od, do: m.do ?? null, spravce: spravci(tym).includes(cislo),
+      return {id: cislo, jmeno: m.jmeno, tel: m.tel ?? null, od: m.od, do: m.do ?? null, poradi: celeC(m.poradi) ? m.poradi : null, spravce: spravci(tym).includes(cislo),
         radky: [...radky.values()].sort((x, y) => x.start - y.start), ...(mesic.docs.length === RADKU_MESIC ? {necele: true} : {})};
     };
     const lide = Object.entries(tym.clenove), clenove = [];
     for (let i = 0; i < lide.length; i += DAVKA_LIDI) clenove.push(...await Promise.all(lide.slice(i, i + DAVKA_LIDI).map(jeden)));
-    return [200, {nazev: tym.nazev, kod: tym.kod, ja: b.cislo, ted: t, clenove}];
+    return [200, {tid: r.tid, nazev: tym.nazev, kod: tym.kod, kontrola: tym.kontrola, ja: b.cislo, ted: t, clenove}];
   }
 
-  // Provozovatel služby: kdo je právě v práci ve všech týmech. Oprávnění = číslo v pichacky/_provoz.cisla a silný PIN.
+  // Provozovatel služby: kolik lidí je právě v práci ve všech týmech. Oprávnění = pseudonym v pichacky/_provoz.cisla a silný PIN.
   // Jen čtení mimo transakci; stejné dotazy na jednopolní indexy jako přehled týmu (žádný collectionGroup).
+  // Odpověď nemá jména, názvy ani pseudonymy lidí (provozovatel je nepotřebuje), jen počty a časy; staré týmy bez v: 2 se přeskočí.
   async function provoz(b) {
     const r = await clen(b, async (tx, p) => {
       const z = data(await tx.get(db.doc('pichacky/_provoz')));
@@ -553,7 +610,7 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
     const t = now();
     const [seznam, brzda] = await Promise.all([db.collection('pichacky/_tymy/seznam').limit(PROVOZ_TYMU).get(),
       db.doc('pichacky/_zakladani').get()]);
-    const tymy = seznam.docs.map(d => ({tid: d.id, tym: d.data() || {}})).sort((a, b) => (a.tid < b.tid ? -1 : 1));
+    const tymy = seznam.docs.map(d => ({tid: d.id, tym: d.data() || {}})).filter(x => novy(x.tym)).sort((a, b) => (a.tid < b.tid ? -1 : 1));
     let zbyva = PROVOZ_LIDI, zkraceno = false;
     const lidi = new Set(), ukoly = [];
     for (const {tid, tym} of tymy) {
@@ -570,17 +627,16 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
       const bezi = otevrene.docs.map(d => d.data()).filter(x => !x.del && celeC(x.start) && vObdobi(m, x.start))
         .sort((x, y) => y.start - x.start)[0];
       const s = posl.docs.length ? posl.docs[0].data().s : null;
-      return {tid, cislo, jmeno: m.jmeno, bezi: bezi ? bezi.start : null, s: celeC(s) ? s : null};
+      return {tid, bezi: bezi ? bezi.start : null, s: celeC(s) ? s : null};
     };
     const stav = [];
     for (let i = 0; i < ukoly.length; i += DAVKA_LIDI) stav.push(...await Promise.all(ukoly.slice(i, i + DAVKA_LIDI).map(jeden)));
     const ven = tymy.map(({tid, tym}) => {
       const moji = stav.filter(x => x.tid === tid), sCasy = moji.map(x => x.s).filter(x => x !== null);
-      return {tid, nazev: tym.nazev, clenu: Object.keys(jeObj(tym.clenove) ? tym.clenove : {}).length, aktivnich: aktivnich(tym),
-        vPraci: moji.filter(x => x.bezi !== null).sort((x, y) => x.bezi - y.bezi)
-          .map(x => ({cislo: x.cislo, jmeno: x.jmeno, od: x.bezi, dlouho: t - x.bezi > BEZI_MAX})),
-        naposledy: sCasy.length ? Math.max(...sCasy) : null, spravci: jmenaSpravcu(tym)};
-    }).sort((a, b) => b.vPraci.length - a.vPraci.length || String(a.nazev).localeCompare(String(b.nazev), 'cs'));
+      return {tid, clenu: Object.keys(jeObj(tym.clenove) ? tym.clenove : {}).length, aktivnich: aktivnich(tym),
+        vPraci: moji.filter(x => x.bezi !== null).sort((x, y) => x.bezi - y.bezi).map(x => ({od: x.bezi, dlouho: t - x.bezi > BEZI_MAX})),
+        naposledy: sCasy.length ? Math.max(...sCasy) : null, spravcu: spravci(tym).length};
+    }).sort((a, b) => b.vPraci.length - a.vPraci.length || (a.tid < b.tid ? -1 : 1));
     const zal = data(brzda);
     return [200, {cas: t, tymy: ven, souhrn: {tymu: ven.length, lidi: lidi.size, vPraci: ven.reduce((n, x) => n + x.vPraci.length, 0),
       profilu: zal && celeC(zal.celkem) ? zal.celkem : null}, ...(zkraceno ? {zkraceno: true} : {})}];
@@ -589,7 +645,7 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
   // Správce založí (id null), opraví nebo smaže řádek kolegy; telefon kolegy ho dostane přes sync
   function uprav(b) {
     const novy = b.id === null, del = b.del;
-    if (!tvar(b.koho, CISLO_RE) || typeof del !== 'boolean' || (novy ? del : !tvar(b.id, ID_RE) || !celeC(b.u))) return false;
+    if (!tvar(b.koho, PID_RE) || typeof del !== 'boolean' || (novy ? del : !tvar(b.id, ID_RE) || !celeC(b.u))) return false;
     if (!del && (!celeC(b.start) || (b.end !== null && !celeC(b.end)))) return false;
     return spravce(b, async (tx, p, tym, t) => {
       const m = clovek(tym, b.koho), id = novy ? nahodne(ID_ZNAKY, 16) : b.id, ref = zaznamRef(b.koho, id);
@@ -698,7 +754,9 @@ function createHandler(db, {now = Date.now, docId = '__name__', novyVapid = null
       res.status(400).json({ok: false}); return;
     }
     try {
-      const r = await akce[b.a](b); // false = neplatný vstup akce
+      // Od teď je b.cislo pseudonym: telefonní číslo dál nikam nejde (do databáze, odpovědi ani logu)
+      const vstup = b.a === 'push-klic' ? b : {...b, cislo: pseudonym(await peprP(), b.cislo)};
+      const r = await akce[b.a](vstup); // false = neplatný vstup akce
       if (r) res.status(r[0]).json(r[1]); else res.status(400).json({ok: false});
     } catch (e) {
       console.error('[LP] pichacky:', (e && (e.code || e.name)) || 'chyba');
@@ -742,7 +800,7 @@ function createPripominky(db, {now = Date.now, posli} = {}) {
 
   return async function pripominky() {
     const t = now(), ven = {pripominek: 0, odeslano: 0, chyb: 0, smazano: 0, tymu: 0};
-    const ok = (d) => CISLO_RE.test(d.id);
+    const ok = (d) => PID_RE.test(d.id); // jen profily s pseudonymem, staré pod číslem se přeskočí
     // Okno UPOZORNIT..PRIPOMINAT od nejnovějších: jen jednopolní index na `bezi` (automatický), žádný složený
     const {docs} = await db.collection('pichacky').where('bezi', '>', t - PRIPOMINAT).where('bezi', '<=', t - UPOZORNIT)
       .orderBy('bezi', 'desc').limit(PRIPOMINEK).get();
@@ -772,7 +830,7 @@ function createPripominky(db, {now = Date.now, posli} = {}) {
     const poTymech = new Map();
     for (const d of docs) {
       const p = d.data() || {};
-      if (!CISLO_RE.test(d.id) || typeof p.tym !== 'string' || !celeC(p.bezi) || !p.bezi) continue;
+      if (!PID_RE.test(d.id) || typeof p.tym !== 'string' || !celeC(p.bezi) || !p.bezi) continue;
       if (!poTymech.has(p.tym)) poTymech.set(p.tym, []);
       poTymech.get(p.tym).push({cislo: d.id, bezi: p.bezi});
     }
@@ -780,7 +838,7 @@ function createPripominky(db, {now = Date.now, posli} = {}) {
       // Zápis `shrnuto` dřív než odeslání: radši vynechat než poslat dvakrát
       const r = await db.runTransaction(async (tx) => {
         const ref = db.doc(`pichacky/_tymy/seznam/${tid}`), tym = (await tx.get(ref)).data();
-        if (!tym || tym.shrnuto === den) return null;
+        if (!novy(tym) || tym.shrnuto === den) return null;
         const n = kdo.filter(x => aktivni(tym, x.cislo) && vObdobi(tym.clenove[x.cislo], x.bezi)).length;
         if (!n) return null;
         tx.set(ref, {...tym, shrnuto: den});

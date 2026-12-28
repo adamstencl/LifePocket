@@ -1,6 +1,6 @@
 // Píchačky: nejdřív z telefonu (rychlý start i bez signálu), na pozadí se stáhne novější verze
-const PRE='pichacky-', CACHE=PRE+'v9';
-const FILES=["./", "icon-192.png", "icon-512.png", "manifest.webmanifest", "qrcode.js",
+const PRE='pichacky-', CACHE=PRE+'v10';
+const FILES=["./", "icon-192.png", "icon-512.png", "manifest.webmanifest", "qrcode.js", "sifra.js",
   ...["barlow-latin-400", "barlow-latin-ext-400", "barlow-latin-600", "barlow-latin-ext-600", "barlow-latin-700", "barlow-latin-ext-700",
     "barlow-condensed-latin-600", "barlow-condensed-latin-ext-600", "barlow-condensed-latin-700", "barlow-condensed-latin-ext-700"].map(f=>"fonts/"+f+"-normal.woff2")];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(u=>new Request(u,{cache:'no-cache'})))))});

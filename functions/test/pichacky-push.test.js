@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const {createHandler, createPripominky} = require('../pichacky');
 const {FakeFirestore, DOC_ID} = require('./fake-firestore');
+const {pid, S} = require('./pid');
 
 const MIN = 60000, HOD = 60 * MIN, DEN = 24 * HOD;
 const T0 = Date.UTC(2026, 11, 17, 6, 32);   // čt 17. 12. 2026 7:32 v Praze (zima, UTC+1)
@@ -35,7 +36,8 @@ function prostredi(start = T0) {
   return {
     db, volej, pripominky, odeslane, vadne, novyVapid, generovano: () => generovano,
     ted: () => t, nastav: (x) => { t = x; }, posun: (ms) => { t += ms; },
-    profil: (c) => db.dej(`pichacky/${c}`),
+    id: (c) => pid(db, c),
+    profil: (c) => db.dej(`pichacky/${pid(db, c)}`),
     async zaloz(cislo, pin = '123456') {
       const r = await volej({a: 'zaloz', cislo, pin});
       assert.equal(r.status, 200);
@@ -50,10 +52,10 @@ async function tym(env) {
   const zpet = env.ted();
   env.nastav(TN);
   const kA = await env.zaloz('1000');
-  const z = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: 'Dílna', jmeno: 'Adam'});
+  const z = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: S('Dílna'), jmeno: S('Adam'), tel: S('1000'), kontrola: 'k'.repeat(43), tid: 'dilna00000000000'});
   assert.equal(z.status, 200);
   const kB = await env.zaloz('2000', '1234');
-  assert.equal((await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod: z.body.kod, jmeno: 'Božena'})).status, 200);
+  assert.equal((await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod: z.body.kod, jmeno: S('Božena'), tel: S('2000')})).status, 200);
   env.nastav(zpet);
   return {kA, kB, tid: env.profil('1000').tym};
 }
@@ -207,15 +209,15 @@ describe('profil.bezi', () => {
     await env.sync('2000', kB, [R('c1', T0, null, T0), R('c2', T0 - DEN, null, T0)]);
     assert.equal(env.profil('2000').bezi, T0);
     env.posun(HOD);
-    let r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'id00c1', u: T0, start: T0, end: T0 + 30 * MIN, del: false});
+    let r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'id00c1', u: T0, start: T0, end: T0 + 30 * MIN, del: false});
     assert.equal(r.status, 200);
     assert.equal(env.profil('2000').bezi, T0 - DEN);
-    r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'id00c2', u: T0, del: true});
+    r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'id00c2', u: T0, del: true});
     assert.equal(r.status, 200);
     assert.equal(env.profil('2000').bezi, null);
     await env.sync('1000', kA, [R('d1', T0, null, T0 + HOD)]);
     assert.equal(env.profil('1000').bezi, T0);
-    r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '1000', id: 'id00d1', u: T0 + HOD, start: T0, end: T0 + HOD, del: false});
+    r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('1000'), id: 'id00d1', u: T0 + HOD, start: T0, end: T0 + HOD, del: false});
     assert.equal(r.status, 200);
     assert.equal(env.profil('1000').bezi, null);
     assert.equal(env.profil('1000').limit.n > 0, true, 'strop zápisů správce zůstal');
@@ -228,7 +230,7 @@ describe('profil.bezi', () => {
     env.posun(15 * HOD);
     const konec = T0 + 8 * HOD + 43 * MIN;
     await env.sync('12', k, [R('a1', T0, konec, env.ted(), {z: T0, kdy: env.ted()})]);
-    const z = env.db.dej('pichacky/12/zaznamy/id00a1');
+    const z = env.db.dej(`pichacky/${env.id('12')}/zaznamy/id00a1`);
     assert.deepEqual([z.end, z.up, z.est], [konec, 'r', false]);
   });
 });
@@ -334,7 +336,7 @@ describe('připomínky (plánovaná funkce)', () => {
     assert.equal((await env.pripominky()).pripominek, 0);
     const env2 = prostredi();
     const k = await env2.zaloz('12');
-    env2.db.poloz('pichacky/12', {...env2.profil('12'), bezi: T0, push: {x: {sub: SUB(1), u: T0, k: sha(k)}}});
+    env2.db.poloz(`pichacky/${env2.id('12')}`, {...env2.profil('12'), bezi: T0, push: {x: {sub: SUB(1), u: T0, k: sha(k)}}});
     env2.posun(11 * HOD);
     assert.equal((await env2.pripominky()).odeslano, 0);
   });
@@ -380,7 +382,7 @@ describe('ranní shrnutí správcům', () => {
     const {kA} = await priprav(env, Date.UTC(2027, 6, 1, 5, 0));
     const kC = await env.zaloz('3000');
     const kod = env.db.dej(`pichacky/_tymy/seznam/${env.profil('1000').tym}`).kod;
-    await env.volej({a: 'tym-pripoj', cislo: '3000', klic: kC, kod, jmeno: 'Cyril'});
+    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '3000', klic: kC, kod, jmeno: S('Cyril'), tel: S('3000')})).status, 200);
     await env.sync('3000', kC, [R('y1', Date.UTC(2027, 6, 1, 5, 0), null, Date.UTC(2027, 6, 1, 5, 0))]);
     await env.sync('1000', kA, [R('w1', Date.UTC(2027, 6, 1, 5, 0), null, Date.UTC(2027, 6, 1, 5, 0))]);
     env.nastav(Date.UTC(2027, 6, 2, 6, 0)); // 8:00 Praha v létě: mimo okno
@@ -401,11 +403,11 @@ describe('ranní shrnutí správcům', () => {
   test('správce se slabým PINem (silny není true) shrnutí nedostane', async () => {
     const env = prostredi(Date.UTC(2026, 11, 16, 6, 30));
     await priprav(env, env.ted());
-    env.db.poloz('pichacky/1000', {...env.profil('1000'), silny: false});
+    env.db.poloz(`pichacky/${env.id('1000')}`, {...env.profil('1000'), silny: false});
     env.nastav(Date.UTC(2026, 11, 17, 6, 0));
     await env.pripominky();
     assert.equal(sprave(env).length, 0);
-    env.db.poloz('pichacky/1000', {...env.profil('1000'), silny: true});
+    env.db.poloz(`pichacky/${env.id('1000')}`, {...env.profil('1000'), silny: true});
     env.nastav(Date.UTC(2026, 11, 18, 6, 0));
     await env.pripominky();
     assert.equal(sprave(env).length, 1, 'se silným PINem ano');

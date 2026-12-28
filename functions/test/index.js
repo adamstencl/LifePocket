@@ -3,5 +3,7 @@
 'use strict';
 require('./pichacky.test.js');
 require('./pichacky-push.test.js');
+require('./pichacky-soukromi.test.js');
+require('./pichacky-sifra.test.js');
 require('./delete-account.test.js');
 require('./challenge-live.test.js');

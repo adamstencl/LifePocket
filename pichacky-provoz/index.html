@@ -121,6 +121,7 @@ h1 span{font-size:16px;font-weight:400;color:var(--soft);margin-left:6px}
 .clovek span{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 .clovek small{display:block;margin-top:2px;font-size:13px;font-weight:600;color:var(--warn)}
 .clovek.dlouho span{color:var(--warn)}
+#neId{overflow-wrap:anywhere;-webkit-user-select:all;user-select:all;font-weight:600}
 #nikdo{margin-top:var(--s4);color:var(--soft)}
 #pozor{list-style:none;margin:0;padding:0}
 #pozor li{padding:var(--s4) 0;border-bottom:1px solid var(--line)}
@@ -171,7 +172,7 @@ th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding
       <p id="regP" role="status">Stejné jako v Píchačkách. Přehled je jen pro provozovatele služby.</p>
       <button id="regGo" class="full">Přihlásit</button></form>
 
-    <div id="ne" class="sl" hidden><h2 id="neT" tabindex="-1"></h2><p id="neP"></p>
+    <div id="ne" class="sl" hidden><h2 id="neT" tabindex="-1"></h2><p id="neP"></p><p id="neId" hidden></p>
       <div class="acts"><a class="bt" id="neSprava" href="/pichacky-sprava/" hidden>Otevřít správu docházky</a><button type="button" id="neJine">Přihlásit jiné číslo</button></div></div>
   </div>
 
@@ -194,10 +195,10 @@ th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding
     <section class="in" id="firmyS" aria-labelledby="firmyH">
       <h2 id="firmyH">Firmy</h2>
       <div class="tab"><table>
-        <thead><tr><th scope="col">Firma</th><th scope="col" class="cis">Lidí</th><th scope="col" class="cis">V práci</th><th scope="col">Naposledy</th><th scope="col">Správci</th></tr></thead>
+        <thead><tr><th scope="col">Firma</th><th scope="col" class="cis">Lidí</th><th scope="col" class="cis">V práci</th><th scope="col">Naposledy</th><th scope="col" class="cis">Správců</th></tr></thead>
         <tbody id="firmy"></tbody>
       </table></div>
-      <p class="pozn">Jména lidí vidí jen provozovatel a správce jejich firmy. Telefonní čísla, hodiny ani historie záznamů se tu nezobrazují.</p>
+      <p class="pozn">Názvy firem a jména lidí jsou zašifrovaná a vidí je jen jejich správce a kolegové, provozovatel ne. Firmy jsou tu jen pod krátkým kódem. Telefonní čísla, hodiny ani historie záznamů se tu nezobrazují.</p>
     </section>
   </div>
 </main>
@@ -217,7 +218,8 @@ const loc=(t,o)=>new Date(t).toLocaleDateString('cs-CZ',o);
 const den=t=>loc(t,{day:'numeric',month:'numeric'});
 const velke=s=>s[0].toUpperCase()+s.slice(1);
 const mnoz=(n,a,b,c)=>n+' '+(n===1?a:n>1&&n<5?b:c);
-const text=s=>typeof s==='string'&&s?s:'Bez názvu';
+/* firma bez názvu (je zašifrovaný): krátký kód z jejího id */
+const firma=t=>'Tým '+String(t.tid||'').slice(0,4).toUpperCase();
 const cti=k=>{try{return localStorage.getItem(k)}catch{return null}};
 const ses=()=>{const n=cti(CISLO),k=cti(KLIC);return n&&k?{n,k}:null};
 const uloz=(n,k)=>{try{localStorage.setItem(CISLO,n);localStorage.setItem(KLIC,k)}catch{}};
@@ -245,7 +247,7 @@ function prihlas(t,n=''){
   (n?$('pin'):$('num')).focus();
 }
 function ne(nadpis,popis,sprava){
-  data=null;ukaz('ne');$('neT').textContent=nadpis;$('neP').textContent=popis;$('neSprava').hidden=!sprava;$('neT').focus();
+  data=null;ukaz('ne');$('neT').textContent=nadpis;$('neP').textContent=popis;$('neSprava').hidden=!sprava;$('neId').hidden=true;$('neT').focus();
 }
 $('reg').onsubmit=async e=>{
   e.preventDefault();if(jede)return;
@@ -279,7 +281,13 @@ async function nacti(){
   if(s!==ja)return;
   if(r.st===200&&Array.isArray(r.tymy)&&r.souhrn){data=r;if(chyba)oznam('');chyba=false;ukaz('data');return kresli()}
   if(r.st===401){zahod();return prihlas('Přihlášení přestalo platit. Přihlas se znovu.',s.n)}
-  if(r.st===403)return ne('Bez přístupu','Tento účet nemá přístup k přehledu provozu.',false);
+  if(r.st===403){
+    ne('Bez přístupu','Tento účet nemá přístup k přehledu provozu.',false);
+    /* pseudonym čísla do pichacky/_provoz.cisla (provozovatel si ho zapíše v konzoli Firebase) */
+    const x=await api({a:'moje-id',cislo:s.n,klic:s.k}).catch(()=>({st:0}));
+    if(s===ja&&x.st===200&&typeof x.id==='string'){$('neId').textContent='ID tohoto účtu pro dokument _provoz: '+x.id;$('neId').hidden=false}
+    return;
+  }
   if(r.st===412)return ne('Delší PIN','Přehled provozu potřebuje PIN aspoň na 6 číslic. Změň si ho ve správě docházky a přihlas se znovu.',true);
   chyba=true;
   if(data){oznam('Nová data se nenačetla. Zkusím to znovu za minutu.');return kresli()}
@@ -304,7 +312,7 @@ function relativne(t,ted){
 }
 
 function kresli(){
-  const d=data,s=d.souhrn,ted=d.cas>0?d.cas:Date.now(),T=d.tymy.map(t=>({...t,nazev:text(t.nazev),vPraci:Array.isArray(t.vPraci)?t.vPraci:[],spravci:Array.isArray(t.spravci)?t.spravci:[]}));
+  const d=data,s=d.souhrn,ted=d.cas>0?d.cas:Date.now(),T=d.tymy.map(t=>({...t,nazev:firma(t),vPraci:Array.isArray(t.vPraci)?t.vPraci:[],spravcu:t.spravcu>0?t.spravcu:0}));
   $('stav').textContent=chyba?'Nová data se nenačetla, stav v '+hm(ted):velke(loc(ted,{weekday:'long',day:'numeric',month:'long'}))+', '+hm(ted);
   $('stav').classList.toggle('bad',chyba);
   const v=T.reduce((n,t)=>n+t.vPraci.length,0),firem=T.filter(t=>t.vPraci.length).length,dlouho=T.reduce((n,t)=>n+t.vPraci.filter(x=>x.dlouho).length,0);
@@ -318,20 +326,20 @@ function kresli(){
   const pr=T.filter(t=>t.vPraci.length);
   $('nikdo').hidden=!!pr.length;
   $('lidi').innerHTML=pr.map(t=>`<div class="firma"><h3><span>${esc(t.nazev)}</span><span>${t.vPraci.length} z ${esc(t.aktivnich??t.clenu??'?')}</span></h3>${
-    t.vPraci.map(x=>`<div class="clovek${x.dlouho?' dlouho':''}"><b>${esc(text(x.jmeno))}${x.dlouho?'<small>přes 14 h, nejspíš chybí konec</small>':''}</b><span>od ${esc(x.od>0?odKdy(x.od):'?')}</span></div>`).join('')}</div>`).join('');
+    t.vPraci.map((x,i)=>`<div class="clovek${x.dlouho?' dlouho':''}"><b>Člověk ${i+1}${x.dlouho?'<small>přes 14 h, nejspíš chybí konec</small>':''}</b><span>od ${esc(x.od>0?odKdy(x.od):'?')}</span></div>`).join('')}</div>`).join('');
   /* co potřebuje pozornost: jen z dat přehledu */
   const pozor=[];
   for(const t of T){
     const n=t.vPraci.filter(x=>x.dlouho).length;
     if(n)pozor.push([t.nazev+': '+mnoz(n,'měření','měření','měření')+' přes 14 hodin','Správce je uvidí ve správě docházky k opravě.']);
   }
-  for(const t of T)if(!t.spravci.length)pozor.push([t.nazev+': bez správce','Docházku teď nikdo neopraví ani nestáhne výkaz.']);
+  for(const t of T)if(!t.spravcu)pozor.push([t.nazev+': bez správce','Docházku teď nikdo neopraví ani nestáhne výkaz.']);
   for(const t of T)if(!(t.naposledy>0)||ted-t.naposledy>TYDEN)pozor.push([t.nazev+': '+(t.naposledy>0?'poslední záznam '+relativne(t.naposledy,ted):'zatím žádný záznam'),'Zeptat se, jestli něco nefunguje.']);
   $('pozor').innerHTML=pozor.length?pozor.map(([a,b])=>`<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join(''):'<li class="klid"><b>Nic nehoří.</b></li>';
   /* tabulka firem */
   $('firmy').innerHTML=T.map(t=>{const st=!(t.naposledy>0)||ted-t.naposledy>TYDEN;return`<tr><th scope="row">${esc(t.nazev)}</th>`+
     `<td class="cis" data-l="Lidí">${esc(t.aktivnich??t.clenu??'–')}</td><td class="cis vp" data-l="V práci">${t.vPraci.length}</td>`+
-    `<td data-l="Naposledy"${st?' class="stare"':''}>${esc(relativne(t.naposledy,ted))}</td><td data-l="Správci">${esc(t.spravci.map(text).join(', ')||'nikdo')}</td></tr>`}).join('');
+    `<td data-l="Naposledy"${st?' class="stare"':''}>${esc(relativne(t.naposledy,ted))}</td><td class="cis" data-l="Správců">${t.spravcu}</td></tr>`}).join('');
 }
 
 try{const s=ses();if(s){ja=s;nacti()}else prihlas()}catch{prihlas()}

@@ -6,11 +6,14 @@ const {test, describe} = require('node:test');
 const assert = require('node:assert/strict');
 const {createHandler} = require('../pichacky');
 const {FakeFirestore, DOC_ID} = require('./fake-firestore');
+const {pid, S, zS} = require('./pid');
 
 const MIN = 60000, HOD = 60 * MIN, DEN = 24 * HOD;
 const T0 = Date.UTC(2026, 11, 17, 7, 0);   // čt 17. 12. 2026 8:00 v Praze (zima, UTC+1)
 const TN = Date.UTC(2026, 10, 10, 9, 0);   // 10. 11. 2026 10:00 v Praze: založení týmu
 const OD_LISTOPAD = Date.UTC(2026, 9, 31, 23, 0); // 1. 11. 2026 0:00 v Praze
+const KONTROLA = 'k'.repeat(43);
+const novyTid = () => require('crypto').randomBytes(16).toString('hex').slice(0, 16); // id týmu volí klient
 
 // ── Pomůcky ──
 function prostredi(start = T0) {
@@ -18,6 +21,10 @@ function prostredi(start = T0) {
   let t = start;
   const handler = createHandler(db, {now: () => t, docId: DOC_ID});
   async function volej(body, {method = 'POST', headers = {'content-type': 'application/json'}} = {}) {
+    // telefon (šifrovaný) a kontrola klíče týmu: v testech, kde na nich nezáleží, je doplní pomůcka
+    if (body && (body.a === 'tym-zaloz' || body.a === 'tym-pripoj') && !('tel' in body)) body = {...body, tel: S('tel')};
+    if (body && body.a === 'tym-zaloz' && !('kontrola' in body)) body = {...body, kontrola: KONTROLA};
+    if (body && body.a === 'tym-zaloz' && !('tid' in body)) body = {...body, tid: novyTid()};
     const out = {status: undefined, body: undefined, odpovedi: 0};
     const res = {
       status(c) { out.status = c; return this; },
@@ -32,9 +39,10 @@ function prostredi(start = T0) {
     ted: () => t,
     nastav: (x) => { t = x; },
     posun: (ms) => { t += ms; },
-    profil: (c) => db.dej(`pichacky/${c}`),
-    radekDb: (c, id) => db.dej(`pichacky/${c}/zaznamy/${id}`),
-    zmeny: (c) => Object.values(db.dejVsechny(`pichacky/${c}/zmeny`)),
+    id: (c) => pid(db, c),
+    profil: (c) => db.dej(`pichacky/${pid(db, c)}`),
+    radekDb: (c, id) => db.dej(`pichacky/${pid(db, c)}/zaznamy/${id}`),
+    zmeny: (c) => Object.values(db.dejVsechny(`pichacky/${pid(db, c)}/zmeny`)),
     async zaloz(cislo, pin) {
       const r = await volej({a: 'zaloz', cislo, pin});
       assert.equal(r.status, 200, `založení ${cislo}`);
@@ -57,17 +65,17 @@ const ids = (radky) => radky.map((r) => r.id).sort();
 async function tym(env, {zpet = env.ted()} = {}) {
   env.nastav(TN);
   const kA = await env.zaloz('1000', '123456');
-  const z = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: 'Dílna', jmeno: 'Adam'});
+  const z = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: S('Dílna'), jmeno: S('Adam')});
   assert.equal(z.status, 200);
   const kod = z.body.kod;
   const kB = await env.zaloz('2000', '1234');
-  const p = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: 'Božena'});
+  const p = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: S('Božena')});
   assert.equal(p.status, 200);
   env.nastav(zpet);
   return {kA, kB, kod};
 }
 const prehled = (env, cislo, klic, mesic) => env.volej({a: 'tym-prehled', cislo, klic, mesic});
-const radkyClena = (r, cislo) => r.body.clenove.find((c) => c.cislo === cislo);
+const radkyClena = (r, cislo, env) => r.body.clenove.find((c) => c.id === env.id(cislo));
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe('vstup a metoda', () => {
@@ -102,7 +110,8 @@ describe('vstup a metoda', () => {
       assert.equal(r.status, 400, JSON.stringify(b));
       assert.deepEqual(r.body, {ok: false});
     }
-    assert.deepEqual(env.db.dejVsechny('pichacky'), {});
+    const {_pepr, ...zbytek} = env.db.dejVsechny('pichacky');
+    assert.deepEqual(zbytek, {}, 'kromě pepře (vznikne při první akci s číslem) nic');
   });
 
   test('content-type jiný než JSON vrací 400', async () => {
@@ -135,20 +144,35 @@ describe('vstup a metoda', () => {
       {a: 'tym-prehled', cislo: '1', klic, mesic: '2026-13'},
       {a: 'tym-prehled', cislo: '1', klic, mesic: '2019-12'},
       {a: 'tym-prehled', cislo: '1', klic},
-      {a: 'tym-zaloz', cislo: '1', klic, nazev: '', jmeno: 'A'},
-      {a: 'tym-zaloz', cislo: '1', klic, nazev: 'T', jmeno: 'x'.repeat(41)},
-      {a: 'tym-zaloz', cislo: '1', klic, nazev: 'T', jmeno: '\u200B\u200B'},  // jen neviditelné znaky
-      {a: 'tym-zaloz', cislo: '1', klic, nazev: 'T', jmeno: '   '},
+      // server bere jen šifrový text (base64url 39–240 znaků) a kontrolu (43 znaků); čitelné jméno odmítne
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: '', jmeno: S('A')},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: 'Adam'},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: 'Úklid Novák s.r.o. a synové, Praha 4 Chodov', jmeno: S('A')},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: 'x'.repeat(241)},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A') + '+/='},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A'), tel: '777123456'},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A'), tel: null},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A'), kontrola: 'k'.repeat(42)},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A'), kontrola: null},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A'), tid: undefined},   // tid volí klient, bez něj nic
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A'), tid: 'ABCDEFGH12345678'},
+      {a: 'tym-zaloz', cislo: '1', klic, nazev: S('T'), jmeno: S('A'), tid: 'seznam/../x00000'},
+      {a: 'tym-pripoj', cislo: '1', klic, kod: 'ABCDEFGH', jmeno: 'Božena'},
+      {a: 'tym-pripoj', cislo: '1', klic, kod: 'ABCDEFGH', jmeno: S('B'), tel: '777'},
+      {a: 'tym-clen', cislo: '1', klic, koho: env.id('2'), jmeno: 'Božena'},
+      {a: 'tym-clen', cislo: '1', klic, koho: '2', spravce: true},       // telefonní číslo místo pseudonymu
+      {a: 'tym-uprav', cislo: '1', klic, koho: '2', id: null, del: false, start: T0 - HOD, end: T0},
+      {a: 'moje-id', cislo: '1'},
       {a: 'tym-nahled', cislo: '1', klic, kod: 'abcdefgh'},
       {a: 'tym-nahled', cislo: '1', klic, kod: 'ABCDEFGI'},             // I v kódu není
       {a: 'tym-pripoj', cislo: '1', klic, kod: 'ABCDEFGH'},            // chybí jméno
-      {a: 'tym-historie', cislo: '1', klic, koho: '2', id: 'X'},
-      {a: 'tym-clen', cislo: '1', klic, koho: '2'},                     // nic ke změně
-      {a: 'tym-clen', cislo: '1', klic, koho: '2', jmeno: 'A', odeber: true}, // dvě věci naráz
-      {a: 'tym-clen', cislo: '1', klic, koho: '2', odeber: false},
-      {a: 'tym-uprav', cislo: '1', klic, koho: '2', id: null, del: true},
-      {a: 'tym-uprav', cislo: '1', klic, koho: '2', id: null, del: false, start: 'x', end: null},
-      {a: 'tym-uprav', cislo: '1', klic, koho: '2', id: 'abcd', del: false, start: T0 - HOD, end: T0},  // chybí u
+      {a: 'tym-historie', cislo: '1', klic, koho: env.id('2'), id: 'X'},
+      {a: 'tym-clen', cislo: '1', klic, koho: env.id('2')},                     // nic ke změně
+      {a: 'tym-clen', cislo: '1', klic, koho: env.id('2'), jmeno: S('A'), odeber: true}, // dvě věci naráz
+      {a: 'tym-clen', cislo: '1', klic, koho: env.id('2'), odeber: false},
+      {a: 'tym-uprav', cislo: '1', klic, koho: env.id('2'), id: null, del: true},
+      {a: 'tym-uprav', cislo: '1', klic, koho: env.id('2'), id: null, del: false, start: 'x', end: null},
+      {a: 'tym-uprav', cislo: '1', klic, koho: env.id('2'), id: 'abcd', del: false, start: T0 - HOD, end: T0},  // chybí u
     ];
     for (const b of spatne) {
       const r = await env.volej(b);
@@ -221,7 +245,7 @@ describe('profil: založení a přihlášení', () => {
   test('přihlášení vydá nový klíč, starý dál platí; slabý → silný podle délky PINu', async () => {
     const env = prostredi();
     const k1 = await env.zaloz('5', '123456');
-    env.db.uprav('pichacky/5', {silny: false});
+    env.db.uprav(`pichacky/${env.id('5')}`, {silny: false});
     const k2 = await env.prihlas('5', '123456');
     assert.notEqual(k1, k2);
     assert.equal((await env.sync('5', k1)).status, 200);
@@ -278,7 +302,7 @@ describe('špatný PIN a zámek', () => {
     r = await zamkni();
     assert.equal(r.body.zamcenoDo - env.ted(), 60 * MIN);
 
-    env.db.uprav('pichacky/9', {chyb: 39, zamcenoDo: 0});
+    env.db.uprav(`pichacky/${env.id('9')}`, {chyb: 39, zamcenoDo: 0});
     r = await env.volej({a: 'prihlas', cislo: '9', pin: '0000'});
     assert.equal(r.body.zamcenoDo - env.ted(), DEN, '15 min · 2^7 by bylo 32 h, strop je 24 h');
   });
@@ -389,7 +413,7 @@ describe('klíče zařízení, změna PINu, odhlášení', () => {
   test('neexistující a cizí číslo vrací stejnou odpověď (nic neprozradí)', async () => {
     const env = prostredi();
     const k = await env.zaloz('1000', '123456');
-    await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: 'T', jmeno: 'A'});
+    await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: S('T'), jmeno: S('A')});
     const akce = [
       {a: 'sync', zmeny: [R('abcd', T0 - HOD, T0, T0)]},
       {a: 'sync', zmeny: [], od: null},
@@ -399,7 +423,7 @@ describe('klíče zařízení, změna PINu, odhlášení', () => {
       {a: 'tym-odejdi'},
       {a: 'tym-kod'},
       {a: 'pin', pin: '1234'},
-      {a: 'tym-clen', koho: '1000', jmeno: 'X'},
+      {a: 'tym-clen', koho: env.id('1000'), jmeno: S('X')},
     ];
     for (const x of akce) {
       const cizi = await env.volej({...x, cislo: '1000', klic: 'cizi-klic'});
@@ -508,7 +532,7 @@ describe('synchronizace', () => {
   test('strop 2000 zápisů na profil a pražský den', async () => {
     const env = prostredi();
     const k = await env.zaloz('5', '1234');
-    env.db.uprav('pichacky/5', {limit: {d: '2026-12-17', n: 1999}});
+    env.db.uprav(`pichacky/${env.id('5')}`, {limit: {d: '2026-12-17', n: 1999}});
     const nad = await env.sync('5', k, [R('aaaa', T0 - HOD, T0, T0), R('bbbb', T0 - HOD, T0, T0)]);
     assert.deepEqual([nad.status, nad.body], [429, {ok: false}]);
     assert.equal(env.radekDb('5', 'aaaa'), undefined, 'nad stropem se nezapíše nic z dávky');
@@ -537,7 +561,7 @@ describe('synchronizace', () => {
     const S1 = T0 - 10 * MIN, S2 = T0 - 5 * MIN;
     for (let i = 0; i < 600; i++) {
       const id = `r${String(i).padStart(4, '0')}`;
-      env.db.poloz(`pichacky/5/zaznamy/${id}`, {start: T0 - DEN, end: null, est: false, del: false, u: 1, s: i < 300 ? S1 : S2, up: null});
+      env.db.poloz(`pichacky/${env.id('5')}/zaznamy/${id}`, {start: T0 - DEN, end: null, est: false, del: false, u: 1, s: i < 300 ? S1 : S2, up: null});
     }
     const a = await env.sync('5', k);
     assert.equal(a.body.radky.length, 500);
@@ -631,22 +655,34 @@ describe('tým: založení, náhled, připojení', () => {
   test('založení týmu: správce, kód, od = 1. den měsíce v Praze', async () => {
     const env = prostredi(TN);
     const k = await env.zaloz('1000', '123456');
-    const r = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: '  Dílna\u200B  Šťáva ', jmeno: 'Ada\u0301m'});
+    const r = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: S('Dílna'), jmeno: S('Adam'), tel: S('1000'), tid: 'dilna00000000001'});
     assert.equal(r.status, 200);
     assert.match(r.body.kod, /^[A-HJKMNP-Z2-9]{8}$/);
+    const tid = env.profil('1000').tym;
+    assert.equal(r.body.tid, tid);
+    assert.equal(tid, 'dilna00000000001', 'tid od klienta');
     const t = await env.volej({a: 'tym', cislo: '1000', klic: k});
-    assert.deepEqual(t.body, {tym: {nazev: 'Dílna Šťáva', jmeno: 'Adám', od: OD_LISTOPAD, spravce: true, spravci: ['Adám']}},
-      'název oříznutý, bez neviditelných znaků, jméno v NFC');
+    assert.deepEqual(t.body, {tym: {tid, nazev: S('Dílna'), jmeno: S('Adam'), od: OD_LISTOPAD, spravce: true, spravci: [S('Adam')],
+      spravciId: [env.id('1000')], ja: env.id('1000'), kontrola: KONTROLA}},
+      'šifrové texty se vrací beze změny');
+    assert.deepEqual(env.db.dej(`pichacky/_tymy/seznam/${tid}`), {v: 2, nazev: S('Dílna'), kod: r.body.kod, zalozeno: TN, kontrola: KONTROLA,
+      spravci: [env.id('1000')], clenove: {[env.id('1000')]: {jmeno: S('Adam'), tel: S('1000'), od: OD_LISTOPAD, do: null, poradi: 1}}});
     assert.equal(env.profil('1000').tymuZalozil, 1);
-    assert.deepEqual(env.db.dej(`pichacky/_kody/seznam/${r.body.kod}`), {tid: env.profil('1000').tym});
-    const znovu = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: 'Druhý', jmeno: 'Adam'});
-    assert.deepEqual([znovu.status, znovu.body], [409, {nazev: 'Dílna Šťáva'}]);
+    assert.deepEqual(env.db.dej(`pichacky/_kody/seznam/${r.body.kod}`), {tid});
+    const znovu = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: S('Druhý'), jmeno: S('Adam')});
+    assert.deepEqual([znovu.status, znovu.body], [409, {nazev: S('Dílna'), tid}]);
+    // cizí tid (už existující tým) nejde zabrat
+    const k2 = await env.zaloz('1001', '123456');
+    const cizi = await env.volej({a: 'tym-zaloz', cislo: '1001', klic: k2, nazev: S('Únos'), jmeno: S('Eva'), tid});
+    assert.deepEqual([cizi.status, cizi.body], [409, {obsazeno: true}]);
+    assert.equal(env.db.dej(`pichacky/_tymy/seznam/${tid}`).nazev, S('Dílna'));
+    assert.equal(env.profil('1001').tym, null);
   });
 
   test('slabý PIN (méně než 6 číslic) nemůže založit tým: 412', async () => {
     const env = prostredi(TN);
     const k = await env.zaloz('3000', '1234');
-    const r = await env.volej({a: 'tym-zaloz', cislo: '3000', klic: k, nazev: 'T', jmeno: 'A'});
+    const r = await env.volej({a: 'tym-zaloz', cislo: '3000', klic: k, nazev: S('T'), jmeno: S('A')});
     assert.deepEqual([r.status, r.body], [412, {pin: true}]);
     assert.equal(env.profil('3000').tym, null);
   });
@@ -663,39 +699,42 @@ describe('tým: založení, náhled, připojení', () => {
   test('náhled ukáže tým a kdo hodiny uvidí, nic nezmění; připojení je idempotentní', async () => {
     const env = prostredi(TN);
     const kA = await env.zaloz('1000', '123456');
-    const {body: {kod}} = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: 'Dílna', jmeno: 'Adam'});
+    const {body: {kod}} = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: S('Dílna'), jmeno: S('Adam')});
     env.nastav(T0);
     const kB = await env.zaloz('2000', '1234');
     const n = await env.volej({a: 'tym-nahled', cislo: '2000', klic: kB, kod});
-    assert.deepEqual([n.status, n.body], [200, {nazev: 'Dílna', spravci: ['Adam'], od: Date.UTC(2026, 10, 30, 23, 0)}]);
-    assert.equal(env.profil('2000').tym, null);
     const tid = env.profil('1000').tym;
-    assert.deepEqual(Object.keys(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove), ['1000']);
+    assert.deepEqual([n.status, n.body], [200, {tid, nazev: S('Dílna'), spravci: [S('Adam')], spravciId: [env.id('1000')], ja: env.id('2000'),
+      kontrola: KONTROLA, od: Date.UTC(2026, 10, 30, 23, 0)}]);
+    assert.equal(env.profil('2000').tym, null);
+    assert.deepEqual(Object.keys(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove), [env.id('1000')]);
 
-    const p1 = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: 'Božena'});
-    assert.deepEqual([p1.status, p1.body], [200, {ok: true}]);
+    const p1 = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: S('Božena'), tel: S('2000')});
+    assert.deepEqual([p1.status, p1.body], [200, {ok: true, tid}]);
+    assert.deepEqual(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove[env.id('2000')], {jmeno: S('Božena'), tel: S('2000'), od: Date.UTC(2026, 10, 30, 23, 0), do: null, poradi: 2});
     const pred = env.db.dej(`pichacky/_tymy/seznam/${tid}`);
     env.posun(DEN);
-    const p2 = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: 'Jiné jméno'});
-    assert.deepEqual([p2.status, p2.body], [200, {ok: true}]);
+    const p2 = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: S('Jiné jméno')});
+    assert.deepEqual([p2.status, p2.body], [200, {ok: true, tid}]);
     assert.deepEqual(env.db.dej(`pichacky/_tymy/seznam/${tid}`), pred, 'opakované připojení tým nemění');
     const nahledClena = await env.volej({a: 'tym-nahled', cislo: '2000', klic: kB, kod});
     assert.equal(nahledClena.body.muj, true);
     assert.deepEqual((await env.volej({a: 'tym', cislo: '2000', klic: kB})).body.tym,
-      {nazev: 'Dílna', jmeno: 'Božena', od: Date.UTC(2026, 10, 30, 23, 0), spravce: false, spravci: ['Adam']});
+      {tid, nazev: S('Dílna'), jmeno: S('Božena'), od: Date.UTC(2026, 10, 30, 23, 0), spravce: false, spravci: [S('Adam')],
+        spravciId: [env.id('1000')], ja: env.id('2000'), kontrola: KONTROLA});
   });
 
   test('člen jiného týmu se kódem nepřipojí: 409 s názvem svého týmu', async () => {
     const env = prostredi(TN);
     const {kod} = await tym(env);
     const k3 = await env.zaloz('3000', '654321');
-    await env.volej({a: 'tym-zaloz', cislo: '3000', klic: k3, nazev: 'Sklad', jmeno: 'Cyril'});
+    await env.volej({a: 'tym-zaloz', cislo: '3000', klic: k3, nazev: S('Sklad'), jmeno: S('Cyril')});
     for (const a of ['tym-nahled', 'tym-pripoj']) {
-      const r = await env.volej({a, cislo: '3000', klic: k3, kod, jmeno: 'Cyril'});
-      assert.deepEqual([r.status, r.body], [409, {nazev: 'Sklad'}], a);
+      const r = await env.volej({a, cislo: '3000', klic: k3, kod, jmeno: S('Cyril')});
+      assert.deepEqual([r.status, r.body], [409, {nazev: S('Sklad'), tid: env.profil('3000').tym}], a);
     }
     const tid = env.profil('1000').tym;
-    assert.equal(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove['3000'], undefined);
+    assert.equal(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove[env.id('3000')], undefined);
   });
 
   test('neexistující kód 404, 20 pokusů za hodinu, pak 429 (i pro platný kód)', async () => {
@@ -705,10 +744,10 @@ describe('tým: založení, náhled, připojení', () => {
     const r = await env.volej({a: 'tym-nahled', cislo: '3000', klic: k, kod: 'ABCDEFGH'});
     assert.deepEqual([r.status, r.body], [404, {ok: false}]);
     for (let i = 0; i < 19; i++) await env.volej({a: 'tym-nahled', cislo: '3000', klic: k, kod: 'ABCDEFGH'});
-    const stop = await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k, kod, jmeno: 'C'});
+    const stop = await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k, kod, jmeno: S('C')});
     assert.equal(stop.status, 429);
     env.posun(HOD);
-    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k, kod, jmeno: 'C'})).status, 200);
+    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k, kod, jmeno: S('C')})).status, 200);
   });
 
   test('nový kód týmu zneplatní starý', async () => {
@@ -726,10 +765,10 @@ describe('tým: založení, náhled, připojení', () => {
   test('tým bez správce: připojení vrátí 409 {bezSpravce}', async () => {
     const env = prostredi(TN);
     const k = await env.zaloz('1000', '123456');
-    const {body: {kod}} = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: 'T', jmeno: 'A'});
+    const {body: {kod}} = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: S('T'), jmeno: S('A')});
     assert.deepEqual((await env.volej({a: 'tym-odejdi', cislo: '1000', klic: k})).body, {ok: true}, 'jediný člen smí odejít');
     const k2 = await env.zaloz('2000', '1234');
-    const r = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: k2, kod, jmeno: 'B'});
+    const r = await env.volej({a: 'tym-pripoj', cislo: '2000', klic: k2, kod, jmeno: S('B')});
     assert.deepEqual([r.status, r.body], [409, {bezSpravce: true}]);
   });
 
@@ -737,11 +776,11 @@ describe('tým: založení, náhled, připojení', () => {
     const env = prostredi(TN);
     const k = await env.zaloz('1000', '123456');
     for (let i = 0; i < 3; i++) {
-      assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: `T${i}`, jmeno: 'A'})).status, 200);
+      assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: S(`T${i}`), jmeno: S('A')})).status, 200);
       await env.volej({a: 'tym-odejdi', cislo: '1000', klic: k});
       env.posun(HOD);
     }
-    const r = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: 'T4', jmeno: 'A'});
+    const r = await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: S('T4'), jmeno: S('A')});
     assert.equal(r.status, 429);
   });
 
@@ -749,18 +788,18 @@ describe('tým: založení, náhled, připojení', () => {
     const env = prostredi(TN);
     const k = await env.zaloz('1000', '123456'), k2 = await env.zaloz('1001', '123456');
     env.db.poloz('pichacky/_zakladani', {...env.db.dej('pichacky/_zakladani'), tymu: 199});
-    assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: 'T1', jmeno: 'A'})).status, 200);
-    assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1001', klic: k2, nazev: 'T2', jmeno: 'B'})).status, 429);
+    assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1000', klic: k, nazev: S('T1'), jmeno: S('A')})).status, 200);
+    assert.equal((await env.volej({a: 'tym-zaloz', cislo: '1001', klic: k2, nazev: S('T2'), jmeno: S('B')})).status, 429);
   });
 
   test('plný tým (100 aktivních členů): 409 {plny}', async () => {
     const env = prostredi(TN);
     const {kod} = await tym(env);
     const tid = env.profil('1000').tym, t = env.db.dej(`pichacky/_tymy/seznam/${tid}`);
-    for (let i = 0; i < 98; i++) t.clenove[`9${i}`] = {jmeno: `C${i}`, od: OD_LISTOPAD, do: null};
+    for (let i = 0; i < 98; i++) t.clenove[`9${i}`] = {jmeno: S(`C${i}`), od: OD_LISTOPAD, do: null};
     env.db.poloz(`pichacky/_tymy/seznam/${tid}`, t);
     const k = await env.zaloz('3000', '1234');
-    const r = await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k, kod, jmeno: 'C'});
+    const r = await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k, kod, jmeno: S('C')});
     assert.deepEqual([r.status, r.body], [409, {plny: true}]);
     assert.equal(env.profil('3000').tym, null);
   });
@@ -774,17 +813,17 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     const odchod = await env.volej({a: 'tym-odejdi', cislo: '1000', klic: kA});
     assert.deepEqual([odchod.status, odchod.body], [409, {posledni: true}]);
     for (const x of [{spravce: false}, {odeber: true}]) {
-      const r = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '1000', ...x});
+      const r = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('1000'), ...x});
       assert.deepEqual([r.status, r.body], [409, {posledni: true}], JSON.stringify(x));
     }
     // povýšení člena se slabým PINem nejde
-    const slaby = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '2000', spravce: true});
-    assert.deepEqual([slaby.status, slaby.body], [412, {pin: true, koho: '2000'}]);
+    const slaby = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('2000'), spravce: true});
+    assert.deepEqual([slaby.status, slaby.body], [412, {pin: true, koho: env.id('2000')}]);
     // po změně PINu na 6 číslic jde, pak smí původní správce odejít
     assert.equal((await env.volej({a: 'pin', cislo: '2000', klic: kB, pin: '246810'})).status, 200);
-    assert.equal((await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '2000', spravce: true})).status, 200);
+    assert.equal((await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('2000'), spravce: true})).status, 200);
     assert.equal((await env.volej({a: 'tym-odejdi', cislo: '1000', klic: kA})).status, 200);
-    assert.deepEqual((await env.volej({a: 'tym', cislo: '2000', klic: kB})).body.tym.spravci, ['Božena']);
+    assert.deepEqual((await env.volej({a: 'tym', cislo: '2000', klic: kB})).body.tym.spravci, [S('Božena')]);
     assert.equal(env.profil('1000').tym, null);
     assert.equal((await prehled(env, '1000', kA, '2026-12')).status, 403, 'bývalý správce už přehled nevidí');
   });
@@ -795,10 +834,10 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     assert.equal((await prehled(env, '1000', kA, '2026-12')).status, 200);
     const p = env.profil('1000');
     delete p.silny;                     // profil z doby před polem `silny`
-    env.db.poloz('pichacky/1000', p);
+    env.db.poloz(`pichacky/${env.id('1000')}`, p);
     const r = await prehled(env, '1000', kA, '2026-12');
     assert.deepEqual([r.status, r.body], [412, {pin: true}]);
-    const u = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: null, del: false, start: T0 - 2 * HOD, end: T0 - HOD});
+    const u = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: null, del: false, start: T0 - 2 * HOD, end: T0 - HOD});
     assert.equal(u.status, 412);
     await env.prihlas('1000', '123456');
     assert.equal((await prehled(env, '1000', kA, '2026-12')).status, 200);
@@ -812,8 +851,8 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     const {kB} = await tym(env);
     assert.equal((await prehled(env, '2000', kB, '2026-12')).status, 403);
     assert.equal((await env.volej({a: 'tym-kod', cislo: '2000', klic: kB})).status, 403);
-    assert.equal((await env.volej({a: 'tym-clen', cislo: '2000', klic: kB, koho: '2000', spravce: true})).status, 403);
-    assert.equal((await env.volej({a: 'tym-uprav', cislo: '2000', klic: kB, koho: '1000', id: null, del: false, start: T0 - 2 * HOD, end: T0 - HOD})).status, 403);
+    assert.equal((await env.volej({a: 'tym-clen', cislo: '2000', klic: kB, koho: env.id('2000'), spravce: true})).status, 403);
+    assert.equal((await env.volej({a: 'tym-uprav', cislo: '2000', klic: kB, koho: env.id('1000'), id: null, del: false, start: T0 - 2 * HOD, end: T0 - HOD})).status, 403);
   });
 
   test('bývalý člen: správce čte jen řádky od..do, opravovat je nemůže (409 byvaly)', async () => {
@@ -829,18 +868,18 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     await env.sync('2000', kB, [R('pro10', Date.UTC(2026, 11, 10, 7, 0), Date.UTC(2026, 11, 10, 15, 0), env.ted())]);
 
     const pro = await prehled(env, '1000', kA, '2026-12');
-    const b = radkyClena(pro, '2000');
+    const b = radkyClena(pro, '2000', env);
     assert.equal(b.do, odchod);
     assert.deepEqual(b.radky.map((r) => r.id), ['pro1'], 'řádek po odchodu správce nevidí');
-    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-11'), '2000').radky.map((r) => r.id), ['nov1']);
-    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-10'), '2000').radky, [], 'před připojením nic');
+    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-11'), '2000', env).radky.map((r) => r.id), ['nov1']);
+    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-10'), '2000', env).radky, [], 'před připojením nic');
 
-    const oprava = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'pro1', u: env.radekDb('2000', 'pro1').u,
+    const oprava = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'pro1', u: env.radekDb('2000', 'pro1').u,
       del: false, start: Date.UTC(2026, 11, 1, 7, 0), end: Date.UTC(2026, 11, 1, 14, 0)});
     assert.deepEqual([oprava.status, oprava.body], [409, {byvaly: true}]);
-    const hist = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: '2000', id: 'pro10'});
+    const hist = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'pro10'});
     assert.equal(hist.status, 404, 'historie řádku po odchodu je skrytá');
-    assert.equal((await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: '2000', id: 'pro1'})).status, 200);
+    assert.equal((await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'pro1'})).status, 200);
   });
 
   test('návrat bývalého člena: nové od = 1. den aktuálního měsíce, staré záznamy správce neuvidí', async () => {
@@ -855,13 +894,14 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     env.nastav(Date.UTC(2027, 0, 15, 12, 0));
     const OD_LEDEN = Date.UTC(2026, 11, 31, 23, 0); // 1. 1. 2027 0:00 v Praze
     const n = await env.volej({a: 'tym-nahled', cislo: '2000', klic: kB, kod});
-    assert.deepEqual([n.status, n.body], [200, {nazev: 'Dílna', spravci: ['Adam'], od: OD_LEDEN}], 'náhled ukáže stejné od jako připojení');
-    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: 'Božena'})).status, 200);
     const tid = env.profil('1000').tym;
-    assert.deepEqual(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove['2000'], {jmeno: 'Božena', od: OD_LEDEN, do: null});
+    assert.deepEqual([n.status, n.body], [200, {tid, nazev: S('Dílna'), spravci: [S('Adam')], spravciId: [env.id('1000')], ja: env.id('2000'),
+      kontrola: KONTROLA, od: OD_LEDEN}], 'náhled ukáže stejné od jako připojení');
+    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kB, kod, jmeno: S('Božena')})).status, 200);
+    assert.deepEqual(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove[env.id('2000')], {jmeno: S('Božena'), tel: S('tel'), od: OD_LEDEN, do: null, poradi: 3});
     assert.equal((await env.volej({a: 'tym', cislo: '2000', klic: kB})).body.tym.od, OD_LEDEN);
-    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-12'), '2000').radky, [], 'doba mimo tým je skrytá');
-    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-11'), '2000').radky, [], 'staré období se zahodilo');
+    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-12'), '2000', env).radky, [], 'doba mimo tým je skrytá');
+    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-11'), '2000', env).radky, [], 'staré období se zahodilo');
   });
 
   test('nový majitel čísla po smazání nezdědí staré od v týmu, kde byl předchozí majitel bývalým členem', async () => {
@@ -873,51 +913,53 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     const kN = await env.zaloz('2000', '5678');
     const stary = Date.UTC(2026, 10, 25, 7, 0); // zpětně zadaný řádek z doby předchozího majitele
     await env.sync('2000', kN, [R('cizi', stary, stary + 8 * HOD, env.ted())]);
-    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kN, kod, jmeno: 'Nový'})).status, 200);
+    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '2000', klic: kN, kod, jmeno: S('Nový')})).status, 200);
     assert.equal((await env.volej({a: 'tym', cislo: '2000', klic: kN})).body.tym.od, Date.UTC(2026, 11, 31, 23, 0));
-    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-11'), '2000').radky, []);
+    assert.deepEqual(radkyClena(await prehled(env, '1000', kA, '2026-11'), '2000', env).radky, []);
   });
 
   test('odebrání člena správcem: profil člena ztratí tým, záznamy do odchodu zůstanou vidět', async () => {
     const env = prostredi();
     const {kA, kB} = await tym(env);
-    const r = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '2000', odeber: true});
+    const r = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('2000'), odeber: true});
     assert.equal(r.status, 200);
     assert.equal(env.profil('2000').tym, null);
     assert.deepEqual((await env.volej({a: 'tym', cislo: '2000', klic: kB})).body, {tym: null});
-    assert.equal(radkyClena(await prehled(env, '1000', kA, '2026-12'), '2000').do, T0);
+    assert.equal(radkyClena(await prehled(env, '1000', kA, '2026-12'), '2000', env).do, T0);
   });
 
-  test('přejmenování člena: diakritika v NFC, bez řídicích a neviditelných znaků', async () => {
+  test('přejmenování člena: server uloží šifrový text beze změny, čitelné ani příliš dlouhé jméno nevezme', async () => {
     const env = prostredi();
     const {kA} = await tym(env);
-    const r = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '2000', jmeno: 'Zdene\u030Ck\t\u200B Nova\u0301k\n'});
+    const r = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('2000'), jmeno: S('Zdeněk Novák')});
     assert.equal(r.status, 200);
     const tid = env.profil('1000').tym;
-    assert.equal(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove['2000'].jmeno, 'Zdeněk Novák');
-    const dlouhe = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '2000', jmeno: 'Ř'.repeat(41)});
-    assert.equal(dlouhe.status, 400);
-    const presne = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '2000', jmeno: '😀'.repeat(40)});
-    assert.equal(presne.status, 200, '40 znaků (emoji = 1 znak) projde');
+    assert.equal(env.db.dej(`pichacky/_tymy/seznam/${tid}`).clenove[env.id('2000')].jmeno, S('Zdeněk Novák'));
+    for (const jmeno of ['Zdeněk Novák', 'A'.repeat(241), S('x') + '/']) {
+      const x = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('2000'), jmeno});
+      assert.equal(x.status, 400, jmeno.slice(0, 20));
+    }
+    const presne = await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('2000'), jmeno: 'A'.repeat(240)});
+    assert.equal(presne.status, 200, '240 znaků projde');
   });
 
   test('cizí tým: správce nevidí ani neopraví člověka, který u něj nikdy nebyl (404)', async () => {
     const env = prostredi();
     const {kA} = await tym(env);
     const k3 = await env.zaloz('3000', '654321');
-    const {body: {kod}} = await env.volej({a: 'tym-zaloz', cislo: '3000', klic: k3, nazev: 'Sklad', jmeno: 'Cyril'});
+    const {body: {kod}} = await env.volej({a: 'tym-zaloz', cislo: '3000', klic: k3, nazev: S('Sklad'), jmeno: S('Cyril')});
     const k4 = await env.zaloz('4000', '1234');
-    await env.volej({a: 'tym-pripoj', cislo: '4000', klic: k4, kod, jmeno: 'Dana'});
+    await env.volej({a: 'tym-pripoj', cislo: '4000', klic: k4, kod, jmeno: S('Dana')});
     await env.sync('4000', k4, [R('cizi', T0 - 3 * HOD, T0 - 2 * HOD, T0)]);
     const u = env.radekDb('4000', 'cizi').u;
     const pokusy = [
-      {a: 'tym-uprav', koho: '4000', id: 'cizi', u, del: false, start: T0 - 3 * HOD, end: T0 - HOD},
-      {a: 'tym-uprav', koho: '4000', id: 'cizi', u, del: true},
-      {a: 'tym-uprav', koho: '4000', id: null, del: false, start: T0 - 5 * HOD, end: T0 - 4 * HOD},
-      {a: 'tym-historie', koho: '4000', id: 'cizi'},
-      {a: 'tym-clen', koho: '4000', jmeno: 'X'},
-      {a: 'tym-clen', koho: '4000', odeber: true},
-      {a: 'tym-clen', koho: '4000', spravce: true},
+      {a: 'tym-uprav', koho: env.id('4000'), id: 'cizi', u, del: false, start: T0 - 3 * HOD, end: T0 - HOD},
+      {a: 'tym-uprav', koho: env.id('4000'), id: 'cizi', u, del: true},
+      {a: 'tym-uprav', koho: env.id('4000'), id: null, del: false, start: T0 - 5 * HOD, end: T0 - 4 * HOD},
+      {a: 'tym-historie', koho: env.id('4000'), id: 'cizi'},
+      {a: 'tym-clen', koho: env.id('4000'), jmeno: S('X')},
+      {a: 'tym-clen', koho: env.id('4000'), odeber: true},
+      {a: 'tym-clen', koho: env.id('4000'), spravce: true},
     ];
     for (const x of pokusy) {
       const r = await env.volej({...x, cislo: '1000', klic: kA});
@@ -925,15 +967,15 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     }
     assert.equal(env.radekDb('4000', 'cizi').end, T0 - 2 * HOD);
     const pr = await prehled(env, '1000', kA, '2026-12');
-    assert.deepEqual(pr.body.clenove.map((c) => c.cislo).sort(), ['1000', '2000']);
+    assert.deepEqual(pr.body.clenove.map((c) => c.id).sort(), [env.id('1000'), env.id('2000')].sort());
     assert.equal(env.profil('4000').tym, env.db.dej(`pichacky/_kody/seznam/${kod}`).tid);
   });
 
   test('neexistující řádek a neexistující člen: stejná odpověď 404', async () => {
     const env = prostredi();
     const {kA} = await tym(env);
-    const a = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: '2000', id: 'neniaa'});
-    const b = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: '9999', id: 'neniaa'});
+    const a = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'neniaa'});
+    const b = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: env.id('9999'), id: 'neniaa'});
     assert.deepEqual([a.status, a.body], [404, {ok: false}]);
     assert.deepEqual([b.status, b.body], [404, {ok: false}]);
   });
@@ -943,7 +985,7 @@ describe('tým: správce, bývalý člen, poslední správce', () => {
     await tym(env);
     const ks = await env.prihlas('1000', '123456', true);
     env.posun(2 * HOD);
-    const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: ks, koho: '2000', id: null, del: false, start: T0, end: T0 + HOD});
+    const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: ks, koho: env.id('2000'), id: null, del: false, start: T0, end: T0 + HOD});
     assert.equal(r.status, 200);
     const p = env.profil('1000');
     assert.equal(Object.values(p.kliceSpravy)[0], T0 + 2 * HOD);
@@ -957,15 +999,15 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const env = prostredi(T0 + 10 * HOD);
     const {kA, kB} = await tym(env);
     const start = T0, end = T0 + 8 * HOD;
-    const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: null, del: false, start, end});
+    const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: null, del: false, start, end});
     assert.equal(r.status, 200);
     const {id} = r.body.radek;
     assert.match(id, /^[a-z0-9]{16}$/);
     assert.deepEqual(r.body.radek, {id, start, end, est: false, del: false, u: env.ted(), up: 's'});
     const s = await env.sync('2000', kB);
     assert.deepEqual(s.body.radky, [r.body.radek]);
-    const h = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: '2000', id});
-    assert.deepEqual(h.body, {zmeny: [{kdo: 'Adam', kdy: env.ted(), pred: null, po: {start, end, est: false, del: false}}]});
+    const h = await env.volej({a: 'tym-historie', cislo: '1000', klic: kA, koho: env.id('2000'), id});
+    assert.deepEqual(h.body, {zmeny: [{kdo: S('Adam'), kdoId: env.id('1000'), kdy: env.ted(), pred: null, po: {start, end, est: false, del: false}}]});
     assert.equal(env.profil('1000').limit.n, 1, 'zápis se počítá správci');
   });
 
@@ -981,17 +1023,17 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
       [{start: OD_LISTOPAD - HOD, end: OD_LISTOPAD + HOD}, 'obdobi'],
     ];
     for (const [casy, duvod] of pripady) {
-      const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: null, del: false, ...casy});
+      const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: null, del: false, ...casy});
       assert.deepEqual([r.status, r.body], [400, {duvod}], duvod);
     }
-    assert.deepEqual(env.db.dejVsechny('pichacky/2000/zaznamy'), {});
+    assert.deepEqual(env.db.dejVsechny(`pichacky/${env.id('2000')}/zaznamy`), {});
   });
 
   test('překryv: 422 se začátkem kolize, navazující řádek projde, běžící měření taky blokuje', async () => {
     const env = prostredi(T0 + 10 * HOD);
     const {kA, kB} = await tym(env);
     await env.sync('2000', kB, [R('ranni', T0, T0 + 8 * HOD, T0 + 8 * HOD)]);
-    const uprav = (start, end) => env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: null, del: false, start, end});
+    const uprav = (start, end) => env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: null, del: false, start, end});
     const kolize = await uprav(T0 + 7 * HOD, T0 + 9 * HOD);
     assert.deepEqual([kolize.status, kolize.body], [422, {s: {start: T0, end: T0 + 8 * HOD}}]);
     const obali = await uprav(T0 - HOD, T0 + 9 * HOD);
@@ -1012,7 +1054,7 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const env = prostredi(T0 + 20 * HOD);
     const {kA, kB} = await tym(env);
     await env.sync('2000', kB, [R('zapom', T0, null, T0)]);
-    const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: null, del: false, start: T0 + HOD, end: T0 + 2 * HOD});
+    const r = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: null, del: false, start: T0 + HOD, end: T0 + 2 * HOD});
     assert.equal(r.status, 200);
   });
 
@@ -1020,14 +1062,14 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const env = prostredi(T0 + 10 * HOD);
     const {kA, kB, kod} = await tym(env);
     const k3 = await env.zaloz('3000', '654321');
-    await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k3, kod, jmeno: 'Cyril'});
-    assert.equal((await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '3000', spravce: true})).status, 200);
+    await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k3, kod, jmeno: S('Cyril')});
+    assert.equal((await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('3000'), spravce: true})).status, 200);
     await env.sync('2000', kB, [R('radek', T0, T0 + 8 * HOD, T0 + 8 * HOD)]);
     const u = env.radekDb('2000', 'radek').u;
     const opakovani = env.db.stats.opakovani;
     const [a, c] = await Promise.all([
-      env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'radek', u, del: false, start: T0, end: T0 + 7 * HOD}),
-      env.volej({a: 'tym-uprav', cislo: '3000', klic: k3, koho: '2000', id: 'radek', u, del: false, start: T0, end: T0 + 6 * HOD}),
+      env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'radek', u, del: false, start: T0, end: T0 + 7 * HOD}),
+      env.volej({a: 'tym-uprav', cislo: '3000', klic: k3, koho: env.id('2000'), id: 'radek', u, del: false, start: T0, end: T0 + 6 * HOD}),
     ]);
     assert.deepEqual([a.status, c.status].sort(), [200, 409]);
     assert.ok(env.db.stats.opakovani > opakovani, 'souběh se opravdu potkal v transakci');
@@ -1041,14 +1083,14 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const env = prostredi(T0 + 10 * HOD);
     const {kA, kod} = await tym(env);
     const k3 = await env.zaloz('3000', '654321');
-    await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k3, kod, jmeno: 'Cyril'});
-    await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: '3000', spravce: true});
+    await env.volej({a: 'tym-pripoj', cislo: '3000', klic: k3, kod, jmeno: S('Cyril')});
+    await env.volej({a: 'tym-clen', cislo: '1000', klic: kA, koho: env.id('3000'), spravce: true});
     const [a, c] = await Promise.all([
-      env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: null, del: false, start: T0, end: T0 + 4 * HOD}),
-      env.volej({a: 'tym-uprav', cislo: '3000', klic: k3, koho: '2000', id: null, del: false, start: T0 + HOD, end: T0 + 5 * HOD}),
+      env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: null, del: false, start: T0, end: T0 + 4 * HOD}),
+      env.volej({a: 'tym-uprav', cislo: '3000', klic: k3, koho: env.id('2000'), id: null, del: false, start: T0 + HOD, end: T0 + 5 * HOD}),
     ]);
     assert.deepEqual([a.status, c.status].sort(), [200, 422]);
-    assert.equal(Object.keys(env.db.dejVsechny('pichacky/2000/zaznamy')).length, 1);
+    assert.equal(Object.keys(env.db.dejVsechny(`pichacky/${env.id('2000')}/zaznamy`)).length, 1);
   });
 
   test('souběh: telefon (vychází z původní verze) a oprava správce naráz — nic se tiše neztratí', async () => {
@@ -1057,7 +1099,7 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
       const {kA, kB} = await tym(env);
       await env.sync('2000', kB, [R('radek', T0, T0 + 8 * HOD, T0 + 8 * HOD)]);
       const u = T0 + 8 * HOD;
-      const sprava = () => env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'radek', u, del: false, start: T0, end: T0 + 7 * HOD});
+      const sprava = () => env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'radek', u, del: false, start: T0, end: T0 + 7 * HOD});
       const telefon = () => env.sync('2000', kB, [R('radek', T0, T0 + 9 * HOD, env.ted(), {z: u})]);
       const [s, t] = poradi ? await Promise.all([sprava(), telefon()]).then(([s, t]) => [s, t])
         : await Promise.all([telefon(), sprava()]).then(([t, s]) => [s, t]);
@@ -1090,7 +1132,7 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const {kA, kB} = await tym(env);
     await env.sync('2000', kB, [R('radek', T0, T0 + 8 * HOD, T0 + 8 * HOD)]);
     const u = env.radekDb('2000', 'radek').u;
-    const smaz = {a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'radek', u, del: true};
+    const smaz = {a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'radek', u, del: true};
     const a = await env.volej(smaz);
     assert.equal(a.status, 200);
     assert.equal(a.body.radek.del, true);
@@ -1106,7 +1148,7 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const {kA, kB} = await tym(env);
     await env.sync('2000', kB, [R('radek', T0, T0 + 8 * HOD, T0 + 8 * HOD)]);
     const puvodni = env.radekDb('2000', 'radek').u;
-    const o = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'radek', u: puvodni, del: false, start: T0 + HOD, end: T0 + 8 * HOD});
+    const o = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'radek', u: puvodni, del: false, start: T0 + HOD, end: T0 + 8 * HOD});
     assert.equal(o.status, 200);
     env.posun(HOD);
     // offline telefon mezitím ručně posunul konec, vychází z původní verze
@@ -1121,7 +1163,7 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const d2 = env.radekDb('2000', 'radek');
     assert.deepEqual([d2.end, d2.up], [T0 + 9 * HOD, 'r']);
     const kdo = env.zmeny('2000').map((z) => z.kdo).sort();
-    assert.deepEqual(kdo, ['1000', '2000'], 'historie: oprava správce i vlastní oprava člena v týmu');
+    assert.deepEqual(kdo, [env.id('1000'), env.id('2000')].sort(), 'historie: oprava správce i vlastní oprava člena v týmu');
   });
 
   test('offline telefon ukončí měření, které správce mezitím opravil: projde jen chybějící konec', async () => {
@@ -1129,7 +1171,7 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const {kA, kB} = await tym(env);
     await env.sync('2000', kB, [R('bezi', T0, null, T0)]);
     // správce posune začátek běžícího měření
-    const o = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'bezi', u: T0, del: false, start: T0 - 30 * MIN, end: null});
+    const o = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'bezi', u: T0, del: false, start: T0 - 30 * MIN, end: null});
     assert.equal(o.status, 200);
     env.nastav(T0 + 8 * HOD);
     // telefon pípne odchod (z = verze před opravou, start je jeho původní)
@@ -1145,7 +1187,7 @@ describe('tým: opravy správce (tym-uprav) a synchronizace telefonu', () => {
     const env = prostredi(T0 + 10 * HOD);
     const {kA, kB} = await tym(env);
     await env.sync('2000', kB, [R('radek', T0, T0 + 8 * HOD, T0 + 8 * HOD)]);
-    const o = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: '2000', id: 'radek', u: T0 + 8 * HOD, del: false, start: T0, end: T0 + 7 * HOD});
+    const o = await env.volej({a: 'tym-uprav', cislo: '1000', klic: kA, koho: env.id('2000'), id: 'radek', u: T0 + 8 * HOD, del: false, start: T0, end: T0 + 7 * HOD});
     assert.equal(o.status, 200);
     const sAdmin = env.radekDb('2000', 'radek').s;
     env.posun(HOD);
@@ -1186,7 +1228,7 @@ describe('přehled týmu: hranice měsíce v Praze', () => {
     ]);
     assert.equal(env.radekDb('2000', 'pro1').den, '2026-12-01');
     assert.equal(env.radekDb('2000', 'pro1').zacatek, '0:30');
-    const ids = async (m) => radkyClena(await prehled(env, '1000', kA, m), '2000').radky.map((r) => r.id);
+    const ids = async (m) => radkyClena(await prehled(env, '1000', kA, m), '2000', env).radky.map((r) => r.id);
     assert.deepEqual(await ids('2026-11'), ['lis30']);
     assert.deepEqual(await ids('2026-12'), ['pro1', 'pro31']);
     assert.deepEqual(await ids('2027-01'), ['led1']);
@@ -1196,8 +1238,8 @@ describe('přehled týmu: hranice měsíce v Praze', () => {
     const env = prostredi(Date.UTC(2026, 7, 3, 8, 0));
     env.nastav(Date.UTC(2026, 5, 10, 8, 0));
     const kA = await env.zaloz('1000', '123456');
-    await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: 'Léto', jmeno: 'Adam'});
-    assert.equal(radkyClena(await prehled(env, '1000', kA, '2026-06'), '1000').od, Date.UTC(2026, 4, 31, 22, 0), 'od = 1. 6. 0:00 SELČ');
+    await env.volej({a: 'tym-zaloz', cislo: '1000', klic: kA, nazev: S('Léto'), jmeno: S('Adam')});
+    assert.equal(radkyClena(await prehled(env, '1000', kA, '2026-06'), '1000', env).od, Date.UTC(2026, 4, 31, 22, 0), 'od = 1. 6. 0:00 SELČ');
     env.nastav(Date.UTC(2026, 7, 3, 8, 0));
     await env.sync('1000', kA, [
       R('cer30', Date.UTC(2026, 5, 30, 21, 30), Date.UTC(2026, 5, 30, 21, 59), env.ted()), // 30. 6. 23:30
@@ -1206,7 +1248,7 @@ describe('přehled týmu: hranice měsíce v Praze', () => {
       R('srp1', Date.UTC(2026, 6, 31, 22, 0), Date.UTC(2026, 6, 31, 23, 0), env.ted()),    // 1. 8. 0:00
     ]);
     assert.deepEqual([env.radekDb('1000', 'cec1').den, env.radekDb('1000', 'cec1').zacatek], ['2026-07-01', '0:30']);
-    const ids = async (m) => radkyClena(await prehled(env, '1000', kA, m), '1000').radky.map((r) => r.id);
+    const ids = async (m) => radkyClena(await prehled(env, '1000', kA, m), '1000', env).radky.map((r) => r.id);
     assert.deepEqual(await ids('2026-06'), ['cer30']);
     assert.deepEqual(await ids('2026-07'), ['cec1', 'cec31']);
     assert.deepEqual(await ids('2026-08'), ['srp1']);
@@ -1221,12 +1263,15 @@ describe('přehled týmu: hranice měsíce v Praze', () => {
     ]);
     const r = await prehled(env, '1000', kA, '2026-12');
     assert.equal(r.status, 200);
-    assert.equal(r.body.nazev, 'Dílna');
-    assert.equal(r.body.ja, '1000');
+    assert.equal(r.body.nazev, S('Dílna'));
+    assert.equal(r.body.ja, env.id('1000'));
+    assert.equal(r.body.tid, env.profil('1000').tym);
+    assert.equal(r.body.kontrola, KONTROLA);
     assert.equal(r.body.ted, env.ted());
-    const b = radkyClena(r, '2000');
+    const b = radkyClena(r, '2000', env);
     assert.deepEqual(b.radky, [{id: 'bezi', start: Date.UTC(2026, 10, 30, 20, 0), end: null, est: false, u: env.ted(), up: null, mimo: true}]);
-    assert.deepEqual([b.jmeno, b.spravce, b.do, b.od], ['Božena', false, null, OD_LISTOPAD]);
+    assert.deepEqual([b.jmeno, b.tel, b.spravce, b.do, b.od], [S('Božena'), S('tel'), false, null, OD_LISTOPAD]);
+    assert.equal(b.cislo, undefined, 'telefonní číslo server nemá, vrací jen pseudonym');
   });
 });
 
@@ -1234,14 +1279,14 @@ describe('přehled týmu: hranice měsíce v Praze', () => {
 // Akce `smaz` (smazání profilu z appky): transakce odchodu z týmu + značka {mazani}, pak docisti() po dávkách.
 describe('smazání profilu (akce smaz)', () => {
   const smaz = (env, cislo, klic, pin) => env.volej({a: 'smaz', cislo, klic, pin});
-  const zbytek = (env, cislo) => Object.keys(env.db.dejVsechny(`pichacky/${cislo}`));
+  const zbytek = (env, cislo) => Object.keys(env.db.dejVsechny(`pichacky/${env.id(cislo)}`));
   // Naplní profil záznamy a historií oprav přímo v DB (jako by přišly synchronizací)
   function napln(env, cislo, zaznamu, zmen = 0) {
     for (let i = 0; i < zaznamu; i++) {
       const s = T0 - (i + 1) * HOD;
-      env.db.poloz(`pichacky/${cislo}/zaznamy/r${String(i).padStart(5, '0')}`, {start: s, end: s + 30 * MIN, est: false, del: false, u: s, s, up: null, zalozeno: s});
+      env.db.poloz(`pichacky/${env.id(cislo)}/zaznamy/r${String(i).padStart(5, '0')}`, {start: s, end: s + 30 * MIN, est: false, del: false, u: s, s, up: null, zalozeno: s});
     }
-    for (let i = 0; i < zmen; i++) env.db.poloz(`pichacky/${cislo}/zmeny/z${String(i).padStart(5, '0')}`, {zaznam: 'r00000', kdo: cislo, kdy: T0, pred: null, po: null});
+    for (let i = 0; i < zmen; i++) env.db.poloz(`pichacky/${env.id(cislo)}/zmeny/z${String(i).padStart(5, '0')}`, {zaznam: 'r00000', kdo: env.id(cislo), kdy: T0, pred: null, po: null});
   }
   // Tichý console.error (smaz ho píše při výpadku docisti)
   async function tise(fn) {
@@ -1258,7 +1303,7 @@ describe('smazání profilu (akce smaz)', () => {
     const r = await smaz(env, '5', k, '1234');
     assert.deepEqual([r.status, r.body], [200, {ok: true}]);
     assert.equal(env.profil('5'), undefined);
-    assert.deepEqual(env.db.dejVsechny('pichacky/5'), {});
+    assert.deepEqual(env.db.dejVsechny(`pichacky/${env.id('5')}`), {});
   });
 
   test('přes 400 záznamů: víc dávek, žádná transakce nad 500 zápisů, vše smazáno', async () => {
@@ -1269,7 +1314,7 @@ describe('smazání profilu (akce smaz)', () => {
     const pred = env.db.stats.transakci;
     const r = await smaz(env, '5', k, '1234');
     assert.equal(r.status, 200);
-    assert.deepEqual(env.db.dejVsechny('pichacky/5'), {});
+    assert.deepEqual(env.db.dejVsechny(`pichacky/${env.id('5')}`), {});
     assert.equal(env.profil('5'), undefined);
     assert.ok(env.db.stats.maxZapisuTx <= 500, `nejvíc zápisů v transakci: ${env.db.stats.maxZapisuTx}`);
     // 1 transakce značky + ceil(1234/400)=4 + ceil(450/400)=2 dávky + závěrečná (profil)
@@ -1300,7 +1345,7 @@ describe('smazání profilu (akce smaz)', () => {
     assert.equal((await smaz(env, '6', kB, '1234')).status, 200);
     const r = await smaz(env, '6', kB, '1234');
     assert.deepEqual([r.status, r.body], [401, {ok: false}]);
-    assert.deepEqual(env.db.dejVsechny('pichacky/6'), {});
+    assert.deepEqual(env.db.dejVsechny(`pichacky/${env.id('6')}`), {});
   });
 
   test('neplatný vstup (bez PINu, krátký PIN, bez klíče) je 400 a nic nesmaže', async () => {
@@ -1332,7 +1377,7 @@ describe('smazání profilu (akce smaz)', () => {
     assert.ok(env.profil('5').pin, 'profil zůstal');
     env.posun(16 * MIN);
     assert.equal((await smaz(env, '5', k, '1234')).status, 200);
-    assert.deepEqual(env.db.dejVsechny('pichacky/5'), {});
+    assert.deepEqual(env.db.dejVsechny(`pichacky/${env.id('5')}`), {});
   });
 
   test('poslední správce s dalšími členy dostane 409 posledni, nic se nezmění', async () => {
@@ -1344,7 +1389,7 @@ describe('smazání profilu (akce smaz)', () => {
     assert.deepEqual([r.status, r.body], [409, {posledni: true}]);
     assert.deepEqual(env.db.dej(`pichacky/_tymy/seznam/${tid}`), predTym);
     assert.deepEqual(env.profil('1000'), predProfil);
-    assert.equal(Object.keys(env.db.dejVsechny('pichacky/1000/zaznamy')).length, 3);
+    assert.equal(Object.keys(env.db.dejVsechny(`pichacky/${env.id('1000')}/zaznamy`)).length, 3);
   });
 
   test('řadový člen: zmizí z clenove (i jméno), tým a kód zůstanou, správce ho v přehledu nevidí', async () => {
@@ -1355,26 +1400,26 @@ describe('smazání profilu (akce smaz)', () => {
     const r = await smaz(env, '2000', kB, '1234');
     assert.deepEqual([r.status, r.body], [200, {ok: true}]);
     const t = env.db.dej(`pichacky/_tymy/seznam/${tid}`);
-    assert.deepEqual(Object.keys(t.clenove), ['1000']);
-    assert.deepEqual(t.spravci, ['1000']);
+    assert.deepEqual(Object.keys(t.clenove), [env.id('1000')]);
+    assert.deepEqual(t.spravci, [env.id('1000')]);
     assert.equal(t.kod, kod);
     assert.deepEqual(env.db.dej(`pichacky/_kody/seznam/${kod}`), {tid});
-    assert.deepEqual(env.db.dejVsechny('pichacky/2000'), {});
+    assert.deepEqual(env.db.dejVsechny(`pichacky/${env.id('2000')}`), {});
     assert.equal(env.profil('2000'), undefined);
     const p = await prehled(env, '1000', kA, '2026-12');
     assert.equal(p.status, 200);
-    assert.equal(radkyClena(p, '2000'), undefined);
+    assert.equal(radkyClena(p, '2000', env), undefined);
   });
 
   test('druhý správce: smazání ho odebere z clenove i spravci', async () => {
     const env = prostredi();
     const {kB} = await tym(env);
     const tid = env.profil('2000').tym;
-    env.db.uprav(`pichacky/_tymy/seznam/${tid}`, {spravci: ['1000', '2000']});
+    env.db.uprav(`pichacky/_tymy/seznam/${tid}`, {spravci: [env.id('1000'), env.id('2000')]});
     assert.equal((await smaz(env, '2000', kB, '1234')).status, 200);
     const t = env.db.dej(`pichacky/_tymy/seznam/${tid}`);
-    assert.deepEqual(t.spravci, ['1000']);
-    assert.deepEqual(Object.keys(t.clenove), ['1000']);
+    assert.deepEqual(t.spravci, [env.id('1000')]);
+    assert.deepEqual(Object.keys(t.clenove), [env.id('1000')]);
   });
 
   test('jediný (aktivní) člen: tým i _kody jsou pryč', async () => {
@@ -1386,10 +1431,10 @@ describe('smazání profilu (akce smaz)', () => {
     assert.deepEqual([r.status, r.body], [200, {ok: true}]);
     assert.equal(env.db.dej(`pichacky/_tymy/seznam/${tid}`), undefined);
     assert.equal(env.db.dej(`pichacky/_kody/seznam/${kod}`), undefined);
-    assert.deepEqual(env.db.dejVsechny('pichacky/1000'), {});
+    assert.deepEqual(env.db.dejVsechny(`pichacky/${env.id('1000')}`), {});
     // kód už nikam nevede
     const kC = await env.zaloz('3000', '1234');
-    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '3000', klic: kC, kod, jmeno: 'C'})).status, 404);
+    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '3000', klic: kC, kod, jmeno: S('C')})).status, 404);
   });
 
   test('po smazání: sync 401, prihlas 404 novy, zaloz dá čistý profil bez historie', async () => {
@@ -1427,8 +1472,8 @@ describe('smazání profilu (akce smaz)', () => {
     const k2 = await env.zaloz('5', '7777');
     const p = env.profil('5');
     assert.ok(p.pin && !p.mazani);
-    assert.deepEqual(Object.keys(env.db.dejVsechny('pichacky/5/zaznamy')), []);
-    assert.deepEqual(Object.keys(env.db.dejVsechny('pichacky/5/zmeny')), []);
+    assert.deepEqual(Object.keys(env.db.dejVsechny(`pichacky/${env.id('5')}/zaznamy`)), []);
+    assert.deepEqual(Object.keys(env.db.dejVsechny(`pichacky/${env.id('5')}/zmeny`)), []);
     assert.deepEqual((await env.sync('5', k2)).body.radky, []);
   });
 
@@ -1456,7 +1501,7 @@ describe('smazání profilu (akce smaz)', () => {
     assert.ok(k2, 'souběžné založení proběhlo');
     assert.ok(env.db.stats.opakovani > 0, 'opožděná dávka se musela zopakovat');
     assert.ok(p && p.pin && !p.mazani, 'nový profil zůstal');
-    assert.deepEqual(Object.keys(env.db.dejVsechny('pichacky/5/zaznamy')), ['nova']);
+    assert.deepEqual(Object.keys(env.db.dejVsechny(`pichacky/${env.id('5')}/zaznamy`)), ['nova']);
     assert.deepEqual(ids((await env.sync('5', k2)).body.radky), ['nova']);
   });
 
@@ -1486,12 +1531,12 @@ describe('provoz (přehled provozovatele přes všechny týmy)', () => {
     const env = prostredi();
     const k = await env.zaloz('9000', '123456');
     assert.deepEqual(Object.values(await provoz(env, '9000', k)).slice(0, 2), [403, {ok: false}]);
-    env.db.poloz('pichacky/_provoz', {cisla: ['9001']});
+    env.db.poloz('pichacky/_provoz', {cisla: [env.id('9001')]});
     assert.deepEqual([(await provoz(env, '9000', k)).status, (await provoz(env, '9000', k)).body], [403, {ok: false}]);
     env.db.poloz('pichacky/_provoz', {cisla: 'nic'});
     assert.equal((await provoz(env, '9000', k)).status, 403, 'pole cisla jiného typu');
     const s = await env.zaloz('9001', '1234');
-    env.db.poloz('pichacky/_provoz', {cisla: ['9001']});
+    env.db.poloz('pichacky/_provoz', {cisla: [env.id('9001')]});
     assert.deepEqual([(await provoz(env, '9001', s)).status, (await provoz(env, '9001', s)).body], [412, {pin: true}]);
   });
 
@@ -1499,7 +1544,7 @@ describe('provoz (přehled provozovatele přes všechny týmy)', () => {
     const env = prostredi();
     const k = await env.zaloz('9000', '123456');
     const cizi = await env.zaloz('9002', '123456');
-    env.db.poloz('pichacky/_provoz', {cisla: ['9000', '8888']});
+    env.db.poloz('pichacky/_provoz', {cisla: [env.id('9000'), env.id('8888')]});
     for (const [c, kl] of [['9000', cizi], ['9000', 'spatny'], ['8888', k], ['8888', 'x']]) {
       const r = await provoz(env, c, kl);
       assert.deepEqual([r.status, r.body], [401, {ok: false}], c);
@@ -1512,13 +1557,15 @@ describe('provoz (přehled provozovatele přes všechny týmy)', () => {
     const {kA, kB} = await tym(env); // Dílna: 1000 Adam (správce), 2000 Božena
     env.nastav(TN + HOD);
     const kC = await env.zaloz('3000', '654321');
-    const z = await env.volej({a: 'tym-zaloz', cislo: '3000', klic: kC, nazev: 'Úklid', jmeno: 'Cyril'});
+    const z = await env.volej({a: 'tym-zaloz', cislo: '3000', klic: kC, nazev: S('Úklid'), jmeno: S('Cyril')});
     assert.equal(z.status, 200);
     const kD = await env.zaloz('4000', '1234');
-    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '4000', klic: kD, kod: z.body.kod, jmeno: 'Dana'})).status, 200);
-    env.db.poloz('pichacky/_tymy/seznam/prazdny', {nazev: 'Autoservis', kod: 'AAAAAAAA', spravci: [], clenove: {}});
+    assert.equal((await env.volej({a: 'tym-pripoj', cislo: '4000', klic: kD, kod: z.body.kod, jmeno: S('Dana')})).status, 200);
+    env.db.poloz('pichacky/_tymy/seznam/prazdny', {v: 2, nazev: S('Autoservis'), kod: 'AAAAAAAA', spravci: [], clenove: {}});
+    // starý tým z doby před pseudonymy (bez v: 2, klíče = čísla): provoz ho přeskočí
+    env.db.poloz('pichacky/_tymy/seznam/stary', {nazev: 'Starý', kod: 'CCCCCCCC', spravci: ['12'], clenove: {12: {jmeno: 'Adam', od: 0, do: null}}});
     const kP = await env.zaloz('9000', '123456');
-    env.db.poloz('pichacky/_provoz', {cisla: ['9000']});
+    env.db.poloz('pichacky/_provoz', {cisla: [env.id('9000')]});
 
     env.nastav(T0 - 20 * HOD); // Cyril zapomněl odejít: běží přes 14 h
     assert.equal((await env.sync('3000', kC, [R('cccc1', T0 - 20 * HOD, null, T0 - 20 * HOD)])).status, 200);
@@ -1537,22 +1584,24 @@ describe('provoz (přehled provozovatele přes všechny týmy)', () => {
     assert.equal(r.status, 200);
     assert.equal(r.body.cas, T0);
     assert.equal(r.body.zkraceno, undefined);
-    assert.deepEqual(r.body.tymy.map((x) => x.nazev), ['Dílna', 'Úklid', 'Autoservis']);
+    const tidD = env.profil('1000').tym, tidU = env.profil('3000').tym;
+    assert.deepEqual(r.body.tymy.map((x) => x.tid), [tidD, tidU, 'prazdny'], 'podle počtu v práci, starý tým vynechaný');
     const [dilna, uklid, auto] = r.body.tymy;
-    assert.deepEqual({...dilna, tid: undefined}, {tid: undefined, nazev: 'Dílna', clenu: 2, aktivnich: 2, spravci: ['Adam'], naposledy: T0 - HOD,
-      vPraci: [{cislo: '1000', jmeno: 'Adam', od: T0 - 2 * HOD, dlouho: false}, {cislo: '2000', jmeno: 'Božena', od: T0 - HOD, dlouho: false}]});
-    assert.deepEqual({...uklid, tid: undefined}, {tid: undefined, nazev: 'Úklid', clenu: 2, aktivnich: 1, spravci: ['Cyril'], naposledy: T0 - 20 * HOD,
-      vPraci: [{cislo: '3000', jmeno: 'Cyril', od: T0 - 20 * HOD, dlouho: true}]});
-    assert.deepEqual(auto, {tid: 'prazdny', nazev: 'Autoservis', clenu: 0, aktivnich: 0, spravci: [], naposledy: null, vPraci: []});
+    // jen počty a časy: žádná jména, názvy, pseudonymy ani čísla lidí
+    assert.deepEqual(dilna, {tid: tidD, clenu: 2, aktivnich: 2, spravcu: 1, naposledy: T0 - HOD,
+      vPraci: [{od: T0 - 2 * HOD, dlouho: false}, {od: T0 - HOD, dlouho: false}]});
+    assert.deepEqual(uklid, {tid: tidU, clenu: 2, aktivnich: 1, spravcu: 1, naposledy: T0 - 20 * HOD, vPraci: [{od: T0 - 20 * HOD, dlouho: true}]});
+    assert.deepEqual(auto, {tid: 'prazdny', clenu: 0, aktivnich: 0, spravcu: 0, naposledy: null, vPraci: []});
     assert.deepEqual(r.body.souhrn, {tymu: 3, lidi: 3, vPraci: 3, profilu: 5});
-    assert.ok(!JSON.stringify(r.body).includes('Dana'), 'bývalá členka není v odpovědi');
+    const text = JSON.stringify(r.body);
+    for (const x of [S('Dílna'), S('Adam'), S('tel'), 'p_', '"1000', '"2000', '"3000', 'Starý']) assert.ok(!text.includes(x), x);
   });
 
   test('klíč správy funguje a zapíše se mu čas použití jako u ostatních akcí týmu', async () => {
     const env = prostredi();
     await env.zaloz('9000', '123456');
     const k = await env.prihlas('9000', '123456', true);
-    env.db.poloz('pichacky/_provoz', {cisla: ['9000']});
+    env.db.poloz('pichacky/_provoz', {cisla: [env.id('9000')]});
     env.posun(2 * HOD);
     const r = await provoz(env, '9000', k);
     assert.equal(r.status, 200);
@@ -1563,11 +1612,11 @@ describe('provoz (přehled provozovatele přes všechny týmy)', () => {
   test('strop 500 členů: dál se nečte a odpověď má zkraceno', async () => {
     const env = prostredi();
     const k = await env.zaloz('9000', '123456');
-    env.db.poloz('pichacky/_provoz', {cisla: ['9000']});
+    env.db.poloz('pichacky/_provoz', {cisla: [env.id('9000')]});
     for (const t of ['t1', 't2']) {
       const clenove = {};
-      for (let i = 0; i < 300; i++) clenove[`${t === 't1' ? 1 : 2}${String(i).padStart(4, '0')}`] = {jmeno: `C${i}`, od: 0, do: null};
-      env.db.poloz(`pichacky/_tymy/seznam/${t}`, {nazev: t, kod: 'BBBBBBBB', spravci: [], clenove});
+      for (let i = 0; i < 300; i++) clenove[`${t === 't1' ? 1 : 2}${String(i).padStart(4, '0')}`] = {jmeno: S(`C${i}`), od: 0, do: null};
+      env.db.poloz(`pichacky/_tymy/seznam/${t}`, {v: 2, nazev: t, kod: 'BBBBBBBB', spravci: [], clenove});
     }
     const pred = env.db.stats.dotazu;
     const r = await provoz(env, '9000', k);
