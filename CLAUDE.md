@@ -23,7 +23,8 @@ Postup: návrh (jen pokud jde o UI) → koder → tester a revizor souběžně �
 - Maximálně 2 kola test + review na úkol. Po druhém rozhoduje vedoucí a zbytek se zapíše jako poznámka.
 - Malé změny (texty, verze, dokumentace) stačí lehká kontrola.
 - Testy jsou statické (čtení kódu, grep, `node --check`, simulace v node). Běh v prohlížeči jen s testovacími účty a přihlášením provádí uživatel.
-- Agenti nesmí spouštět lokální servery a skripty, které vyžadují schvalování.
+- Testy pravidel a serveru běží ve Firebase emulátoru (`test/emulator/`, projekt demo-lifepocket, bez ostrých dat); jeho spuštění je povolené.
+- Agenti nesmí spouštět lokální servery a skripty, které vyžadují schvalování, kromě Firebase emulátoru pro testy.
 
 ## Verze
 Každá viditelná změna = `APP_VERSION` + záznam v `CHANGELOG` (app.js) česky pro uživatele + bump `CACHE` v `sw.js`. Změny v `manifest.json`, ikonách a `pwa.js` vyžadují jednorázovou reinstalaci PWA na zařízeních.
