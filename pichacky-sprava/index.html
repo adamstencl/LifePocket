@@ -210,7 +210,7 @@ dialog .acts{margin-top:var(--s5)}dialog .acts .full{flex:1}#del,#cOdeber{color:
   <div id="nacitam" data-s="nacitam"><p id="nP" role="status">Načítám tým…</p><button class="znovu" id="nZnovu" hidden>Zkusit znovu</button></div>
 
   <form id="reg" class="sl" data-s="reg" novalidate hidden><h2>Číslo a PIN</h2>
-    <label>Číslo<input id="num" type="text" inputmode="numeric" maxlength="10" autocomplete="username"></label>
+    <label>Telefonní číslo<input id="num" type="text" inputmode="tel" maxlength="20" autocomplete="username"><small>9 číslic bez +420. Slouží jen jako přihlašovací jméno.</small></label>
     <label>PIN<input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label>
     <p id="regP" role="status"></p><button id="regGo" class="full">Přihlásit</button>
     <div class="acts"><a class="bt" id="regPich" href="/pichacky/" hidden>Otevřít Píchačky</a><button type="button" id="regZpet" hidden>Zpět</button></div></form>
@@ -417,6 +417,8 @@ function ven(text,n=''){
   if(location.hash==='#ucet')history.replaceState(null,'',BASE);
   prihlas(text,n);
 }
+/* číslo z pole: bez mezer, pomlček a závorek, „+420 777 123 456“ → „777123456“ (předvolba jen před 9 číslicemi) */
+const cisloZ=v=>v.replace(/[\s\-\/().]/g,'').replace(/^(\+|00)420(?=\d{9}$)/,'');
 function prihlas(text,n=''){
   poradi++;stav='reg';route();
   $('num').value=n;$('pin').value='';$('regP').textContent=text||'Stejné jako v Píchačkách.';videt('regPich',false);videt('regZpet',!!ja);
@@ -424,9 +426,10 @@ function prihlas(text,n=''){
 }
 $('reg').onsubmit=async e=>{
   e.preventDefault();if(jede)return;
-  const n=$('num').value.replace(/\s/g,''),pin=$('pin').value,msg=t=>{$('regP').textContent=t};
+  const n=cisloZ($('num').value),pin=$('pin').value,msg=t=>{$('regP').textContent=t};
   videt('regPich',false);
-  if(!/^\d{1,10}$/.test(n))return msg('Číslo zadej jen číslicemi, třeba 12.');
+  if(!/^\d{1,10}$/.test(n))return msg('Zadej svoje telefonní číslo, 9 číslic bez +420.');
+  $('num').value=n;
   if(!/^\d{4,8}$/.test(pin))return msg('PIN má 4 až 8 číslic.');
   msg('');const o=zamkni($('reg'),$('regGo'),'Ověřuji…'),r=await api({a:'prihlas',cislo:n,pin,sprava:true}).catch(()=>({st:0}));o();
   if(r.st===200&&r.klic){uloz(n,r.klic);$('pin').value='';return zacni({n,k:r.klic,svuj:true})}
