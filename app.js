@@ -69,8 +69,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.27.1';
+const APP_VERSION = '5.27.2';
 const CHANGELOG = [
+  { v:'5.27.2', items:[
+    '🤝 V detailu společné výzvy hned vidíš, ve které skupině je a kdo ze skupiny se může ještě přidat. Když ve skupině nikdo další není, můžeš rovnou poslat pozvánku',
+    '👀 Přepínač u výzvy se teď jmenuje srozumitelněji: Ukázat, kolik kdo splnil'
+  ], en:[
+    '🤝 The shared challenge detail now shows which group it belongs to and who in the group can still join. If you are alone in the group, you can send an invite right away',
+    '👀 The challenge switch now has a clearer name: Show how much each person did'
+  ]},
   { v:'5.27.1', items:[
     '🛠️ Opravená nečitelná záložka sdíleného seznamu ve vzhledu Čistý'
   ], en:[
@@ -15871,11 +15878,23 @@ function chCardHTML(gid, c, mode) {
   if(joined) foot += `<div class="ch-mine">${c.kind === 'daily' ? tH('ch.mineDaily', {n: mine, days: chPartGoal(c, c.p[CU.uid])}) : tH('ch.mine', {n: fmtNum(mine), unit: c.unit}).trim()}</div>`;
   const kind = c.kind === 'daily' ? t('ch.kind.daily') : t('ch.kind.sum');
   const head = `<div class="ch-top"><span class="ch-em" aria-hidden="true">${em}</span><div class="ch-tt">
-      <div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${compact ? esc(groupLabel(gid)) + ' · ' : ''}${esc(kind)} · ${esc(chMetaText(c))}</div></div></div>`;
+      <div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${compact || mode === 'sheet' ? esc(groupLabel(gid)) + ' · ' : ''}${esc(kind)} · ${esc(chMetaText(c))}</div></div></div>`;
   const body = head + chBarHTML(c, st) + `<div class="ch-num">${esc(chNumText(c, st))}</div>` + chWhoHTML(gid, c, st) + foot;
   if(mode === 'sheet') return `<div class="ch-card ch-card--sheet">${body}</div>`;
   return `<div class="ch-card">${body}
     <button type="button" class="${joined ? 'btn-s' : 'btn-p'} ch-btn" data-a0="${esc(gid)}" onclick="openChal(this.dataset.a0)">${joined ? tH('ch.contribute') : tH('ch.join')}</button></div>`;
+}
+// S kým výzvu mám (detail): kdo ze skupiny se ještě nepřidal, nebo pozvánka, když je člověk ve skupině sám
+function chOthersHTML(gid, c) {
+  const members = groupDataOf(gid)?.members || {};
+  const uids = Object.keys(members);
+  if(uids.length <= 1) return `<div class="ch-who ch-others">${tH('ch.alone', {g: prof?.gender})}</div>
+    <button type="button" class="ch-link" data-a0="${esc(gid)}" onclick="shareGroupInvite(this.dataset.a0)">${tH('grp.inv.send')}</button>`;
+  const names = uids.filter(u => u !== CU?.uid && !c.p?.[u])
+    .map(u => cutName(members[u]?.name, 40) || t('gf.someone')).sort((a, b) => a.localeCompare(b, LOCALE));
+  if(!names.length) return '';
+  const max = 5, txt = names.slice(0, max).join(', ') + (names.length > max ? ' ' + t('ch.andMore', {n: names.length - max}) : '');
+  return `<div class="ch-who ch-others">${tH('ch.canJoin', {names: txt})}</div>`;
 }
 // Výsledek skončené výzvy: vždy pozitivně („Dali jste dohromady 82 ze 100 💪“)
 function chResultHTML(gid, c) {
@@ -15963,6 +15982,7 @@ function renderChalSheet() {
   // Snapshot sheet překreslí: rozepsané číslo v polích a fokus zachovat
   const keep = ['ch-add-n', 'ch-fix-n'].map(i => [i, document.getElementById(i)?.value, document.activeElement?.id === i]);
   bEl.innerHTML = chCardHTML(gid, c, 'sheet')
+    + (over || today > c.to ? '' : chOthersHTML(gid, c))   // po konci se přidat nejde
     + act
     + (manage ? `<div class="ch-manage">${manage}</div>` : '')
     + `<p class="ch-note">${tH(c.board ? 'ch.privBoard' : 'ch.priv', {g: prof?.gender})}</p>`;
