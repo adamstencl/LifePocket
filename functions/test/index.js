@@ -4,3 +4,4 @@
 require('./pichacky.test.js');
 require('./pichacky-push.test.js');
 require('./delete-account.test.js');
+require('./challenge-live.test.js');
