@@ -14,7 +14,7 @@ const block = between('// ── Společné výzvy naživo (5.28) ──', '// �
 const addDaysDS = (ds, n) => new Date(Date.parse(ds + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const GN_EM = {challenge: '🤝'};
 const X = new Function('tS', 'GN_BODY_MAX', 'addDaysDS', 'GN_EM', block + `
-  return {chalEv, cheerEv, chalNormS, chalLivePushes, chalCheerPush, chalNudgeList, chalNudgePush, chalSentState, chalNewPush, CHAL_NUDGE_TIME};`)(tS, 180, addDaysDS, GN_EM);
+  return {chalEv, cheerEv, chalNormS, chalLivePushes, chalCheerPush, chalCheerOk, chalNudgeList, chalNudgePush, chalSentState, chalNewPush, CHAL_NUDGE_TIME};`)(tS, 180, addDaysDS, GN_EM);
 const isMsSrc = between('const gnIsMs = ', 'const gnModeOf');
 const E = new Function('tS', 'chalEv', 'GN_EM', 'GN_MODULES', isMsSrc + fnSrc('function gnCount(') + fnSrc('function gnEveningBody(') + 'return {gnIsMs, gnEveningBody};')(
   tS, X.chalEv, {challenge: '🤝'}, ['challenge']);
@@ -103,14 +103,19 @@ test('smazaná / ukončená výzva, odešlý autor → nic', () => {
   assert.deepStrictEqual(X.chalLivePushes(e1, sum({me: {n: 1}}, true), ctx()), []);
 });
 
-test('nová výzva zve k přidání (rod), tag i cid výzvy', () => {
-  const a = {module: 'challenge', action: 'add', ref: 'c1', title: 'Týden pitného režimu', uid: 'me'};
-  const p = X.chalNewPush(a, 'cs', 'DOMA-ABCDEF', 'Rodina', 'Adam');
+test('nová výzva zve k přidání (rod), název a existence z dokumentu', () => {
+  const a = {module: 'challenge', action: 'add', ref: 'c1', title: 'Podvržený název', uid: 'me'};
+  const c = daily({me: {n: 0, d: [], j: '2026-12-25'}}, {title: 'Týden pitného režimu'});
+  const p = X.chalNewPush(a, c, 'cs', 'DOMA-ABCDEF', 'Rodina', 'Adam', T);
   assert.strictEqual(p[1], 'Adam založil výzvu Týden pitného režimu. Přidáš se?');
   assert.strictEqual(p[2], 'chal-c1');
   assert.strictEqual(p[3].data.cid, 'c1');
-  assert.strictEqual(X.chalNewPush({...a, g: 'f'}, 'cs', 'G', 'R', 'Jana')[1], 'Jana založila výzvu Týden pitného režimu. Přidáš se?');
-  assert.strictEqual(X.chalNewPush(a, 'en', 'G', 'R', 'Adam')[1], 'Adam started the challenge Týden pitného režimu. Will you join?');
+  assert.strictEqual(X.chalNewPush({...a, g: 'f'}, c, 'cs', 'G', 'R', 'Jana', T)[1], 'Jana založila výzvu Týden pitného režimu. Přidáš se?');
+  assert.strictEqual(X.chalNewPush(a, c, 'en', 'G', 'R', 'Adam', T)[1], 'Adam started the challenge Týden pitného režimu. Will you join?');
+  assert.strictEqual(X.chalNewPush(a, null, 'cs', 'G', 'R', 'Adam', T), null, 'smazaná výzva');
+  assert.strictEqual(X.chalNewPush(a, {...c, ended: true}, 'cs', 'G', 'R', 'Adam', T), null, 'ukončená');
+  assert.strictEqual(X.chalNewPush(a, c, 'cs', 'G', 'R', 'Adam', '2027-01-05'), null, 'skončená');
+  assert.strictEqual(X.chalNewPush({...a, ref: 'c1:x'}, c, 'cs', 'G', 'R', 'Adam', T), null, 'neplatné cid');
 });
 
 test('povzbuzení: jen adresátovi, víc autorů v jednom pushi', () => {
@@ -118,10 +123,51 @@ test('povzbuzení: jen adresátovi, víc autorů v jednom pushi', () => {
   assert.ok(X.cheerEv(r('ja', 'me'), 'me'));
   assert.strictEqual(X.cheerEv(r('ja', 'ku'), 'me'), null);
   const list = [r('ja', 'me'), r('ku', 'me')].map(a => ({...a, _cheer: X.cheerEv(a, 'me')}));
-  const p = X.chalCheerPush(list, 'cs', 'G', names);
-  assert.strictEqual(p[0], '👏 Jana a Kuba tě povzbuzují');
-  assert.strictEqual(p[1], 'Pitný režim – dnes to dáš 💪');
-  assert.strictEqual(X.chalCheerPush(list.slice(0, 1), 'cs', 'G', names)[0], '👏 Jana tě povzbuzuje');
+  const c = daily({me: {n: 0, d: [], j: '2026-12-25'}, ja: {n: 1, d: [T], j: '2026-12-25'}, ku: {n: 0, d: [], j: '2026-12-25'}}, {title: 'Týden pitného režimu'});
+  const p = X.chalCheerPush(list, c, 'cs', 'G', names);
+  assert.strictEqual(p[0], '💧 Týden pitného režimu', 'titulek z dokumentu, ne z aktivity');
+  assert.strictEqual(p[1], '👏 Jana a Kuba tě povzbuzují – dnes to dáš 💪');
+  assert.strictEqual(p[3].data.cid, 'c1');
+  assert.strictEqual(X.chalCheerPush(list.slice(0, 1), c, 'cs', 'G', names)[1], '👏 Jana tě povzbuzuje – dnes to dáš 💪');
+});
+
+test('povzbuzení jen v běžící denní výzvě mezi účastníky, příjemci, který den nesplnil', () => {
+  const p = {me: {n: 0, d: [], j: '2026-12-25'}, ja: {n: 1, d: [T], j: '2026-12-25'}};
+  const c = daily(p);
+  assert.strictEqual(X.chalCheerOk(c, members, 'ja', 'me', T, T), true);
+  assert.strictEqual(X.chalCheerOk(c, members, 'ja', 'me', Y, T), true, 'včerejšek');
+  assert.strictEqual(X.chalCheerOk(c, members, 'ja', 'me', '2026-12-26', T), false, 'starší den');
+  assert.strictEqual(X.chalCheerOk(c, members, 'me', 'ja', T, T), false, 'příjemce už splnil');
+  assert.strictEqual(X.chalCheerOk(c, members, 'ku', 'me', T, T), false, 'autor není účastník');
+  assert.strictEqual(X.chalCheerOk(daily({ja: p.ja}), members, 'ja', 'me', T, T), false, 'příjemce není účastník');
+  assert.strictEqual(X.chalCheerOk(c, {me: members.me}, 'ja', 'me', T, T), false, 'autor už není člen');
+  assert.strictEqual(X.chalCheerOk({...c, ended: true}, members, 'ja', 'me', T, T), false, 'ukončená');
+  assert.strictEqual(X.chalCheerOk(null, members, 'ja', 'me', T, T), false, 'smazaná');
+  assert.strictEqual(X.chalCheerOk(sum({me: {n: 0}, ja: {n: 1}}), members, 'ja', 'me', T, T), false, 'součtová');
+});
+
+test('příspěvek: val ≤ 0 / nečíselné → bez čísla; se žebříčkem číslo nejvýš součet autora v dokumentu', () => {
+  const p = {me: {n: 10}, ja: {n: 8}, ku: {n: 15}};
+  const bad = [ev('ja', 'done', 'c1:2026-12-28:s', {val: 0, g: 'f'}), ev('ku', 'done', 'c1:2026-12-28:s', {val: 'x'})];
+  assert.strictEqual(X.chalLivePushes(bad, sum(p, true), ctx())[0][1], 'Jana přispěla, Kuba přispěl · spolu 33 / 100 x');
+  const big = [ev('ja', 'done', 'c1:2026-12-28:s', {val: 900, g: 'f'})];
+  assert.strictEqual(X.chalLivePushes(big, sum(p, true), ctx())[0][1], 'Jana přidala 8 x · spolu 33 / 100 x');
+  assert.strictEqual(X.chalLivePushes([ev('ja', 'done', 'c1:2026-12-28:s', {val: -5})], sum(p, false), ctx())[0][1], 'Jana přispěl · spolu 33 / 100 x', 'záporné val bez čísla');
+});
+
+test('chalSent: opakované přidání a znovu odškrtnutý „všichni dnes“ necinkají podruhé', () => {
+  const st = X.chalSentState({}, T);
+  const c = daily({me: {n: 0, d: [], j: '2026-12-25'}, ja: {n: 0, d: [], j: T}});
+  const c1 = {...ctx(), sent: st};
+  assert.strictEqual(X.chalLivePushes([ev('ja', 'add', 'c1:2026-12-28:j')], c, c1).length, 1);
+  assert.ok(st.k.includes('j:DOMA-ABCDEF:c1:ja'));
+  assert.strictEqual(X.chalLivePushes([ev('ja', 'add', 'c1:2026-12-28:j')], c, c1).length, 0, 'znovu přidání stejný den');
+  const all = daily({me: {n: 1, d: [T], j: '2026-12-25'}, ja: {n: 1, d: [T], j: '2026-12-25'}});
+  assert.strictEqual(X.chalLivePushes([ev('ja', 'done', 'c1:2026-12-28:a')], all, c1)[0][0], 'Dnes jste to dali všichni 🎉');
+  assert.ok(st.k.includes('a:DOMA-ABCDEF:c1:' + T));
+  assert.deepStrictEqual(X.chalLivePushes([ev('ja', 'done', 'c1:2026-12-28:a')], all, c1), [], 'znovu odškrtnuto → nic');
+  const next = X.chalSentState({chalSent: {d: st.d, k: st.k}}, '2026-12-29');
+  assert.strictEqual(next.k.length, 0, 'denní reset');
 });
 
 test('šťouchnutí: jen nesplněný účastník denní výzvy, když aspoň jeden jiný splnil', () => {

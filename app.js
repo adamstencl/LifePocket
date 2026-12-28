@@ -15287,7 +15287,7 @@ let _gaSeq = 0;
 function gaKey(gid, module, action, x) {
   let key = gid+'|'+module+'|'+action;
   if(action === 'streak' || module === 'goal' || module === 'challenge' || module === 'note' || module === 'recipe') key += '|'+(x?.ref || '');
-  if(module === 'react') key += '|'+(x?.to || '') + (x?.rid ? '|c'+(++_gaSeq) : '');
+  if(module === 'react') key += '|'+(x?.to || '') + (x?.rid ? '|c'+(++_gaSeq) : '') + (typeof x?.ref === 'string' && x.ref.startsWith('s_chn_') ? '|'+x.ref : ''); // povzbuzení k výzvě zvlášť (5.28)
   if(typeof x?.ref === 'string' && x.ref.startsWith('feed:')) key += '|'+x.ref; // krmení (5.17): každý mazlíček a čas zvlášť
   if(typeof x?.ref === 'string' && x.ref.startsWith('with:')) key += '|w'; // u koho je mazlíček (5.17.2): nesloučit s událostí
   return key;
@@ -15856,10 +15856,10 @@ function chLiveSync(gid) {
   for(const [cid, un] of m) if(!want.has(cid)) { un(); m.delete(cid); delete chLiveBy[cid]; }
   for(const cid of want) {
     if(m.has(cid)) continue;
-    m.set(cid, onSnapshot(query(collection(db,'families',gid,'activity'), where('ref','>=',cid), where('ref','<=',cid + ':~'), orderBy('ref','desc'), limit(30)), snap => {
+    m.set(cid, onSnapshot(query(collection(db,'families',gid,'activity'), where('ref','>=',cid), where('ref','<=',cid + ':~'), orderBy('ref','desc'), limit(60)), snap => {
       chLiveBy[cid] = snap.docs.map(d => d.data({serverTimestamps:'estimate'}))
         .filter(a => a.module === 'challenge' && typeof a.ts?.toMillis === 'function' && chLiveType(a, cid))
-        .map(a => ({...a, _ts: a.ts.toMillis()}));
+        .map(a => ({...a, _ts: a.ts.toMillis()})).sort((a, b) => b._ts - a._ts); // podle času záznamu, ne podle ref
       renderChallengeUI();
     }, e => { m.delete(cid); console.warn('[LP] vyzva zive', e?.code || e?.name); }));
   }
@@ -15884,7 +15884,9 @@ function chLiveTime(ms) {
 }
 function chLiveHTML(gid, c, max = 3) {
   const members = groupDataOf(gid)?.members || {};
-  const items = (chLiveBy[c.id] || []).filter(a => a.uid !== CU?.uid && members[a.uid] && chLiveType(a, c.id) && chLiveType(a, c.id) !== 'win')
+  const still = a => { const ty = chLiveType(a, c.id); if(ty !== 'd' && ty !== 'a') return true;   // mezitím odškrtnutý den = neukazovat
+    return !!c.p?.[a.uid] && chPartDays(c, c.p[a.uid]).has(CH_LIVE_RE.exec(a.ref)[2]); };
+  const items = (chLiveBy[c.id] || []).filter(a => a.uid !== CU?.uid && members[a.uid] && chLiveType(a, c.id) && chLiveType(a, c.id) !== 'win' && still(a))
     .sort((a, b) => b._ts - a._ts).slice(0, max);
   if(!items.length) return '';
   const txt = a => {
@@ -15931,7 +15933,7 @@ function chTodayHTML(gid, c, mode) {
 }
 window.chCheer = (gid, cid, to) => {
   const c = chFind(gid, cid), today = toDS(), members = groupDataOf(gid)?.members || {};
-  if(!CU || !c || !myGroupIds().includes(gid) || to === CU.uid || !CH_UID_RE.test(to) || !members[to] || !members[CU.uid] || chOver(c)) return;
+  if(!CU || !c || !myGroupIds().includes(gid) || to === CU.uid || !CH_UID_RE.test(to) || !members[to] || !members[CU.uid] || !c.p?.[to] || chOver(c)) return;
   if(chCheered(gid, cid, to)) { toast(t('ch.cheerOnce', {g: prof?.gender})); return; }
   const target = chCheerTarget(cid, today, to), rid = target + '_' + CU.uid + '_clap';
   if(!RX_TARGET_RE.test(target)) return;
@@ -15939,7 +15941,13 @@ window.chCheer = (gid, cid, to) => {
   (rxByGroup[gid] || (rxByGroup[gid] = [])).push({_id: rid, kind: 'e', target, to, uid: CU.uid, em: 'clap'});
   setDoc(doc(db,'families',gid,'reactions',rid), {kind: 'e', target, to, uid: CU.uid, em: 'clap', ts: serverTimestamp(), expireAt: Timestamp.fromMillis(Date.now() + RX_TTL_MS)})
     .then(() => { logGroupActivity(gid, 'react', 'add', c.title, 1, {ref: target, to, em: 'clap'}); gamePraise(gid + '|' + target); })
-    .catch(e => { console.warn('[LP] povzbuzeni', e?.code || e?.name); rxDropLocal(gid, rid); renderChallengeUI(); toast(t('ch.err')); });
+    .catch(async e => {
+      // Už povzbuzeno z jiného zařízení (pravidla nedovolí založit podruhé) → žádná chyba, jen stav
+      if(e?.code === 'permission-denied') {
+        try { if((await getDoc(doc(db,'families',gid,'reactions',rid))).exists()) { toast(t('ch.cheerOnce', {g: prof?.gender})); renderChallengeUI(); return; } } catch(e2) {}
+      }
+      console.warn('[LP] povzbuzeni', e?.code || e?.name); rxDropLocal(gid, rid); renderChallengeUI(); toast(t('ch.err'));
+    });
   toast(t('ch.cheerSent', {name: cutName(members[to]?.name, 40) || t('gf.someone')}));
   renderChallengeUI();
 };
@@ -18866,6 +18874,9 @@ function gfTargetMod(a, items) {
 // Sdílená poznámka / recept, na kterou záznam odkazuje (sid zrcadla), jinak ''
 function gfItemRef(a, items) {
   const nr = r => typeof r === 'string' && SH_NR_SID_RE.test(r);
+  // Výzva (5.28): cid z ref (holé cid, <cid>:<den>:<typ>, povzbuzení s_chn_<cid>_…)
+  if(a.module === 'challenge' && typeof a.ref === 'string') { const m = /^([A-Za-z0-9]{1,40})(:|$)/.exec(a.ref); return m ? m[1] : ''; }
+  if(a.module === 'react' && typeof a.ref === 'string' && a.ref.startsWith('s_chn_')) { const m = /^s_chn_([A-Za-z0-9]{1,40})_/.exec(a.ref); return m ? m[1] : ''; }
   if(a.module === 'note' || a.module === 'recipe') return nr(a.ref) ? a.ref : '';
   if(a.module !== 'react' || typeof a.ref !== 'string') return '';
   if(a.ref.startsWith('s_')) return nr(a.ref.slice(2)) ? a.ref.slice(2) : '';
@@ -18878,6 +18889,7 @@ function gfItemRef(a, items) {
 // Klepnutí na ikonu řádku: poznámka a recept se otevřou jen ke čtení (vlastní u mě), ostatní moduly jako dřív
 window.gfOpenItem = (m, ref) => {
   if(ref && (m === 'note' || m === 'recipe') && _gf.gid) { window.openSharedItem(_gf.gid, ref); return; }
+  if(m === 'challenge' && _gf.gid) { const gid = _gf.gid; cm('m-grpfeed'); window.openChal(gid, ref || ''); return; }
   window.gfOpenModule(m);
 };
 function renderGroupFeed() {
