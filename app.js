@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28.7';
+const APP_VERSION = '5.28.8';
 const CHANGELOG = [
+  { v:'5.28.8', items:[
+    '🔔 Opraveno: upozornění na iPhonu po obnovení tokenu znovu chodí'
+  ], en:[
+    '🔔 Fixed: notifications on iPhone work again after refreshing the token'
+  ]},
   { v:'5.28.7', items:[
     '🔔 Test upozornění ze serveru ukáže důvod, proč notifikace nedorazila'
   ], en:[
@@ -8407,18 +8412,39 @@ async function unregisterFcmDevice() {
 }
 
 let fcmRegPromise = null;
-function registerFcmToken() {
+// {force:true} (5.28.8): vynucená nová registrace — SDK jinak vrací z IndexedDB i token, který FCM už nezná
+function registerFcmToken(opts = {}) {
   if(_accDeleting||_accDeleted||_accStopped) return Promise.resolve(); // mazání účtu: žádná registrace
-  // Souběžná volání (init + otevření nastavení) sdílí jednu registraci
-  if (!fcmRegPromise) fcmRegPromise = doRegisterFcmToken().finally(() => { fcmRegPromise = null; });
-  return fcmRegPromise;
+  // Souběžná volání (init + otevření nastavení) sdílí jednu registraci; vynucená počká na běžící a proběhne po ní
+  if (fcmRegPromise && !opts.force) return fcmRegPromise;
+  const prev = fcmRegPromise;
+  const p = (prev ? prev.catch(() => {}) : Promise.resolve()).then(() => doRegisterFcmToken(opts))
+    .finally(() => { if (fcmRegPromise === p) fcmRegPromise = null; });
+  fcmRegPromise = p;
+  return p;
 }
-async function doRegisterFcmToken() {
+// Poslední uložený token tohoto zařízení (uid|konec tokenu) — při startu se porovná s profilem
+const FCM_LAST_KEY = 'lp_fcm_last', FCM_HEAL_KEY = 'lp_fcm_heal', FCM_HEAL_MS = 24*3600*1000;
+function fcmRemember(token) { try { localStorage.setItem(FCM_LAST_KEY, CU.uid + '|' + token.slice(-16)); } catch(e) {} }
+// Samoléčení při startu: server záznam zařízení smazal jako mrtvý, nebo se liší od posledního uloženého → nová registrace (max 1×/24 h)
+function fcmNeedsHeal() {
+  try {
+    if (!CU || !prof || !messaging || !notifGranted()) return false;
+    if (localStorage.getItem('lp_fcm_reset') === '1') return false; // přepnutí účtu řeší vlastní větev
+    if (Date.now() - (Number(localStorage.getItem(FCM_HEAL_KEY)) || 0) < FCM_HEAL_MS) return false;
+    const cur = prof.fcmTokens?.[getDeviceId()]?.token || '';
+    if (!cur) return true;
+    const [u, tail] = (localStorage.getItem(FCM_LAST_KEY) || '').split('|');
+    return u === CU.uid && !!tail && !cur.endsWith(tail);
+  } catch(e) { return false; }
+}
+async function doRegisterFcmToken({force = false} = {}) {
   await msgReady;
   if (!CU || !notifGranted()) return;
   if (!messaging) { fcmFail(msgUnsupportedReason || t('notif.f.noPush')); updateNotifTokenLine(); return; }
   fcmState = 'working'; fcmLastError = '';
   updateNotifTokenLine();
+  let token;
   try {
     // Odstraň staré SW registrace (např. /LifePocket/sw.js) které by blokovaly nový token
     if ('serviceWorker' in navigator) {
@@ -8434,10 +8460,9 @@ async function doRegisterFcmToken() {
     }
 
     const swReg = await navigator.serviceWorker.ready;
-    let token;
     // Jiný účet na tomto zařízení (4.84): starý token by dál dostával notifikace předchozího účtu
     let fcmReset = false; try { fcmReset = localStorage.getItem('lp_fcm_reset') === '1'; } catch(e) {}
-    if (fcmReset) {
+    if (fcmReset || force) {
       // Příznak smazat jen po úspěchu; při chybě nebo timeoutu token nebrat (patří předchozímu účtu), zkusí se při dalším startu
       // getToken nejdřív předá SDK registraci SW (bez ní by deleteToken hledal firebase-messaging-sw.js); starý token se neukládá
       let ok = false;
@@ -8447,8 +8472,19 @@ async function doRegisterFcmToken() {
           new Promise(r => setTimeout(() => r(false), 8000))
         ]);
       } catch(e) { ok = false; }
-      if (!ok) { fcmFail(t('notif.f.getToken')); updateNotifTokenLine(); return; }
-      try { localStorage.removeItem('lp_fcm_reset'); } catch(e) {}
+      if (!ok && fcmReset) { fcmFail(t('notif.f.getToken')); updateNotifTokenLine(); return; }
+      if (force) {
+        // Vynucená (chyby se ignorují): deleteToken u mrtvého tokenu selže a SDK pak nezruší ani odběr —
+        // zrušený odběr SDK pozná a další getToken vytvoří nový token
+        const tmo = (v) => new Promise(r => setTimeout(() => r(v), 3000));
+        try {
+          const sub = await Promise.race([swReg.pushManager.getSubscription(), tmo(null)]);
+          if (sub) await Promise.race([sub.unsubscribe(), tmo(false)]);
+        } catch(e) {}
+        // Starý záznam zařízení v paměti pryč → saveFcmToken zapíše vždy (na serveru přepíše záznam podle deviceId)
+        if (prof?.fcmTokens) { const {[getDeviceId()]: _old, ...rest} = prof.fcmTokens; prof.fcmTokens = rest; }
+      }
+      if (fcmReset) { try { localStorage.removeItem('lp_fcm_reset'); } catch(e) {} }
     }
     try {
       token = await fcmSdk.getToken(messaging, {
@@ -8465,21 +8501,30 @@ async function doRegisterFcmToken() {
       const extra = hasServer ? {} : {notifSettings};
       if (!hasServer) prof.notifSettings = notifSettings;
       // Zapiš jen změněná pole — ne celý profil (jiné zařízení mohlo mezitím uložit něco jiného)
-      try { await saveFcmToken(token, extra); fcmState = 'ok'; console.log('[LP] FCM token uložen (…' + token.slice(-6) + ')'); }
+      try { await saveFcmToken(token, extra); fcmState = 'ok'; fcmRemember(token); console.log('[LP] FCM token uložen (…' + token.slice(-6) + ')'); }
       catch(e) { fcmFail(t('notif.f.save'), e); }
     }
   } catch(e) {
     fcmFail(t('notif.f.register'), e);
   }
   updateNotifTokenLine();
+  return fcmState === 'ok' ? token : undefined;
 }
 
 // ── Inicializace ──
 async function initNotifications() {
   loadNotifSettings();
+  await msgReady;
+  // Vynucenou registraci spustit před checkNotifStatus — jeho běžná registrace se k ní připojí (neuloží znovu mrtvý token)
+  let heal = null;
+  if (fcmNeedsHeal()) {
+    try { localStorage.setItem(FCM_HEAL_KEY, String(Date.now())); } catch(e) {}
+    console.log('[LP] FCM: device entry missing/stale -> forced re-registration');
+    heal = registerFcmToken({force: true});
+  }
   await checkNotifStatus();
   scheduleAllNotifications();
-  await registerFcmToken();
+  await (heal || registerFcmToken());
   // Při návratu do appky zkontroluj promeškané notifikace (listener jen jednou, initNotifications běží při každém initApp)
   if (!_notifVisBound) {
     _notifVisBound = true;
@@ -8752,9 +8797,11 @@ window.notifAskEnable = () => {
 };
 
 // ── Testovací notifikace ──
-window.sendTestServerPush = async () => {
+const FCM_DEAD_CODES = ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'];
+// healed === true: opakování po samoléčení (max 1×); z onclick přijde undefined
+window.sendTestServerPush = async (healed) => {
   try {
-    toast(t('notif.test.sending'));
+    if (healed !== true) toast(t('notif.test.sending'));
     const res = await testPushFn({lang: LANG});
     const n = res?.data?.sent;
     toast(n > 1 ? t('notif.test.sentN', {n}) : t('notif.test.sent'));
@@ -8769,7 +8816,14 @@ window.sendTestServerPush = async () => {
       const plats = Array.isArray(d.plats) ? d.plats.map(p => String(p).replace(/\W/g, '').slice(0, 20)).join(',') : '';
       console.warn('[LP] test push undelivered:', code || '?', plats);
       // Pomlčky → U+2010: errClean by kód jako dlouhý identifikátor nahradil [id]
-      logClientError('testPush undelivered: ' + (code || '?').replace(/-/g, '\u2010') + ' n=' + (Number(d.n) || 0) + ' plats=' + (plats || '?') + ' this=' + getPlatform(), 'testPush');
+      logClientError('testPush undelivered: ' + (code || '?').replace(/-/g, '\u2010') + ' n=' + (Number(d.n) || 0) + ' plats=' + (plats || '?') + ' this=' + getPlatform() + (healed === true ? ' healed' : ''), 'testPush');
+      // Samoléčení (5.28.8): mrtvý token a tato platforma má token → jednou vynucená nová registrace a test znovu
+      const thisHas = plats.split(',').includes(getPlatform()) || !!prof?.fcmTokens?.[getDeviceId()]?.token;
+      if (healed !== true && FCM_DEAD_CODES.includes(code) && thisHas && messaging && notifGranted()) {
+        toast(t('notif.test.healing'), 4000);
+        const tok = await registerFcmToken({force: true});
+        if (tok) return window.sendTestServerPush(true);
+      }
       toast(code ? t('notif.test.notDeliveredCode', {code}) : t('notif.test.notDelivered'), 6000);
     } else {
       toast('❌ ' + userErr(e, 'test push'), 4000);
@@ -8813,20 +8867,15 @@ window.refreshFcmToken = async () => {
     log('7. SW ready: ✅ ' + swReg.active?.scriptURL);
 
     log('8. ' + t('notif.dbg.getting'));
-    const token = await fcmSdk.getToken(messaging, {
-      vapidKey: VAPID_KEY,
-      serviceWorkerRegistration: swReg
-    });
+    // Vynucená nová registrace (5.28.8): běžný getToken by vrátil i mrtvý token z IndexedDB
+    const token = await registerFcmToken({force: true});
 
     if (token) {
       log('9. Token: ✅ (…' + token.slice(-6) + ')');
-      await saveFcmToken(token);
       log('10. ' + t('notif.dbg.saved') + ': ✅');
-      fcmState = 'ok'; fcmLastError = '';
       toast(t('notif.dbg.tokenSaved'));
     } else {
-      log('9. Token: ❌ ' + t('notif.dbg.empty'));
-      fcmFail(t('notif.f.noToken'));
+      log('9. Token: ❌ ' + (fcmLastError || t('notif.dbg.empty')));
       showBox();
     }
   } catch(e) {

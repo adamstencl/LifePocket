@@ -2317,6 +2317,7 @@ export default {
   'notif.test.noToken': '⚠️ Toto zařízení ještě nemá povolené notifikace — klepni na „Obnovit token“',
   'notif.test.notDelivered': '❌ Server notifikaci nedoručil. Klepni na „Obnovit token“ a zkus test znovu.',
   'notif.test.notDeliveredCode': '❌ Server notifikaci nedoručil (kód: {code}). Klepni na „Obnovit token“ a zkus test znovu.',
+  'notif.test.healing': '🔄 Obnovuji registraci upozornění…',
   'notif.test.body': 'Notifikace fungují! Dnes: {done}/{total} návyků splněno.',
   'notif.test.localSent': '🧪 Testovací notifikace odeslána!',
   'notif.dbg.title': '🔍 Technické detaily (pošli při hlášení chyby):',
