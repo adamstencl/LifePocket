@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28.6';
+const APP_VERSION = '5.28.7';
 const CHANGELOG = [
+  { v:'5.28.7', items:[
+    '🔔 Test upozornění ze serveru ukáže důvod, proč notifikace nedorazila'
+  ], en:[
+    '🔔 The server notification test now shows why the notification didn’t arrive'
+  ]},
   { v:'5.28.6', items:[
     '🤝 Výzvy na Domů a ve Společně: místo „Přispět“ jde dnešek splnit rovnou jedním klepnutím, po splnění tlačítko ztlumí na „✓ Dnes splněno“ (otevře výzvu, tam jde splnění zrušit); u součtové výzvy je „Přidat“',
     '👏 Po splnění dneška ukáže Domů, kdo ještě chybí, a jedním klepnutím ho povzbudíš; karta výzvy na Domů je přehlednější'
@@ -8758,8 +8763,14 @@ window.sendTestServerPush = async () => {
     if (e?.code === 'functions/failed-precondition' || msg.includes('FCM token')) {
       toast(t('notif.test.noToken'), 4000);
     } else if (e?.code === 'functions/internal' && msg.includes('FCM')) {
-      console.warn('[LP] test push:', msg);
-      toast(t('notif.test.notDelivered'), 4000);
+      // details ze serveru (5.28.7): jen kód chyby FCM, počet a platformy tokenů — žádný token ani text chyby
+      const d = e?.details && typeof e.details === 'object' ? e.details : {};
+      const code = String(d.code || '').replace(/[^\w\/-]/g, '').slice(0, 80);
+      const plats = Array.isArray(d.plats) ? d.plats.map(p => String(p).replace(/\W/g, '').slice(0, 20)).join(',') : '';
+      console.warn('[LP] test push undelivered:', code || '?', plats);
+      // Pomlčky → U+2010: errClean by kód jako dlouhý identifikátor nahradil [id]
+      logClientError('testPush undelivered: ' + (code || '?').replace(/-/g, '\u2010') + ' n=' + (Number(d.n) || 0) + ' plats=' + (plats || '?') + ' this=' + getPlatform(), 'testPush');
+      toast(code ? t('notif.test.notDeliveredCode', {code}) : t('notif.test.notDelivered'), 6000);
     } else {
       toast('❌ ' + userErr(e, 'test push'), 4000);
     }

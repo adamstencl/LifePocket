@@ -2280,6 +2280,7 @@ export default {
   'notif.test.sent': '✅ Test notification sent! Close the app and check it.',
   'notif.test.noToken': '⚠️ Notifications aren’t enabled on this device yet — tap “Refresh token”',
   'notif.test.notDelivered': '❌ The server couldn’t deliver the notification. Tap “Refresh token” and try the test again.',
+  'notif.test.notDeliveredCode': '❌ The server couldn’t deliver the notification (code: {code}). Tap “Refresh token” and try the test again.',
   'notif.test.body': 'Notifications work! Today: {done}/{total} habits done.',
   'notif.test.localSent': '🧪 Test notification sent!',
   'notif.dbg.title': '🔍 Technical details (send them when reporting a bug):',

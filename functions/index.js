@@ -537,6 +537,15 @@ function collectTokens(prof) {
   return [...byToken.values()];
 }
 
+// Platformy tokenů (ios/android/desktop, legacy pole bez mapy = 'legacy') ve stejném pořadí jako collectTokens
+function tokenPlatforms(prof) {
+  const map = (prof && prof.fcmTokens) || {};
+  return collectTokens(prof).map(e => {
+    const p = e.mapKeys.map(k => map[k] && map[k].platform).find(v => typeof v === 'string' && v);
+    return p ? p.slice(0, 20) : (e.mapKeys.length ? '?' : 'legacy');
+  });
+}
+
 // Je chyba z FCM důkazem, že token je mrtvý? (invalid-argument jen když se týká tokenu —
 // stejný kód může znamenat i vadný payload a ten nesmí mazat platná zařízení)
 function isDeadTokenError(e) {
@@ -632,11 +641,14 @@ exports.testPush = onCall({cors: true, region: 'europe-west1', maxInstances: 3},
   if (!collectTokens(prof).length) throw new HttpsError('failed-precondition', tS(L, 'err.noToken'));
   // Push v jazyce profilu (stejně jako cron), chyby v jazyce appky, která volá
   const PL = normLang(prof.lang);
+  // Platformy tokenů pro diagnostiku (před odesláním — mrtvé tokeny se při něm z profilu mažou)
+  const plats = tokenPlatforms(prof);
   const {sent, lastError} = await sendPushToUser(uid, prof, tS(PL, 'test.t'), tS(PL, 'test.b'), 'test-push');
   if (sent === 0) {
-    // Text chyby FCM klientovi neposíláme — log jen kód
-    console.error('[LP] testPush: push neodešel, kód', (lastError && lastError.code) || '?');
-    throw new HttpsError('internal', tS(L, 'err.fcm'));
+    // Text chyby FCM ani tokeny klientovi neposíláme — jen kód chyby, počet a platformy
+    const code = (lastError && typeof lastError.code === 'string') ? lastError.code.slice(0, 80) : '?';
+    console.error('[LP] testPush: push neodešel, kód', code, 'platformy', plats.join(','));
+    throw new HttpsError('internal', tS(L, 'err.fcm'), {code, n: plats.length, plats});
   }
   return {ok: true, sent};
 });
