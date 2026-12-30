@@ -360,6 +360,9 @@ window.landLang=function(l){if(l===window.__lpLang)return false;
 // Kopie INVITER_BAN_RE a FAMILY_WORDS z app.js (shodu hlídá ci-check)
 var INVITER_BAN_RE = /lifepocket|admin|podpora|support|helpdesk|official|oficialn|moderator|spravce|\b(?:tym|team|staff|info|system|servis)\b/;
 var FAMILY_WORDS='ADAM|ANNA|BARA|DOMA|ELAN|FARA|HANA|JANA|KARA|LARA|MARA|NORA|PATA|RANA|SARA|TARA';
+// Předlohy výzev (5.29): id:emoji:cíl7:cíl14 jako CH_PRESETS v app.js a česká slova pozvánky jako ch.pre.<id>.inv (shodu hlídá ci-check)
+var CH_PRE='alcohol:🍷|sweets:🍫|phone:📵|praise:💬|pushups:💪:500:1000|water2l:💧|readkids:📖|outkids:🌳';
+var CH_INV={alcohol:'bez alkoholu',sweets:'bez sladkostí',phone:'s telefonem pryč u večeře',praise:'1 pochvala denně',pushups:'{n} kliků dohromady',water2l:'2 litry vody denně',readkids:'čtení dětem před spaním',outkids:'venku s dětmi'};
 function invWho(r){
   var s=String(r||'').slice(0,200),k;
   try{s=s.normalize('NFC');}catch(e){}
@@ -370,15 +373,21 @@ function invWho(r){
   return s;
 }
 function invRead(){
-  var q,c,o,w,p=null;
-  try{q=new URLSearchParams(location.search);c=q.get('join');o=q.get('od');w=q.get('co');}catch(e){return null;}
+  var q,c,o,w,vc,vp,vd,p=null;
+  try{q=new URLSearchParams(location.search);c=q.get('join');o=q.get('od');w=q.get('co');vc=q.get('vc');vp=q.get('vp');vd=q.get('vd');}catch(e){return null;}
   if(c===null){
     try{p=JSON.parse(localStorage.getItem('lp_pending_join')||'null');}catch(e){}
     if(!p||typeof p.code!=='string'||!(Date.now()-Number(p.ts)<6048e5))return null;
-    o=p.od;w=p.co;
+    o=p.od;w=p.co;vc=p.vc;vp=p.vp;vd=p.vd;
   }else if(!new RegExp('^('+FAMILY_WORDS+')\\W?[A-Z0-9]{4}([A-Z0-9]{2})?$').test(String(c).trim().toUpperCase()))return null;
   w=String(w||'');if(w.length>4||!/^[scml]*$/.test(w))w='';
-  return {who:invWho(o),co:w};
+  // Výzva (5.29): jen platné id výzvy, předloha z allowlistu (nebo x) a délka 7 / 14
+  var ch=null,pre=null;vd=String(vd||'');vp=String(vp||'');
+  if(/^[A-Za-z0-9]{20}$/.test(String(vc||''))&&(vd==='7'||vd==='14')){
+    CH_PRE.split('|').forEach(function(x){var a=x.split(':');if(a[0]===vp)pre=a;});
+    if(pre||vp==='x')ch={vp:vp,vd:vd,em:pre?pre[1]:'',n:pre&&pre[2]?(vd==='14'?pre[3]:pre[2]):''};
+  }
+  return {who:invWho(o),co:w,ch:ch};
 }
 function inv(T){
   var i=invRead();if(!i)return;
@@ -387,9 +396,18 @@ function inv(T){
   var W={shopCal:'společného nákupu a kalendáře',shop:'společného nákupu',cal:'společného kalendáře',meal:'společného jídelníčku',group:'společné skupiny'};
   var what=T?T('grp.inv.w.'+k):W[k];
   function set(id,txt,key){var el=d.getElementById(id);if(!el)return;if(key){el.setAttribute('data-i18n',key);}else el.removeAttribute('data-i18n');el.textContent=txt;}
+  var c=i.ch,cw=c&&c.em?(T?T('ch.pre.'+c.vp+'.inv',{n:c.n}):CH_INV[c.vp].replace('{n}',c.n)):'';
+  if(c&&c.em){ // výzva s kamarádem (5.29): „Jana tě vyzývá 🍫“ + „14 dní bez sladkostí…“
+    set('lp-hero-t',T?T(i.who?'landing.chH1':'landing.chH1A',{who:i.who,em:c.em}):(i.who?i.who+' tě vyzývá '+c.em:'Kamarád tě vyzývá '+c.em));
+    set('lp-sub-t',T?T('landing.chSub',{days:c.vd,what:cw}):c.vd+' dní '+cw+'. Společně to zvládnete líp. Zdarma, stačí telefon.');
+  }else if(c){
+    set('lp-hero-t',T?T(i.who?'landing.chH1X':'landing.chH1XA',{who:i.who}):(i.who?i.who+' tě vyzývá na společnou výzvu':'Máš pozvánku na společnou výzvu'));
+    set('lp-sub-t',T?T('landing.chSubX',{days:c.vd}):'Společná výzva na '+c.vd+' dní. Společně to zvládnete líp. Zdarma, stačí telefon.');
+  }else{
   set('lp-hero-t',T?(i.who?T('landing.invH1',{who:i.who}):T('landing.invH1A')):(i.who?i.who+' tě zve do LifePocket':'Máš pozvánku do LifePocket'));
   set('lp-sub-t',T?T('landing.invSub',{what:what}):'Do '+what+'. Tvoje další věci zůstanou jen tvoje.');
-  set('lp-start-btn','Přijmout pozvánku','landing.invAccept');
+  }
+  if(c)set('lp-start-btn','Přijmout výzvu','landing.chAccept');else set('lp-start-btn','Přijmout pozvánku','landing.invAccept');
   set('lp-have-btn','Už mám účet','landing.invHave');
   set('lp-why-t','Co je LifePocket?','landing.invWhat');
   var l=d.getElementById('lp-landing');if(l)l.classList.add('lp-inv');

@@ -69,8 +69,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.28.8';
+const APP_VERSION = '5.29';
 const CHANGELOG = [
+  { v:'5.29', items:[
+    '🤝 Vyzvi kamaráda: vyber výzvu (bez sladkostí, bez alkoholu, kliky, 2 litry vody, čtení dětem…), 7 nebo 14 dní a pošli odkaz. Kamarád se přidá do nové skupiny jen pro výzvu a začnete spolu zítra',
+    '🏁 Na konci výzvy jedním klepnutím „Znovu“ nebo jiná výzva; výzva 💧 se po 2 litrech vody nabídne k odškrtnutí'
+  ], en:[
+    '🤝 Challenge a friend: pick a challenge (no sweets, no alcohol, push-ups, 2 litres of water, bedtime reading…), 7 or 14 days, and send the link. Your friend joins a new group just for the challenge and you start together tomorrow',
+    '🏁 When a challenge ends, start it again or pick another with one tap; the 💧 challenge offers to tick itself off after 2 litres of water'
+  ]},
   { v:'5.28.8', items:[
     '🔔 Opraveno: upozornění na iPhonu po obnovení tokenu znovu chodí'
   ], en:[
@@ -2379,7 +2386,7 @@ onAuthStateChanged(auth,async u=>{
 });
 
 // Osobní lokální klíče (jen v tomto zařízení); při přihlášení jiného účtu se smažou, aby se data nepřenesla
-const LOCAL_PERSONAL_KEYS = ['lp_meal_tab','lp_pantry','lp_weekly_report','lp_daily_mood','lp_focus','lp_focus_next','lp_focus_history','lp_fav_shop','lp_water','lp_daily_quote','lp_qs_dismissed','lp_qs_done','lp_last_remind','lp_checklists','lp_notif','lp_ih_shop','lp_ih_cal','lp_gn_intro','lp_inapp_off','lp_sh_day','lp_sh_closed','lp_game_intro','lp_praise','lp_avr','lp_perfect_day','lp_bdg_seen','lp_week_card','lp_share_name','lp_cta_off','lp_cta_inv','lp_cta_ch','lp_coach','lp_first_act','lp_na_snooze','lp_wt_intro','lp_wt_seen','lp_pc','lp_pc_hide','lp_pc_nick','lp_set_open','lp_hb_pending','lp_adm','lp_ai_low','lp_pet_sel','lp_fin_sel','lp_fin_tab','lp_fin_lastcat','lp_ct_tip','lp_ct_asked','lp_cta_tip','lp_hb_week','lp_gn_shop','lp_tk_list','lp_ai_intro','lp_goal_skip','lp_goal_qd'];
+const LOCAL_PERSONAL_KEYS = ['lp_wt_ch','lp_meal_tab','lp_pantry','lp_weekly_report','lp_daily_mood','lp_focus','lp_focus_next','lp_focus_history','lp_fav_shop','lp_water','lp_daily_quote','lp_qs_dismissed','lp_qs_done','lp_last_remind','lp_checklists','lp_notif','lp_ih_shop','lp_ih_cal','lp_gn_intro','lp_inapp_off','lp_sh_day','lp_sh_closed','lp_game_intro','lp_praise','lp_avr','lp_perfect_day','lp_bdg_seen','lp_week_card','lp_share_name','lp_cta_off','lp_cta_inv','lp_cta_ch','lp_coach','lp_first_act','lp_na_snooze','lp_wt_intro','lp_wt_seen','lp_pc','lp_pc_hide','lp_pc_nick','lp_set_open','lp_hb_pending','lp_adm','lp_ai_low','lp_pet_sel','lp_fin_sel','lp_fin_tab','lp_fin_lastcat','lp_ct_tip','lp_ct_asked','lp_cta_tip','lp_hb_week','lp_gn_shop','lp_tk_list','lp_ai_intro','lp_goal_skip','lp_goal_qd'];
 // Datované klíče (…_YYYY-MM-DD): odeslané připomínky, narozeniny, události, hláška o neaktivitě
 const LOCAL_DATED_PREFIXES = ['lp_hrnotif_','lp_notif_ev_','lp_notif_bday_today_','lp_notif_bday_7d_','lp_inactivity_shown_','lp_tknotif_'];
 // Smaže datované klíče starší než 2 dny (olderThanDays=0 → všechny, při změně účtu)
@@ -10121,8 +10128,36 @@ function drinkWater(ml,opts={}){
   wtHabitSync();
   if(before<cfg.goal&&before+ml>=cfg.goal) toast(t('wt.goalDone'),3000);
   else if(!opts.quiet&&!document.getElementById('p-water')?.classList.contains('active')) toast(t('wt.added',{v:fmtMl(ml),sum:fmtMl(before+ml)}));
+  if(!opts.mig&&before+ml>=2000) setTimeout(()=>wtChAsk(ds),1200); // 5.29: výzva 💧 (2 litry) – nabídka odškrtnutí, po toastu
   return true;
 }
+// Pitný režim a výzva 💧 (5.29): výzva nemá automatické odškrtnutí (pravidla), po 2 l dnes 1× denně bublina s jedním klepnutím
+function wtChFind(ds){
+  const me=CU?.uid;
+  for(const gid of myGroupIds()) for(const c of chCurrent(gid).curs){
+    const e=c.p?.[me];
+    if(c.kind==='daily'&&c.emoji==='💧'&&e&&groupDataOf(gid)?.members?.[me]&&ds>=chJoinDs(c,e)&&ds<=c.to&&!chPartDays(c,e).has(ds)) return [gid,c];
+  }
+  return null;
+}
+function wtChAsk(ds){
+  if(!CU||ds!==toDS()||lsGet('lp_wt_ch','')===ds) return;
+  const f=wtChFind(ds); if(!f) return;
+  lsSave('lp_wt_ch',ds);
+  window.ctaAskClose();
+  const el=document.createElement('div');
+  el.id='cta-ask'; el.className='cta-ask'; el.setAttribute('role','status');
+  el.innerHTML=`<span class="cta-ask-t">${tH('wt.chAsk')}</span>
+    <button type="button" class="cta-ask-b" data-a0="${esc(f[0])}" data-a1="${esc(f[1].id)}" onclick="wtChDo(this.dataset.a0,this.dataset.a1)">${tH('wt.chBtn')}</button>
+    <button type="button" class="cta-ask-x" aria-label="${tH('common.close')}" onclick="ctaAskClose()">✕</button>`;
+  document.body.appendChild(el);
+  setTimeout(()=>{ if(el.isConnected&&!el.contains(document.activeElement)) el.remove(); },15000);
+}
+window.wtChDo=(gid,cid)=>{
+  window.ctaAskClose();
+  const c=chFind(gid,cid), ds=toDS();
+  if(c&&!chPartDays(c,c.p?.[CU?.uid]).has(ds)) window.chDay(gid,cid,ds);
+};
 // Ťuk na šálek (modul i widget na Domů)
 window.wtCup=btn=>{ drinkWater(Number(btn?.dataset?.a0),{el:btn}); };
 // Vrácení: bez času poslední záznam dneška, jinak záznam s daným časem
@@ -12610,7 +12645,7 @@ function createFamilyErrMsg(e) {
 }
 
 // presetName: pevný název (karta „Pozvat rodinu“); z inline onclick může přijít událost, proto typeof
-// opts (4.51, sheet nové skupiny): {emoji, flags} – emoji a přepínače modulů ze šablony. Vrací true = založeno.
+// opts (4.51, sheet nové skupiny): {emoji, flags, quiet} – emoji a přepínače modulů ze šablony. Vrací true = založeno.
 window.createFamily = async (presetName, opts) => {
   if(!CU) return false;
   if(familyId) { toast(t('grp.already')); return false; }
@@ -12632,7 +12667,7 @@ window.createFamily = async (presetName, opts) => {
     initPantry(); // zásoby: výchozí zobrazení nové hlavní skupiny
     if(nameInp) nameInp.value = '';
     renderFamilySettings();
-    toast(t('grp.created'), 4000);
+    if(!opts?.quiet) toast(t('grp.created'), 4000); // quiet: skupina pro výzvu s kamarádem (5.29)
     return true;
   } catch(e) {
     console.warn('createFamily selhalo', e?.code || e?.name);
@@ -13163,6 +13198,10 @@ window.openGroupQr = (gid) => {
   // Dlouhé jméno se do QR nemusí vejít → bez jména; když ani tak, hláška
   const svg = qrSvg(groupInviteUrl(gid), 240) || qrSvg(groupInviteUrl(gid, true), 240);
   if(!svg) { toast(t('grp.inv.qrFail'), 5000); return; }
+  inviteQrModal(svg);
+};
+// Okno s QR kódem pozvánky (skupina, 5.29 i výzva s kamarádem)
+function inviteQrModal(svg) {
   document.getElementById('m-grpqr')?.remove();
   const opener = document.activeElement;
   const m = document.createElement('div');
@@ -13178,7 +13217,7 @@ window.openGroupQr = (gid) => {
   m.addEventListener('click', e => { if(e.target === m) m.remove(); });
   document.body.appendChild(m);
   m.querySelector('.macts .btn-s')?.focus();
-};
+}
 // „Pozvi rodinu“ bez skupiny (5.10): jedním klepnutím založí skupinu „Rodina“ a hned nabídne sdílení
 let _invOneTap = false;
 async function inviteFamilyOneTap() {
@@ -13615,6 +13654,28 @@ window.copySupportAccount=async()=>{
   catch(e){ lpCopy(t('set.support.copyPrompt'), acc); }
 };
 
+// ── Předlohy společných výzev (5.29; tady, protože je čte capturePendingJoin hned při startu) ──
+const CH_NEW_MAX_DAYS = 14, CH_LENS = [7, 14];  // 5.29: nové výzvy jen 7 nebo 14 dní (CH_MAX_DAYS zůstává pro starší výzvy a pravidla)
+// Předlohy (5.29): název ch.pre.<id>, text pozvánky ch.pre.<id>.inv, jednotka ch.pre.<id>.u; t7/t14 = cíl součtové výzvy podle délky.
+// Seznam id a emoji je zkopírovaný v index.html (CH_PRE, landing výzvy) – shodu hlídá ci-check.
+const CH_PRESETS = [
+  {id:'alcohol', em:'🍷', kind:'daily'},
+  {id:'sweets', em:'🍫', kind:'daily'},
+  {id:'phone', em:'📵', kind:'daily'},
+  {id:'praise', em:'💬', kind:'daily'},
+  {id:'pushups', em:'💪', kind:'sum', t7:500, t14:1000, board:true},
+  {id:'water2l', em:'💧', kind:'daily'},
+  {id:'readkids', em:'📖', kind:'daily'},
+  {id:'outkids', em:'🌳', kind:'daily'},
+];
+const chPre = id => CH_PRESETS.find(p => p.id === id) || null;
+// Parametry výzvy v odkazu pozvánky (?vc= id výzvy, ?vp= předloha nebo x = vlastní, ?vd= délka)
+const CH_VC_RE = /^[A-Za-z0-9]{20}$/;
+const cleanChVp = v => (v === 'x' || chPre(v)) ? v : '';
+const cleanChVd = v => CH_LENS.includes(Number(v)) ? Number(v) : 0;
+// Co výzva je, do věty pozvánky („bez sladkostí“, „500 kliků dohromady“)
+const chPreInv = (p, days) => t('ch.pre.' + p.id + '.inv', {n: p.kind === 'sum' ? String(days === 14 ? p.t14 : p.t7) : ''});
+
 // ── Pozvánka do skupiny odkazem (?join=WORD-XXXXXX, starší WORD-NNNN) ─────────
 // Při startu (i před přihlášením) se kód z URL ověří, uloží i s časem a z adresy se smaže (ve vestavěném prohlížeči až po vyřízení).
 // Po přihlášení se appka zeptá; připojení se děje jen po kliknutí na „Připojit se“.
@@ -13628,12 +13689,13 @@ function inAppName(){
   const ua=navigator.userAgent||'';
   return t(/Instagram/.test(ua)?'inapp.nmIg':/Orca|Messenger|MESSENGER/.test(ua)?'inapp.nmMsg':/FBAN|FBAV|FB_IAB/.test(ua)?'inapp.nmFb':'inapp.nmApp');
 }
-// Odstranit ?join= (a jméno zvoucího ?od=, sdílené moduly ?co=) z adresy (po převzetí nebo vyřízení pozvánky)
+// Odstranit ?join= (a jméno zvoucího ?od=, sdílené moduly ?co=, výzvu ?vc= ?vp= ?vd=, 5.29) z adresy (po převzetí nebo vyřízení pozvánky)
+const JOIN_PARAMS = ['join','od','co','vc','vp','vd'];
 function stripJoinParam() {
   try {
     const u = new URL(location.href);
-    if(!['join','od','co'].some(k => u.searchParams.has(k))) return;
-    u.searchParams.delete('join'); u.searchParams.delete('od'); u.searchParams.delete('co');
+    if(!JOIN_PARAMS.some(k => u.searchParams.has(k))) return;
+    JOIN_PARAMS.forEach(k => u.searchParams.delete(k));
     history.replaceState(history.state, '', u.pathname + u.search + u.hash);
   } catch(e) {}
 }
@@ -13652,16 +13714,24 @@ function cleanInviter(raw) {
   if (INVITER_BAN_RE.test(w + ' ' + w.replace(/ /g, ''))) return '';
   return /^[\p{L}][\p{L}\p{M} .'’-]*$/u.test(s) ? s : '';
 }
+// Výzva v pozvánce (5.29): vc = id výzvy, vp = předloha / x, vd = 7 | 14; neplatné části pryč (vp a vd bez vc nemají smysl)
+function pendingChParams(vc, vp, vd) {
+  vc = String(vc ?? '');
+  if(!CH_VC_RE.test(vc)) return {};
+  vp = cleanChVp(String(vp ?? '')); vd = cleanChVd(vd);
+  return {vc, ...(vp ? {vp} : {}), ...(vd ? {vd} : {})};
+}
 function capturePendingJoin() {
   try {
     const u = new URL(location.href);
-    if(!u.searchParams.has('join')) { if(u.searchParams.has('od') || u.searchParams.has('co')) stripJoinParam(); return; }
+    if(!u.searchParams.has('join')) { if(JOIN_PARAMS.some(k => u.searchParams.has(k))) stripJoinParam(); return; }
     const code = normFamilyCode(String(u.searchParams.get('join') ?? '').slice(0,40));
     // Ve vestavěném prohlížeči (4.93) odkaz nechat: „Otevřít v Chrome/Safari“ převezme adresu i s pozvánkou
     // Neplatný kód z adresy pryč vždy (4.93)
     if(!IN_APP_BROWSER || !okFamilyCode(code)) stripJoinParam();
     const od = cleanInviter(u.searchParams.get('od')), co = cleanInviteCo(u.searchParams.get('co'));
-    if(okFamilyCode(code)) localStorage.setItem(PENDING_JOIN_KEY, JSON.stringify({code, ts: Date.now(), ...(od ? {od} : {}), ...(co ? {co} : {})}));
+    if(okFamilyCode(code)) localStorage.setItem(PENDING_JOIN_KEY, JSON.stringify({code, ts: Date.now(), ...(od ? {od} : {}), ...(co ? {co} : {}),
+      ...pendingChParams(u.searchParams.get('vc'), u.searchParams.get('vp'), u.searchParams.get('vd'))}));
   } catch(e) {}
 }
 capturePendingJoin();
@@ -13731,13 +13801,22 @@ function lpInviteMode(inv){
   LP_INV_EL.forEach(([id,k,ik])=>{
     const el=document.getElementById(id); if(!el) return;
     let key=inv?ik:k, txt;
+    const ch=inv?lpChInv(inv):null; // výzva s kamarádem (5.29): náhled jen z parametrů odkazu
     if(!inv) txt=t(k);
-    else if(id==='lp-hero-t') txt=inv.od?t('landing.invH1',{who:inv.od}):t('landing.invH1A');
-    else if(id==='lp-sub-t') txt=t('landing.invSub',{what});
+    else if(id==='lp-hero-t') txt=ch?ch.h1:inv.od?t('landing.invH1',{who:inv.od}):t('landing.invH1A');
+    else if(id==='lp-sub-t') txt=ch?ch.sub:t('landing.invSub',{what});
+    else if(id==='lp-start-btn'&&ch){ key='landing.chAccept'; txt=t(key); }
     else txt=t(ik);
     if(key) el.setAttribute('data-i18n',key); else el.removeAttribute('data-i18n'); // H1 a podtitulek s proměnnou: překlad je nepřepíše
     el.textContent=txt;
   });
+}
+// Texty landingu výzvy (5.29): předloha → „Jana tě vyzývá 🍫“ + „14 dní bez sladkostí…“, vlastní výzva bez názvu (podvržitelný text)
+function lpChInv(inv){
+  if(!inv?.vc||!inv.vp||!inv.vd) return null;
+  const p=chPre(inv.vp), v={who:inv.od||'',days:inv.vd};
+  if(p) return {h1:t(inv.od?'landing.chH1':'landing.chH1A',{...v,em:p.em}),sub:t('landing.chSub',{...v,what:chPreInv(p,inv.vd)})};
+  return {h1:t(inv.od?'landing.chH1X':'landing.chH1XA',v),sub:t('landing.chSubX',v)};
 }
 // „E-mail je ověřený“ nad úvodem i přihlášením (5.10, návrat z odkazu v e-mailu)
 function initVerifiedNote(){
@@ -13760,6 +13839,9 @@ function inAppLink(){
   if(od&&u.searchParams.has('join')) u.searchParams.set('od',od); else u.searchParams.delete('od');
   const co=cleanInviteCo(u.searchParams.get('co'))||inv?.co||'';
   if(co&&u.searchParams.has('join')) u.searchParams.set('co',co); else u.searchParams.delete('co');
+  // Výzva (5.29): z adresy, jinak z uložené pozvánky; jen ověřené hodnoty
+  const ch=u.searchParams.has('vc')?pendingChParams(u.searchParams.get('vc'),u.searchParams.get('vp'),u.searchParams.get('vd')):(inv||{});
+  ['vc','vp','vd'].forEach(k=>{ if(ch[k]&&u.searchParams.has('join')) u.searchParams.set(k,String(ch[k])); else u.searchParams.delete(k); });
   return u.origin+u.pathname+u.search;
 }
 // Android: intent:// otevře Chrome (Messenger/FB jinak zůstane ve vlastním okně); iOS: x-safari-https:// otevře Safari
@@ -13929,7 +14011,7 @@ function readPendingJoin() {
     const age = Date.now() - Number(p?.ts);
     if(p && okFamilyCode(p.code) && age >= -60000 && age < PENDING_JOIN_TTL) {
       const od = cleanInviter(p.od), co = cleanInviteCo(p.co); // jméno zvoucího (5.10) a sdílené moduly (5.16), znovu ověřené
-      return {code: p.code, ts: p.ts, ...(od ? {od} : {}), ...(co ? {co} : {})};
+      return {code: p.code, ts: p.ts, ...(od ? {od} : {}), ...(co ? {co} : {}), ...pendingChParams(p.vc, p.vp, p.vd)};
     }
   } catch(e) {}
   clearPendingJoin(); // vypršelá / neplatná pozvánka: smaže i ?join= z adresy (stripJoinParam)
@@ -13956,14 +14038,14 @@ function showJoinInviteModal(o) {
       + '<p class="jinv-count">'+tH('grp.inv.count', {n: o.n, max: GROUP_MEMBERS_MAX})+'</p>'
       + (mods.length ? '<p class="jinv-sh" id="jinv-sh">'+tH('grp.inv.sharedH')+'</p><ul class="jinv-mods" aria-labelledby="jinv-sh">'
         + mods.map(k => '<li><span aria-hidden="true">'+GROUP_MOD_INFO[k][0]+'</span> '+esc(grpModName(k))+'</li>').join('')+'</ul>' : '')
-      + '<p class="jinv-priv">'+tH('grp.inv.private')+'</p>'
-      + '<div class="jinv-acts">'+btnP('grp.inv.join', 'confirmPendingJoin()')+btnS('grp.inv.later', 'laterPendingJoin()')+'</div>'
+      + '<p class="jinv-priv">'+tH(o.ch ? 'ch.inv.priv' : 'grp.inv.private')+'</p>'
+      + '<div class="jinv-acts">'+btnP(o.ch ? 'ch.inv.go' : 'grp.inv.join', 'confirmPendingJoin()')+btnS('grp.inv.later', 'laterPendingJoin()')+'</div>'
       + '<button type="button" class="jinv-decline" onclick="cancelPendingJoin()">'+tH('grp.inv.decline')+'</button>';
   }
   document.getElementById('app').insertAdjacentHTML('beforeend',
     '<div class="moverlay open" id="join-invite-modal" onclick="if(event.target===this)laterPendingJoin()">'
     +'<div class="modal jinv" role="dialog" aria-modal="true" aria-labelledby="jinv-t"><div class="jinv-ic" aria-hidden="true">🔗</div>'
-    +'<h2 class="jinv-t" id="jinv-t">'+tH('grp.inv.modalTitle')+'</h2>'
+    +'<h2 class="jinv-t" id="jinv-t">'+(o.st === 'ok' && o.ch ? esc(o.ch) : tH('grp.inv.modalTitle'))+'</h2>'
     +body+'</div></div>');
   requestAnimationFrame(() => document.querySelector('#join-invite-modal .btn-p')?.focus({preventScroll: true}));
 }
@@ -14017,7 +14099,11 @@ async function checkPendingJoin() {
     const flags = {}; GROUP_MOD_KEYS.forEach(k => { flags[k] = groupModVal(d, k); });
     _pendingJoinFlags = {code: p.code, flags};
     const e = d.emoji;
-    showJoinInviteModal({
+    // Výzva s kamarádem (5.29): titulek „Jana tě vyzývá: bez sladkostí“ (předloha z allowlistu, jméno ze skupiny nebo z odkazu)
+    const chWho = who || p.od || '', pre = p.vc ? chPre(p.vp) : null;
+    const chT = !p.vc ? '' : pre ? t(chWho ? 'ch.inv.mT' : 'ch.inv.mTA', {who: chWho, what: chPreInv(pre, p.vd), em: pre.em})
+      : t(chWho ? 'ch.inv.mTX' : 'ch.inv.mTXA', {who: chWho});
+    showJoinInviteModal({ch: chT,
       st: isIn ? 'ok' : n >= GROUP_MEMBERS_MAX ? 'full' : groupCount() >= GROUP_MAX ? 'limit' : 'ok',
       name: cutName(d.groupName,40) || t('grp.defName'), who, n: isIn ? n - 1 : n, flags, // sebe do „X z 8“ nepočítat
       emoji: (typeof e === 'string' && e.trim() && e.length <= 8) ? e.trim() : '👥'});
@@ -14045,9 +14131,24 @@ window.confirmPendingJoin = async () => {
     // Pozvánku smaž po úspěchu i trvalém selhání; při dočasné chybě (null) zůstane na příště
     if(res !== null) clearPendingJoin();
     if(res === true && fl) { try { afterInviteJoin(p.code, fl); } catch(e) { console.warn('[LP] afterInviteJoin', e?.name); } }
+    if(res === true && p.vc) chAfterInviteJoin(p.code, p.vc);
     goTour();
   }
 };
+// Po připojení z pozvánky do výzvy (5.29): počkat na první snapshot výzev skupiny (nejvýš 10 s), přidat se a otevřít detail.
+// Výzva mezitím skončila nebo neexistuje → nabídka nové výzvy ve skupině
+function chAfterInviteJoin(gid, cid) {
+  const t0 = Date.now();
+  const step = () => {
+    if(!CU || !myGroupIds().includes(gid)) return;
+    if(!(Array.isArray(chByGroup[gid]) && groupDataOf(gid)?.members?.[CU.uid]) && Date.now() - t0 < 10000) { setTimeout(step, 300); return; }
+    const c = chFind(gid, cid);
+    if(!c || chOver(c) || toDS() > c.to) { toast(t('ch.inv.gone'), 5000); window.openChal(gid); return; }
+    if(!c.p?.[CU.uid]) window.chJoin(gid, cid);
+    chOpenNow(gid, cid);
+  };
+  step();
+}
 // Po připojení z pozvánky (5.16): zapnout moduly, které skupina sdílí, a otevřít první z nich s uvítacím řádkem
 const INVITE_MODS = [['shareShop','shopping','grp.inv.welcome'],['shareCal','calendar','grp.inv.welcomeCal'],['shareMeal','mealplan','grp.inv.welcomeMeal'],['shareChecklist','checklist','grp.inv.welcomeCheck']];
 function afterInviteJoin(code, flags) {
@@ -14123,7 +14224,7 @@ window.toggleFamilyModule = async (key, gid = null) => {
   renderFamilySettings();
 };
 
-// opts: {name, emoji, flags} ze sheetu nové skupiny (výchozí šablona Kamarádi = jen kalendář). Vrací true = založeno.
+// opts: {name, emoji, flags, quiet} ze sheetu nové skupiny (výchozí šablona Kamarádi = jen kalendář). Vrací kód skupiny = založeno, false = ne.
 window.createExtraGroup = async (opts) => {
   if(!CU) return false;
   if(groupLimitHit()) return false;
@@ -14143,8 +14244,8 @@ window.createExtraGroup = async (opts) => {
     prof.extraGroupIds = extraGroupIds;
     subscribeExtraGroup(code);
     renderFamilySettings();
-    toast(t('grp.createdExtra', {name: groupName, code}), 5000);
-    return true;
+    if(!opts?.quiet) toast(t('grp.createdExtra', {name: groupName, code}), 5000);
+    return code; // 5.29: kód nové skupiny (pravdivý), ne true
   } catch(e) {
     extraGroupIds = prevIds;
     console.warn('createExtraGroup selhalo', e?.code || e?.name);
@@ -15912,14 +16013,6 @@ const CH_KEEP_MS = 30*86400000;               // výsledek zůstane 30 dní (exp
 const CH_RESULT_DAYS = 7;                     // výsledek skončené výzvy v kartě skupiny
 const CH_DS_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CH_KINDS = ['sum', 'daily'];
-// Předvolby: název a jednotka z i18n (ch.pre.<id>, ch.pre.<id>.u)
-const CH_PRESETS = [
-  {id:'squats', em:'💪', kind:'sum', target:1000, days:7},
-  {id:'walk', em:'🚶', kind:'sum', target:100, days:14},
-  {id:'read', em:'📚', kind:'sum', target:500, days:14},
-  {id:'sweets', em:'🍬', kind:'daily', days:5},
-  {id:'water', em:'💧', kind:'daily', days:7},
-];
 const chByGroup = {};                         // gid → [výzvy]
 const _chUnsub = {};
 let _chSheet = null;                          // {gid, cid} | {gid, mode:'new'}
@@ -16158,6 +16251,7 @@ function chMetaText(c) {
   const end = t('ch.until', {d: fmtDate(c.to, 'dm')});
   if(chOver(c, today)) return end;
   if(today > c.to) return end + ' · ' + t('ch.late');
+  if(today < c.from) return end + ' · ' + (c.from === addDays(today, 1) ? t('ch.startsTmrw') : t('ch.startsOn', {d: fmtDate(c.from, 'dm')}));
   const left = chDaysLeft(c, today);
   return end + ' · ' + (left <= 1 ? t('ch.lastDay') : t('ch.left', {n: left}));
 }
@@ -16293,8 +16387,9 @@ function chActBtnHTML(gid, c, cls, short) {
 function chOthersHTML(gid, c) {
   const members = groupDataOf(gid)?.members || {};
   const uids = Object.keys(members);
+  // Sám ve skupině (5.29): odkaz rovnou do této výzvy (kamarád se přidá do skupiny i výzvy)
   if(uids.length <= 1) return `<div class="ch-who ch-others">${tH('ch.alone', {g: prof?.gender})}</div>
-    <button type="button" class="ch-link" data-a0="${esc(gid)}" onclick="shareGroupInvite(this.dataset.a0)">${tH('grp.inv.send')}</button>`;
+    <button type="button" class="ch-link" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="chInvAgain(this.dataset.a0,this.dataset.a1)">${tH('ch.inviteBtn')}</button>`;
   const names = uids.filter(u => u !== CU?.uid && !c.p?.[u])
     .map(u => cutName(members[u]?.name, 40) || t('gf.someone')).sort((a, b) => a.localeCompare(b, LOCALE));
   if(!names.length) return '';
@@ -16302,11 +16397,33 @@ function chOthersHTML(gid, c) {
   return `<div class="ch-who ch-others">${tH('ch.canJoin', {names: txt})}</div>`;
 }
 // Výsledek skončené výzvy: vždy pozitivně („Dali jste dohromady 82 ze 100 💪“)
-function chResultHTML(gid, c) {
+// 5.29: účastníkovi v detailu nadpis (Zvládli jste to / Dobrý pokus, bez výčitek) a tlačítka Znovu a Jiná výzva
+function chResultHTML(gid, c, mine) {
   const st = chStats(c, groupDataOf(gid)?.members || {});
   const txt = st.done ? t('ch.resDone', {title: c.title}) : t('ch.resTeam', {sum: fmtNum(st.sum), goal: fmtNum(st.goal), title: c.title});
-  return `<div class="ch-res"><span aria-hidden="true">${st.done ? '🏆' : '💪'}</span> ${esc(txt)}</div>`;
+  const line = `<div class="ch-res"><span aria-hidden="true">${st.done ? '🏆' : '💪'}</span> ${esc(txt)}</div>`;
+  if(!mine) return line;
+  const g = chNewGid(gid), d = chAgainDays(c);
+  const btns = g ? `<div class="ch-again"><button type="button" class="btn-p ch-big" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="chAgain(this.dataset.a0,this.dataset.a1)">🔁 ${tH('ch.done.again', {n: d})}</button>
+      <button type="button" class="btn-s ch-big" data-a0="${esc(g)}" onclick="openChalNew(this.dataset.a0)">${tH('ch.done.other')}</button></div>` : '';
+  return `<div class="ch-res-t">${tH(chTeamWin(c, st) ? 'ch.done.t' : 'ch.done.try')}</div>${line}${btns}`;
 }
+// Délka pro „Znovu“: nejbližší povolená (7 nebo 14)
+const chAgainDays = c => chDays(c) > 7 ? 14 : 7;
+// Předloha skončené výzvy podle emoji a názvu (výzva pole s předlohou nemá, pravidla ho nepustí); jinak null = vlastní
+function chPreOf(c) {
+  const byEm = CH_PRESETS.filter(p => p.em === c.emoji);
+  return byEm.find(p => t('ch.pre.' + p.id) === c.title) || (byEm.length === 1 && c.kind === byEm[0].kind ? byEm[0] : null);
+}
+// „🔁 Znovu“: stejná předloha (nebo stejné zadání), stejná skupina, od dneška
+window.chAgain = (gid, cid) => {
+  const c = chFind(gid, cid);
+  if(!CU || !c || !myGroupIds().includes(gid)) return;
+  if(chFull(gid)) { toast(t('ch.oneOnly', {n: CH_MAX_RUN})); return; }
+  const days = chAgainDays(c), p = chPreOf(c);
+  const d = p ? chPreData(p, days) : {title: c.title, emoji: c.emoji, kind: c.kind, target: c.kind === 'daily' ? days : c.target, unit: c.unit, board: c.board, days};
+  chCreateIn(gid, d, toDS());
+};
 // Sekce v kartě skupiny
 function chGroupHTML(gid) {
   if(!CU || !okFamilyCode(gid)) return '';
@@ -16362,14 +16479,15 @@ function renderChalSheet() {
   const e = c.p?.[CU.uid], joined = !!e && !!members[CU.uid];
   const over = chOver(c), today = toDS(), y = addDays(today, -1);
   let act = '';
-  if(over || (!joined && today > c.to)) act = chResultHTML(gid, c);   // ráno po konci se už přidat nejde
+  if(over || (!joined && today > c.to)) act = chResultHTML(gid, c, joined);   // ráno po konci se už přidat nejde
   else if(!joined) act = `<p class="ch-note">${tH(c.kind === 'daily' ? 'ch.joinDaily' : 'ch.joinSum', {g: prof?.gender})}</p>
     <button type="button" class="btn-p ch-big" data-a0="${esc(gid)}" data-a1="${esc(cid)}" onclick="chJoin(this.dataset.a0,this.dataset.a1)">${tH('ch.join')}</button>`;
   else if(c.kind === 'daily') {
     const days = chPartDays(c, e), j = chJoinDs(c, e);
     const dayBtn = ds => { if(ds < j || ds > c.to) return ''; const on = days.has(ds), b = chDayBtnAttrs(on, ds !== today);
       return `<button type="button" class="ch-day${on ? ' on' : ''}" aria-pressed="${on}"${b.aria} data-a0="${esc(gid)}" data-a1="${esc(cid)}" data-a2="${ds}" onclick="chDay(this.dataset.a0,this.dataset.a1,this.dataset.a2)">${b.txt}</button>`; };
-    act = `<div class="ch-days">${dayBtn(today)}${dayBtn(y)}</div>`;
+    act = today < j ? `<p class="ch-note ch-soon">📅 ${tH(j === addDays(today, 1) ? 'ch.startsTmrw' : 'ch.startsOn', {d: fmtDate(j, 'dm')})}</p>`   // výzva z pozvánky začíná zítra (5.29)
+      : `<div class="ch-days">${dayBtn(today)}${dayBtn(y)}</div>`;
   } else {
     const u = c.unit ? ' ' + esc(c.unit) : '';
     act = `<div class="ch-quick" role="group" aria-label="${tH('ch.quick')}">${[1, 5, 10, 50].map(k =>
@@ -16401,16 +16519,23 @@ function renderChalSheet() {
   for(const [i, v, f] of keep) { const el = document.getElementById(i); if(!el) continue; if(v != null) el.value = v; if(f) el.focus(); }
 }
 
+// Nová výzva (5.29): předlohy v mřížce 2 sloupce, poslední „Vlastní“ (formulář jen u ní), délka 7 / 14 dní,
+// hlavní tlačítko „Vyzvi kamaráda“ (krok Kde? → skupina → sdílení odkazu), vedlejší „Jen pro skupinu“ (když přišel ze skupiny).
+// gid '' = bez skupiny (jen pozvání kamaráda). _chNew = {gid, pre: id | 'x' | '', days, d: data pro pozvánku}
+let _chNew = null, _chInv = null, _chInvBusy = false;
 window.openChalNew = gid => {
-  if(!myGroupIds().includes(gid)) return;
-  if(chFull(gid)) { toast(t('ch.oneOnly', {n: CH_MAX_RUN})); window.openChal(gid); return; }
+  if(!CU) return;
+  if(!myGroupIds().includes(gid)) gid = '';
+  if(gid && chFull(gid)) { toast(t('ch.oneOnly', {n: CH_MAX_RUN})); window.openChal(gid); return; }
   _chSheet = {gid, mode: 'new'};
+  _chNew = {gid, pre: '', days: 7};
   const tEl = document.getElementById('chal-title'), bEl = document.getElementById('chal-body');
   if(!tEl || !bEl) return;
   tEl.textContent = '🤝 ' + t('ch.new');
-  bEl.innerHTML = `<div class="ch-pre" role="group" aria-label="${tH('ch.presets')}">${CH_PRESETS.map(p =>
-      `<button type="button" class="gf-chip ch-pre-b" data-a0="${p.id}" onclick="chPreset(this.dataset.a0)">${p.em} ${tH('ch.pre.' + p.id)}</button>`).join('')}</div>
-    <div class="fg"><div class="flbl" id="ch-kind-l">${tH('ch.kind')}</div>
+  const tile = (id, em, name) => `<button type="button" class="gf-chip ch-pre-b" role="radio" aria-checked="false" id="ch-p-${id}" data-a0="${id}" onclick="chPreset(this.dataset.a0)"><span class="ch-pre-em" aria-hidden="true">${em}</span><span class="ch-pre-t">${esc(name)}</span></button>`;
+  const len = n => `<button type="button" class="seg-btn${n === 7 ? ' active' : ''}" role="radio" aria-checked="${n === 7}" id="ch-d-${n}" data-a0="${n}" onclick="chLen(this.dataset.a0)">${tH(n === 14 ? 'ch.d14' : 'ch.d7')}</button>`;
+  bEl.innerHTML = `<div id="ch-step1"><div class="ch-pre ch-pre--grid" role="radiogroup" aria-label="${tH('ch.presets')}">${CH_PRESETS.map(p => tile(p.id, p.em, t('ch.pre.' + p.id))).join('')}${tile('x', '✏️', t('ch.custom'))}</div>
+    <div id="ch-cust" hidden><div class="fg"><div class="flbl" id="ch-kind-l">${tH('ch.kind')}</div>
       <div class="seg seg--block" role="radiogroup" aria-labelledby="ch-kind-l">
         <button type="button" class="seg-btn active" role="radio" aria-checked="true" id="ch-k-sum" data-a0="sum" onclick="chKind(this.dataset.a0)">➕ ${tH('ch.kind.sum')}</button>
         <button type="button" class="seg-btn" role="radio" aria-checked="false" id="ch-k-daily" data-a0="daily" onclick="chKind(this.dataset.a0)">📅 ${tH('ch.kind.daily')}</button>
@@ -16422,15 +16547,16 @@ window.openChalNew = gid => {
         <input class="finp" id="ch-f-target" type="number" inputmode="numeric" min="1" max="${CH_SUM_MAX}" step="1" value="100"></div>
       <div class="fg"><label class="flbl" for="ch-f-unit">${tH('ch.f.unit')}</label>
         <input class="finp" id="ch-f-unit" maxlength="16" placeholder="${tH('ch.f.unitPh')}"></div>
-    </div>
-    <div class="fg"><label class="flbl" for="ch-f-days">${tH('ch.f.days')}</label>
-      <input class="finp" id="ch-f-days" type="number" inputmode="numeric" min="1" max="${CH_MAX_DAYS}" step="1" value="7">
-      <div class="ch-hint">${tH('ch.f.daysHint', {n: CH_MAX_DAYS})}</div></div>
-    <label class="gn-check"><input type="checkbox" id="ch-f-board"><span>${tH('ch.boardToggle')}</span></label>
-    <div class="ch-hint">${tH('ch.boardHint')}</div>
+    </div></div>
+    <div class="fg"><div class="flbl" id="ch-len-l">${tH('ch.f.days')}</div>
+      <div class="seg seg--block" role="radiogroup" aria-labelledby="ch-len-l">${CH_LENS.map(len).join('')}</div>
+      <div class="ch-hint">${tH('ch.f.daysHint', {n: CH_NEW_MAX_DAYS})}</div></div>
+    <div id="ch-board-f" hidden><label class="gn-check"><input type="checkbox" id="ch-f-board"><span>${tH('ch.boardToggle')}</span></label>
+    <div class="ch-hint">${tH('ch.boardHint')}</div></div>
     <input type="hidden" id="ch-f-em" value="">
-    <div class="macts"><button type="button" class="btn-s" onclick="cm('m-chal')">${tH('common.cancel')}</button>
-      <button type="button" class="btn-p" id="ch-f-go" data-a0="${esc(gid)}" onclick="chCreate(this.dataset.a0)">🚀 ${tH('ch.start')}</button></div>`;
+    <div class="ch-go"><button type="button" class="btn-p ch-big" id="ch-f-inv" onclick="chInviteStart()">${tH('ch.inviteBtn')}</button>
+      ${gid ? `<button type="button" class="btn-s ch-big" id="ch-f-go" data-a0="${esc(gid)}" onclick="chCreate(this.dataset.a0)">${tH('ch.onlyGroup', {g: groupLabel(gid)})}</button>` : ''}</div></div>
+    <div id="ch-step2" hidden></div>`;
   const ov = document.getElementById('m-chal');
   if(ov && !ov.classList.contains('open')) { om('m-chal'); focusOverlay(ov); }
 };
@@ -16440,15 +16566,48 @@ window.chKind = k => {
   const f = document.getElementById('ch-sum-f'); if(f) f.hidden = k !== 'sum';
   const h = document.getElementById('ch-kind-hint'); if(h) h.textContent = t(k === 'sum' ? 'ch.kind.sumHint' : 'ch.kind.dailyHint');
 };
+// Výběr předlohy (id) nebo vlastní (x): u předlohy jen délka (a u kliků žebříček), formulář jen u vlastní
 window.chPreset = id => {
-  const p = CH_PRESETS.find(x => x.id === id); if(!p) return;
-  const set = (i, v) => { const el = document.getElementById(i); if(el) el.value = v; };
-  window.chKind(p.kind);
-  set('ch-f-title', t('ch.pre.' + id));
-  set('ch-f-days', p.days);
-  set('ch-f-em', p.em);
-  if(p.kind === 'sum') { set('ch-f-target', p.target); set('ch-f-unit', t('ch.pre.' + id + '.u')); }
+  const p = chPre(id);
+  if(!_chNew || (!p && id !== 'x')) return;
+  _chNew.pre = id;
+  for(const b of document.querySelectorAll('#ch-step1 .ch-pre-b')) { const on = b.dataset.a0 === id; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); }
+  const cust = document.getElementById('ch-cust'), bf = document.getElementById('ch-board-f'), bc = document.getElementById('ch-f-board');
+  if(cust) cust.hidden = !!p;
+  if(bf) bf.hidden = !!p && !p.board;
+  if(bc) bc.checked = !!p?.board;
+  const em = document.getElementById('ch-f-em'); if(em) em.value = p ? p.em : '';
+  if(!p) { window.chKind('sum'); document.getElementById('ch-f-title')?.focus(); }
 };
+window.chLen = n => {
+  n = Number(n);
+  if(!_chNew || !CH_LENS.includes(n)) return;
+  _chNew.days = n;
+  for(const x of CH_LENS) { const b = document.getElementById('ch-d-' + x); if(b) { b.classList.toggle('active', x === n); b.setAttribute('aria-checked', String(x === n)); } }
+};
+// Data výzvy z předlohy; board: u kliků podle přepínače (výchozí zapnutý)
+function chPreData(p, days, board) {
+  const sum = p.kind === 'sum';
+  return {title: t('ch.pre.' + p.id), emoji: p.em, kind: p.kind, target: sum ? (days === 14 ? p.t14 : p.t7) : days,
+    unit: sum ? t('ch.pre.' + p.id + '.u') : '', board: typeof board === 'boolean' ? board : !!p.board, days, pre: p.id};
+}
+// Zadání z formuláře (předloha nebo vlastní) → data, nebo null s hláškou
+function chNewData() {
+  const s = _chNew;
+  if(!s?.pre) { toast(t('ch.errPick')); document.querySelector('#ch-step1 .ch-pre-b')?.focus(); return null; }
+  const days = CH_LENS.includes(s.days) ? s.days : 7;
+  const board = !!document.getElementById('ch-f-board')?.checked;
+  const p = chPre(s.pre);
+  if(p) return chPreData(p, days, p.board ? board : false);
+  const val = i => document.getElementById(i)?.value ?? '';
+  const kind = document.getElementById('ch-k-daily')?.classList.contains('active') ? 'daily' : 'sum';
+  const title = cutName(val('ch-f-title'), 60);
+  const target = Math.round(Number(val('ch-f-target')));
+  if(!title) { toast(t('ch.errTitle')); document.getElementById('ch-f-title')?.focus(); return null; }
+  if(kind === 'sum' && (!Number.isFinite(target) || target < 1 || target > CH_SUM_MAX)) { toast(t('ch.errTarget', {n: fmtNum(CH_SUM_MAX)})); return null; }
+  return {title, emoji: kind === 'daily' ? '📅' : '🤝', kind, target: kind === 'daily' ? days : target,
+    unit: kind === 'sum' ? cutName(val('ch-f-unit'), 16) : '', board, days, pre: 'x'};
+}
 function chErr(e) { console.warn('[LP] vyzva', e?.code || e?.name); toast(t('ch.err')); }
 // Úklid vypršelých výzev (pravidla to po expireAt povolí každému členovi; jinak je smaže TTL)
 function chSweep(gid) {
@@ -16459,35 +16618,159 @@ function chSweep(gid) {
 window.chCreate = gid => {
   if(!CU || !myGroupIds().includes(gid) || _accDeleting || _accDeleted) return;
   if(chFull(gid)) { toast(t('ch.oneOnly', {n: CH_MAX_RUN})); window.openChal(gid); return; }
-  const val = i => document.getElementById(i)?.value ?? '';
-  const kind = document.getElementById('ch-k-daily')?.classList.contains('active') ? 'daily' : 'sum';
-  const title = cutName(val('ch-f-title'), 60);
-  const days = Math.round(Number(val('ch-f-days')));
-  const target = Math.round(Number(val('ch-f-target')));
-  if(!title) { toast(t('ch.errTitle')); document.getElementById('ch-f-title')?.focus(); return; }
-  if(!Number.isFinite(days) || days < 1 || days > CH_MAX_DAYS) { toast(t('ch.errDays', {n: CH_MAX_DAYS})); return; }
-  if(kind === 'sum' && (!Number.isFinite(target) || target < 1 || target > CH_SUM_MAX)) { toast(t('ch.errTarget', {n: fmtNum(CH_SUM_MAX)})); return; }
-  const from = toDS(), to = addDays(from, days - 1), end = chEndMs(to);
-  const em = cutName(val('ch-f-em'), 16) || (kind === 'daily' ? '📅' : '🤝');
-  const data = {title, emoji: em, kind, target: kind === 'daily' ? days : target, from, to, by: CU.uid,
-    board: !!document.getElementById('ch-f-board')?.checked, createdAt: serverTimestamp(),
+  const d = chNewData();
+  if(d) chCreateIn(gid, d, toDS());
+};
+// Založí výzvu ve skupině od dne from (dnes, u pozvánky zítra); vrací id. opts.quiet: bez toastu a bez přepnutí sheetu
+function chCreateIn(gid, d, from, opts = {}) {
+  if(!CU || !myGroupIds().includes(gid) || _accDeleting || _accDeleted) return '';
+  const days = Math.max(1, Math.min(CH_NEW_MAX_DAYS, Math.round(Number(d.days)) || 7));
+  const to = addDays(from, days - 1), end = chEndMs(to);
+  const title = cutName(d.title, 60) || t('ch.title');
+  const em = cutName(d.emoji, 16) || (d.kind === 'daily' ? '📅' : '🤝');
+  const data = {title, emoji: em, kind: d.kind, target: d.kind === 'daily' ? days : clampInt(d.target, 1, CH_SUM_MAX), from, to, by: CU.uid,
+    board: !!d.board, createdAt: serverTimestamp(),
     endAt: Timestamp.fromMillis(end), expireAt: Timestamp.fromMillis(end + CH_KEEP_MS)};
-  const unit = kind === 'sum' ? cutName(val('ch-f-unit'), 16) : '';
+  const unit = d.kind === 'sum' ? cutName(d.unit, 16) : '';
   if(unit) data.unit = unit;
   const ref = doc(collection(db,'families',gid,'challenges'));
   // Bez await (offline se odešle později); zakladatel se rovnou přidá (denní výzva od prvního dne, odejít může kdykoli).
   // Aktivita „add“ až po uložení výzvy (nezaložená výzva se ve feedu neohlásí)
-  const entry = kind === 'daily' ? {n: 0, d: [], j: from} : {n: 0};
+  const entry = d.kind === 'daily' ? {n: 0, d: [], j: from} : {n: 0};
   setDoc(ref, data).then(() => logGroupActivity(gid, 'challenge', 'add', title, 1, {ref: ref.id})).catch(chErr);
   updateDoc(ref, new FieldPath('p', CU.uid), entry).catch(e => console.warn('[LP] vyzva join', e?.code || e?.name));
   chSweep(gid);
   // Lokálně hned (snapshot přijde vzápětí)
   const loc = chNorm(ref.id, {...data, p: {[CU.uid]: entry}});
   if(loc) chByGroup[gid] = [...(chByGroup[gid] || []).filter(c => c.id !== ref.id), loc];
+  renderChallengeUI();
+  if(opts.quiet) return ref.id;
   toast(t('ch.started'));
   _chSheet = {gid, cid: ref.id};
-  renderChallengeUI();
   renderChalSheet();
+  const ov = document.getElementById('m-chal');
+  if(ov && !ov.classList.contains('open')) { om('m-chal'); focusOverlay(ov); }
+  return ref.id;
+}
+
+// ── Vyzvi kamaráda (5.29): krok Kde? → nová skupina jen pro výzvu (doporučeno) nebo skupina s volným místem → sdílení odkazu ──
+// Skupiny, kam jde výzva s kamarádem: volné místo pro člena i výzvu, nový formát kódu (starý odkaz neumí)
+function chInvGroups() {
+  return myGroupIds().filter(g => !FAMILY_CODE_LEGACY_RE.test(g) && groupDataOf(g)
+    && Object.keys(groupDataOf(g).members || {}).length < GROUP_MEMBERS_MAX && Array.isArray(chByGroup[g]) && !chFull(g));
+}
+window.chInviteStart = () => {
+  if(!CU || !_chNew || _chInvBusy) return;
+  const d = chNewData(); if(!d) return;
+  _chNew.d = d;
+  const s1 = document.getElementById('ch-step1'), s2 = document.getElementById('ch-step2');
+  if(!s1 || !s2) return;
+  const canNew = groupCount() < GROUP_MAX, gs = chInvGroups();
+  const sel = canNew ? 'new' : (gs.includes(_chNew.gid) ? _chNew.gid : gs[0] || '');
+  const opt = (v, title, sub, dis) => `<label class="ch-wh${dis ? ' dis' : ''}"><input type="radio" name="ch-where" value="${esc(v)}"${v === sel ? ' checked' : ''}${dis ? ' disabled' : ''}>
+    <span class="ch-wh-b"><span class="ch-wh-t">${title}</span><span class="ch-wh-d">${sub}</span></span></label>`;
+  const n = g => Object.keys(groupDataOf(g)?.members || {}).length;
+  s2.innerHTML = `<div class="ch-sum1"><span aria-hidden="true">${esc(d.emoji)}</span> <b>${esc(d.title)}</b> · ${tH(d.days === 14 ? 'ch.d14' : 'ch.d7')}</div>
+    <fieldset class="ch-where"><legend class="flbl">${tH('ch.where')}</legend>
+    ${opt('new', tH('ch.whereNew'), canNew ? tH('ch.whereHint') : tH('ch.whereMax', {n: GROUP_MAX}), !canNew)}
+    ${gs.map(g => opt(g, esc(groupLabel(g)), tH('ch.whereGrp', {n: n(g)}), false)).join('')}</fieldset>
+    ${!canNew && !gs.length ? `<p class="ch-note">${tH('ch.whereNone')}</p>` : ''}
+    <p class="ch-note">${tH('ch.whereTmrw')}</p>
+    <button type="button" class="btn-p ch-big" id="ch-inv-go"${sel ? '' : ' disabled'} onclick="chInviteGo()">📤 ${tH('ch.inv.send')}</button>
+    <button type="button" class="ch-link" onclick="chInvBack()">← ${tH('ch.inv.back')}</button>`;
+  s1.hidden = true; s2.hidden = false;
+  s2.querySelector('input[name="ch-where"]:checked')?.focus();
+};
+window.chInvBack = () => {
+  const s1 = document.getElementById('ch-step1'), s2 = document.getElementById('ch-step2');
+  if(s1 && s2) { s2.hidden = true; s1.hidden = false; document.getElementById('ch-f-inv')?.focus(); }
+};
+window.chInviteGo = async () => {
+  const d = _chNew?.d, sel = document.querySelector('#ch-step2 input[name="ch-where"]:checked')?.value;
+  if(!CU || !d || !sel || _chInvBusy) return;
+  const btn = document.getElementById('ch-inv-go');
+  _chInvBusy = true;
+  if(btn) { btn.disabled = true; btn.textContent = t('ch.inv.busy'); }
+  let gid = sel;
+  try {
+    if(sel === 'new') {
+      // Nová skupina jen pro výzvu: nic dalšího se nesdílí (nákup, kalendář…), emoji 🎉
+      const opts = {name: cutName(t('ch.grpName', {t: d.title}), 40), emoji: '🎉', quiet: true,
+        flags: {shareShop: false, shareCal: false, shareMeal: false, shareChecklist: false}};
+      const hadMain = !!familyId;
+      const r = hadMain ? await window.createExtraGroup(opts) : await window.createFamily(opts.name, opts);
+      gid = hadMain ? (typeof r === 'string' ? r : '') : (r === true ? familyId : '');
+      if(!gid) return;   // chybu už ohlásilo založení skupiny
+    } else if(!chInvGroups().includes(gid)) { toast(t('grp.full')); return; }
+    // Začíná zítra, ať kamarád stihne den 1
+    const cid = chCreateIn(gid, d, addDays(toDS(), 1), {quiet: true});
+    if(!cid) return;
+    _chInv = {gid, cid, pre: d.pre, days: d.days, title: d.title, em: d.emoji};
+    chInvReady();
+    window.chInvShare(true);
+  } finally {
+    _chInvBusy = false;
+    if(btn?.isConnected) { btn.disabled = false; btn.textContent = '📤 ' + t('ch.inv.send'); }
+  }
+};
+// Obrazovka „Pozvánka je připravená“ (sdílení po čekání na server nemusí projít jako klepnutí → Poslat znovu, odkaz, QR)
+function chInvReady() {
+  const inv = _chInv, bEl = document.getElementById('chal-body');
+  if(!inv || !bEl) return;
+  _chSheet = {gid: inv.gid, mode: 'inv'};
+  bEl.innerHTML = `<div class="ch-ready" role="status"><div class="ch-ready-em" aria-hidden="true">${esc(inv.em)}</div>
+      <div class="ch-ready-t" tabindex="-1" id="ch-ready-t">${tH('ch.inv.ready')}</div>
+      <p class="ch-note">${tH('ch.inv.readyD', {g: groupLabel(inv.gid)})}</p></div>
+    <button type="button" class="btn-p ch-big" onclick="chInvShare()">📤 ${tH('ch.inv.again')}</button>
+    <div class="ch-ready-row"><button type="button" class="btn-s" onclick="chInvCopy()">🔗 ${tH('ch.inv.copy')}</button>
+      <button type="button" class="btn-s" onclick="chInvQr()">${tH('ch.inv.qr')}</button></div>
+    <button type="button" class="ch-link" data-a0="${esc(inv.gid)}" data-a1="${esc(inv.cid)}" onclick="openChal(this.dataset.a0,this.dataset.a1)">${tH('ch.inv.open')}</button>`;
+  const ov = document.getElementById('m-chal');
+  if(ov && !ov.classList.contains('open')) om('m-chal');
+  document.getElementById('ch-ready-t')?.focus({preventScroll: true});
+}
+// Odkaz pozvánky do výzvy: ?join=&od=&vc=&vp=&vd= (náhled u příjemce jen z parametrů)
+function chInviteUrl(inv, noOd) {
+  const who = noOd ? '' : cleanInviter(prof?.prezdivka || prof?.nickname || String(CU?.displayName || '').split(' ')[0]);
+  return 'https://lifepocket.app/?join=' + encodeURIComponent(inv.gid) + (who ? '&od=' + encodeURIComponent(who) : '')
+    + '&vc=' + encodeURIComponent(inv.cid) + '&vp=' + encodeURIComponent(cleanChVp(inv.pre) || 'x') + '&vd=' + (cleanChVd(inv.days) || 7);
+}
+function chInviteText(inv) {
+  const who = cleanInviter(prof?.prezdivka || prof?.nickname || String(CU?.displayName || '').split(' ')[0]);
+  const p = chPre(inv.pre), v = {name: who, days: cleanChVd(inv.days) || 7, em: inv.em || '', title: inv.title};
+  if(p) return t(who ? 'ch.inv.text' : 'ch.inv.textA', {...v, what: chPreInv(p, v.days), em: p.em});
+  return t(who ? 'ch.inv.textX' : 'ch.inv.textXA', v);
+}
+// first: hned po založení – chyba sdílení (vypršelé klepnutí) se jen tiše přejde, obrazovka s tlačítky už je vidět
+window.chInvShare = async first => {
+  const inv = _chInv; if(!inv) return;
+  const url = chInviteUrl(inv), text = chInviteText(inv);
+  if(navigator.share) {
+    try { await navigator.share({title: t('ch.inv.title'), text, url}); return; }
+    catch(e) { if(e.name === 'AbortError' || first === true) return; }
+  }
+  if(first === true) return;
+  window.chInvCopy();
+};
+window.chInvCopy = async () => {
+  const inv = _chInv; if(!inv) return;
+  const url = chInviteUrl(inv);
+  try { await navigator.clipboard.writeText(chInviteText(inv) + '\n' + url); toast(t('ch.inv.copied')); }
+  catch(e) { lpCopy(t('set.share.copyPrompt'), url); }
+};
+window.chInvQr = () => {
+  const inv = _chInv; if(!inv) return;
+  const svg = qrSvg(chInviteUrl(inv), 240) || qrSvg(chInviteUrl(inv, true), 240);
+  if(!svg) { toast(t('grp.inv.qrFail'), 5000); return; }
+  inviteQrModal(svg);
+};
+// Pozvat do běžící výzvy znovu (detail výzvy, ve skupině jsem sám): stejný odkaz jako po založení
+window.chInvAgain = (gid, cid) => {
+  const c = chFind(gid, cid);
+  if(!c || !myGroupIds().includes(gid) || FAMILY_CODE_LEGACY_RE.test(gid)) return;
+  const p = chPreOf(c);
+  _chInv = {gid, cid, pre: p ? p.id : 'x', days: chAgainDays(c), title: c.title, em: c.emoji};
+  window.chInvShare();
 };
 
 // Lokální změna vlastního příspěvku + oznámení splnění, když ho dotáhl můj příspěvek
@@ -17932,7 +18215,7 @@ window.pcAdmRemove = async (cid, pid) => {
 // Stav jen v zařízení (LOCAL_PERSONAL_KEYS): lp_cta_tip (skrytý tip, 5.10), lp_cta_off (dřív skrytá tlačítka, teď jen tip a nabídka
 // po vytvoření), lp_cta_inv (skrytá pozvánka), lp_cta_ch (výzva odložená do). Sdílet na kartě cíle a v detailu zůstává vždy (5.10).
 const CTA_CH_SNOOZE_MS = 14*86400000;
-const CTA_CH_PRESETS = ['squats', 'walk', 'sweets'];
+const CTA_CH_PRESETS = ['sweets', 'pushups', 'water2l'];
 // Moje skupiny, kde je kromě mě aspoň jeden další člen
 function ctaGroups() { return myGroupIds().filter(gid => Object.keys(groupDataOf(gid)?.members || {}).length >= 2); }
 // Malé tlačítko na kartě (jen nesdílená položka). stopPropagation: klik na kartu; přetahování tlačítko přeskočí (DRAG_SKIP)

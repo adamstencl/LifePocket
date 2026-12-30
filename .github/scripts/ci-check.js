@@ -217,6 +217,23 @@ try {
   if (!aw || !hw) fail('FAMILY_WORDS v app.js nebo index.html nenalezeno');
   else if (stringLiterals(aw[1]).join('|') !== hw[1]) fail('FAMILY_WORDS v index.html se liší od app.js');
   else ok('FAMILY_WORDS v index.html shodné s app.js');
+  // Předlohy výzev (5.29): id:emoji[:cíl7:cíl14] v index.html = CH_PRESETS v app.js, česká slova pozvánky = ch.pre.<id>.inv
+  const pa = appSrc.match(/const\s+CH_PRESETS\s*=\s*\[([\s\S]*?)\];/);
+  const ph = html.match(/var\s+CH_PRE\s*=\s*'([^']*)'/);
+  const pi = html.match(/var\s+CH_INV\s*=\s*(\{.*\});/);
+  if (!pa || !ph || !pi) fail('CH_PRESETS v app.js nebo CH_PRE / CH_INV v index.html nenalezeno');
+  else {
+    const want = [...pa[1].matchAll(/\{([^}]*)\}/g)].map(m => { const g = re => (m[1].match(re) || [])[1];
+      return [g(/id:'(\w+)'/), g(/em:'([^']+)'/), g(/t7:(\d+)/), g(/t14:(\d+)/)].filter(Boolean).join(':'); }).join('|');
+    if (want !== ph[1]) fail('CH_PRE v index.html (' + ph[1] + ') se liší od CH_PRESETS v app.js (' + want + ')');
+    else ok('předlohy výzev v index.html shodné s app.js (' + want.split('|').length + ')');
+    const inv = new Function('return ' + pi[1])();
+    const csd = loadDict('i18n/cs.js');
+    const bad = Object.keys(inv).filter(k => csd['ch.pre.' + k + '.inv'] !== inv[k]);
+    const ids = want.split('|').map(x => x.split(':')[0]);
+    if (bad.length || ids.some(k => !(k in inv))) fail('CH_INV v index.html se liší od ch.pre.<id>.inv v i18n/cs.js: ' + (bad.join(', ') || 'chybí id'));
+    else ok('česká slova pozvánky do výzvy v index.html shodná se slovníkem');
+  }
 } catch (e) { fail('pozvánka index.html: ' + e.message); }
 
 console.log('CACHE v sw.js vs. změněné soubory');

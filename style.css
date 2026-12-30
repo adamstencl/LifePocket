@@ -2430,6 +2430,33 @@ label.sc-tog{cursor:pointer;min-height:48px}
 .ch-manage{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin-top:14px;padding-top:10px;border-top:1px solid var(--border)}
 .ch-pre{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .ch-pre-b{font-size:14px;max-width:100%;white-space:normal;text-align:left}
+/* Nová výzva 5.29: mřížka předloh 2 sloupce, krok Kde?, pozvánka připravená, konec výzvy */
+.ch-pre--grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ch-pre--grid .ch-pre-b{display:flex;align-items:center;gap:8px;min-height:56px;padding:6px 10px;border-radius:14px;line-height:1.2}
+.ch-pre-b.active{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.ch-pre-em{flex:none;font-size:22px;line-height:1}
+.ch-pre-t{min-width:0;overflow-wrap:break-word;hyphens:auto}
+#ch-cust[hidden],#ch-board-f[hidden],#ch-step1[hidden],#ch-step2[hidden]{display:none}
+.ch-go{display:flex;flex-direction:column;gap:0;margin-top:6px}
+.ch-sum1{font-size:15px;color:var(--text2);margin-bottom:12px;overflow-wrap:anywhere}
+.ch-sum1 b{color:var(--text)}
+.ch-where{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.ch-wh{display:flex;align-items:flex-start;gap:10px;min-height:56px;padding:10px 12px;border:1px solid var(--border2);border-radius:14px;background:var(--card2);cursor:pointer;box-sizing:border-box}
+.ch-wh input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--accent)}
+.ch-wh:has(input:checked){border-color:var(--accent)}
+.ch-wh:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.ch-wh.dis{opacity:.6;cursor:default}
+.ch-wh-b{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ch-wh-t{font-size:15px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.ch-wh-d{font-size:13px;color:var(--text2);line-height:1.4}
+.ch-ready{text-align:center;padding:4px 0 2px}
+.ch-ready-em{font-size:44px;line-height:1.1}
+.ch-ready-t{font-size:19px;font-weight:700;color:var(--text);margin-top:6px}
+.ch-ready-t:focus{outline:none}
+.ch-ready-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.ch-ready-row .btn-s{min-height:44px;width:100%}
+.ch-res-t{font-size:17px;font-weight:700;color:var(--text);margin-top:6px}
+.ch-again{display:flex;flex-direction:column}
 .ch-hint{font-size:13px;color:var(--text3);margin-top:4px;line-height:1.4}
 .ch-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ch-row2[hidden]{display:none}

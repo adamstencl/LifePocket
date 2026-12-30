@@ -273,7 +273,7 @@ function pragueMs(hhmm) {
       check('opakované připojení do stejné skupiny odmítnuto (grp.already)', again === false && (await jana.toasts()).some(t => /už|already/i.test(t)), J(await jana.toasts()));
       // Parta: Petr založí jako druhou skupinu (se sdíleným nákupem, aby šlo přepínat seznamy), Lenka se připojí
       const rp = await petr.ev(`createExtraGroup({name:'Parta', flags:{shareShop:true, shareCal:true, shareChecklist:true}})`);
-      check('Petr založí druhou skupinu Parta', rp === true, J(await petr.toasts()));
+      check('Petr založí druhou skupinu Parta (vrací kód, 5.29)', typeof rp === 'string' && /^[A-Z]{4}-/.test(rp), J(await petr.toasts()));
       P = await petr.ev(`extraGroupIds[extraGroupIds.length-1]`);
       const rl = await lenka.ev(`joinExtraGroup(${pq()})`);
       check('Lenka se připojí do Party', rl === true, J(await lenka.toasts()));
@@ -686,10 +686,11 @@ function pragueMs(hhmm) {
       for(const u of all) await waitEv(u, `Array.isArray(chByGroup[${gq()}])`);
       const create = async (u, kind, title, days, target, unit, board) => {
         await u.ev(`openChalNew(${gq()})`);
+        await u.page.click('#ch-p-x', {timeout: 5000}).catch(() => {});   // 5.29: vlastní výzva (formulář jen u ní)
         await u.page.waitForSelector('#ch-f-title', {timeout: 5000});
         await u.ev(`chKind(${J(kind)})`);
         await u.page.fill('#ch-f-title', title);
-        await u.page.fill('#ch-f-days', String(days));
+        await u.page.click('#ch-d-' + days);
         if(kind === 'sum') { await u.page.fill('#ch-f-target', String(target)); await u.page.fill('#ch-f-unit', unit); }
         if(board) await u.page.check('#ch-f-board');
         await u.clearToasts();
@@ -713,7 +714,7 @@ function pragueMs(hhmm) {
       const det = await adam.ev(`document.getElementById('chal-body')?.innerHTML||''`);
       check('detail výzvy: tlačítko Další výzva', /openChalNew/.test(det), det.slice(-300));
       await adam.ev(`cm('m-chal')`);
-      const d3 = await create(petr, 'daily', 'Spánek před 23:00 😴', 5, 0, '', false);
+      const d3 = await create(petr, 'daily', 'Spánek před 23:00 😴', 7, 0, '', false);
       check('Petr založí třetí výzvu', !!d3, J(await petr.toasts()));
       await waitEv(lenka, `chCurrent(${gq()}).curs.length===3`);
       // 4. výzva odmítnuta (UI)
@@ -721,7 +722,7 @@ function pragueMs(hhmm) {
       await sleep(300);
       const formOpen = await lenka.ev(`!!document.getElementById('ch-f-go')`);
       let d4 = null;
-      if(formOpen) d4 = await create(lenka, 'daily', 'Čtvrtá výzva', 3, 0, '', false);
+      if(formOpen) d4 = await create(lenka, 'daily', 'Čtvrtá výzva', 7, 0, '', false);
       const lt = await lenka.toasts();
       check('4. výzva odmítnuta klientem (max 3 běžící)', !d4, 'formulář ' + formOpen + ', toasty ' + J(lt));
       note('Lenka u 4. výzvy: formulář otevřen=' + formOpen + ', toasty ' + J(lt));
@@ -1164,6 +1165,85 @@ function pragueMs(hhmm) {
       // Výzva s Lenkou v denní: „Dnes" u Jany po smazání
       const thJ = await jana.ev(`chTodayHTML(${gq()}, chFind(${gq()}, ${J(C.daily)}), 'sheet').replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ')`);
       note('Jana „Dnes" po odchodu Petra a smazání Lenky: ' + thJ);
+    });
+
+    // ───────────────────────── 10. Výzva s kamarádem (5.29) ─────────────────────────
+    // Adam vyzve přes předlohu „Bez sladkostí“ na 7 dní → nová skupina „Výzva: …“, odkaz → nový účet Petr ho otevře → je ve skupině i výzvě
+    await scn('10 Výzva s kamarádem', async () => {
+      await adam.ev(`sp('dashboard'); openChalNew('')`);   // Rodina má 3 běžící výzvy → bez skupiny, jen Vyzvi kamaráda
+      await adam.page.click('#ch-p-sweets', {timeout: 5000});
+      await adam.page.click('#ch-d-7');
+      await shot(adam, 'vyzva-predloha');
+      await adam.page.click('#ch-f-inv');
+      await adam.page.waitForSelector('#ch-step2 input[value="new"]:checked', {timeout: 5000});
+      await adam.page.click('#ch-inv-go');
+      const ready = await waitEv(adam, `!!document.querySelector('#chal-body .ch-ready') && !!_chInv`, 25000);
+      check('Adam: obrazovka „Pozvánka je připravená“', ready, J(await adam.toasts()));
+      const inv = JSON.parse(await adam.ev(`JSON.stringify(_chInv)`) || 'null');
+      const url = await adam.ev(`chInviteUrl(_chInv)`);
+      note('odkaz: ' + url);
+      check('nová skupina „Výzva: Bez sladkostí“, nic nesdílí, emoji 🎉', !!inv && await waitFor(async () => {
+        const f = (await db.doc(`families/${inv.gid}`).get()).data();
+        return f && f.groupName === 'Výzva: Bez sladkostí' && f.emoji === '🎉' && !f.shareShop && !f.shareCal && !f.shareMeal && f.shareChecklist === false;
+      }), inv && J((await db.doc(`families/${inv.gid}`).get()).data()));
+      const TMRW = new Date(Date.parse(TODAY + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+      const chd = inv && await waitFor(async () => (await db.doc(`families/${inv.gid}/challenges/${inv.cid}`).get()).exists) ? (await db.doc(`families/${inv.gid}/challenges/${inv.cid}`).get()).data() : null;
+      check('výzva začíná zítra, 7 dní, denní, Bez sladkostí 🍫', chd && chd.from === TMRW && chd.kind === 'daily' && chd.target === 7 && chd.title === 'Bez sladkostí' && chd.emoji === '🍫', J(chd));
+      check('odkaz nese join, od, vc, vp=sweets, vd=7', inv && url.includes('join=' + inv.gid) && url.includes('vc=' + inv.cid) && /vp=sweets/.test(url) && /vd=7/.test(url) && /od=Adam/.test(url), url);
+      // Nový účet Petr (bez skupiny) otevře odkaz před přihlášením
+      await adminAuth.createUser({uid: 'novy', email: 'novy@test.local', password: PW, emailVerified: true, displayName: 'Petr'});
+      await db.doc('users/novy/profile/main').set({prezdivka: 'Petr', nickname: 'Petr', avatarId: 'rex', lang: 'cs', tz: TZ, gender: 'm',
+        modules: ['habits', 'shopping', 'calendar'], healthConsent: {v: 1, at: ISO}, style: 'home', notifSettings: {eveningDigest: false}});
+      const ctx = await browser.newContext({locale: 'cs-CZ', timezoneId: TZ, viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
+      const nv = {uid: 'novy', name: 'Petr (nový)', ctx, errors: [], logs: [], blocked: []};
+      await ctx.route(url => !local.has(url.host), async route => {
+        const u = new URL(route.request().url());
+        if(u.host === APP_HOST) {
+          let pth = decodeURIComponent(u.pathname); if(pth.endsWith('/')) pth += 'index.html';
+          if(pth === '/app.js') return route.fulfill({status: 200, contentType: 'text/javascript', body: APP});
+          const f = path.join(ROOT, pth);
+          if(!f.startsWith(ROOT) || !fs.existsSync(f)) return route.fulfill({status: 404, body: ''});
+          return route.fulfill({status: 200, contentType: MIME[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f)});
+        }
+        if(u.hostname === 'www.gstatic.com' && /^\/firebasejs\/[\d.]+\/firebase-[a-z-]+\.js$/.test(u.pathname)) {
+          const f = path.join(SDK_DIR, path.basename(u.pathname));
+          if(fs.existsSync(f)) return route.fulfill({status: 200, contentType: 'text/javascript', body: fs.readFileSync(f)});
+        }
+        if(u.host === FN_HOST) return handleFn(route);
+        nv.blocked.push(u.hostname); return route.abort();
+      });
+      nv.page = await ctx.newPage();
+      nv.page.on('console', m => { const t = m.text(); nv.logs.push(t); if(m.type() === 'error' || /permission|denied|insufficient/i.test(t)) nv.errors.push(t); });
+      nv.page.on('pageerror', e => nv.errors.push('pageerror: ' + e.message));
+      nv.ev = x => nv.page.evaluate(y => window.__ev(y), x);
+      await nv.page.goto(url.replace('https://lifepocket.app/', `http://${APP_HOST}/`));
+      await nv.page.waitForFunction(() => typeof window.__ev === 'function', null, {timeout: 30000});
+      await sleep(800);
+      const h1 = await nv.page.evaluate(() => [document.getElementById('lp-hero-t')?.textContent, document.getElementById('lp-sub-t')?.textContent, document.getElementById('lp-start-btn')?.textContent]);
+      check('landing příjemce: „Adam tě vyzývá 🍫“, 7 dní bez sladkostí, Přijmout výzvu', /Adam tě vyzývá 🍫/.test(h1[0]) && /7 dní bez sladkostí/.test(h1[1]) && /Přijmout výzvu/.test(h1[2]), J(h1));
+      await shot(nv, 'vyzva-landing');
+      const pend = await nv.page.evaluate(() => localStorage.getItem('lp_pending_join'));
+      check('pozvánka uložená i s výzvou (vc, vp, vd)', pend && pend.includes(inv.cid) && /"vp":"sweets"/.test(pend) && /"vd":7/.test(pend), pend);
+      check('parametry z adresy pryč', !/[?&](join|vc|vp|vd|od)=/.test(await nv.page.evaluate(() => location.search)), await nv.page.evaluate(() => location.search));
+      await nv.ev(`signInWithEmailAndPassword(auth, 'novy@test.local', ${J(PW)})`);
+      const modal = await nv.page.waitForSelector('#join-invite-modal .jinv-t', {timeout: 30000}).then(() => true, () => false);
+      const mt = modal ? await nv.page.textContent('#join-invite-modal .jinv-t') : '';
+      check('dialog: „Adam tě vyzývá: bez sladkostí 🍫“ + Jdu do toho', /Adam tě vyzývá: bez sladkostí 🍫/.test(mt) && /Jdu do toho/.test(await nv.page.textContent('#join-invite-modal').catch(() => '')), mt);
+      if(modal) await nv.page.click('#join-invite-modal .btn-p');
+      const inG = await waitFor(async () => !!(await db.doc(`families/${inv.gid}`).get()).data()?.members?.novy, 20000);
+      check('Petr je ve skupině výzvy', inG);
+      const inC = await waitFor(async () => !!(await db.doc(`families/${inv.gid}/challenges/${inv.cid}`).get()).data()?.p?.novy, 20000);
+      const pe = (await db.doc(`families/${inv.gid}/challenges/${inv.cid}`).get()).data()?.p?.novy;
+      check('Petr je ve výzvě od zítřka (j = zítra)', inC && pe?.j === TMRW && pe?.n === 0, J(pe));
+      const sheet = await waitEv(nv, `document.getElementById('m-chal')?.classList.contains('open') && /Začínáte zítra/.test(document.getElementById('chal-body')?.textContent||'')`, 15000);
+      check('Petr vidí detail výzvy „Začínáte zítra“', sheet, await nv.ev(`document.getElementById('chal-body')?.textContent||''`).catch(e => e.message));
+      await shot(nv, 'vyzva-detail-prijemce');
+      const pp = (await db.doc('users/novy/profile/main').get()).data();
+      check('skupina výzvy je u Petra hlavní (neměl žádnou)', pp.familyId === inv.gid, J(pp.familyId));
+      const pe2 = nv.errors.filter(e => /permission|insufficient|^pageerror/i.test(e));
+      check('Petr (nový): žádné permission-denied ani pád', pe2.length === 0, pe2.slice(0, 5).join(' | '));
+      U.novy = nv;
+      await adam.ev(`cm('m-chal')`);
     });
 
     // ───────────────────────── Konzole ─────────────────────────
