@@ -51,6 +51,8 @@ if(st==='clean'){d.classList.add('style-modern','style-clean');if(t==='tangerine
 } /* Čistý nestahuje ani Crimson/Playfair; po přepnutí je doplní ensureStyleFont */
 if(st!=='clean'){var bf=document.createElement('link');bf.id='lp-font-base';bf.rel='stylesheet';bf.media='print';bf.onload=function(){this.media='all';};bf.href='https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&display=swap';document.head.appendChild(bf);}
 d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c[t];
+/* Barva zvýraznění (5.29.1, odměna za pozvání): stejně jako applyAccent v app.js */
+try{var ac=localStorage.getItem('lp_accent');if(ac==='amb'||ac==='gold')d.setAttribute('data-accent',ac);}catch(e){}
 /* iPhone a iPad (5.20.1): html.lp-ios = pole aspoň 16 px (Safari jinak při fokusu přiblíží), nativní výběr času */
 try{if(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))d.classList.add('lp-ios');}catch(e){}
 /* Instalační banner: skrytý, dokud ho appka nepovolí (app.js, installGate) */
@@ -1376,6 +1378,10 @@ else{try{inv(null);}catch(e){}show();}
             <div style="color:#7a4d26;font-size:12px;margin-top:3px" data-i18n="set.theme.orangeSub">Šťavnatý režim</div>
           </div>
         </div>
+        <!-- Barva zvýraznění (5.29.1): odměna za pozvání, dlaždice kreslí renderAccentTiles (app.js) -->
+        <div class="set-sub" id="set-acc-t" data-i18n="set.accent.title">Barva zvýraznění</div>
+        <div class="setsec-d" id="acc-d"></div>
+        <div class="acc-row" id="acc-row" role="group" aria-labelledby="set-acc-t"></div>
         <div class="set-sub" id="set-lang-t" data-i18n="set.lang.title">🌍 Jazyk</div>
         <div class="setsec-d" data-i18n="set.lang.desc">Jazyk aplikace. Po přepnutí se appka znovu načte.</div>
         <div class="lang-row" role="group" aria-labelledby="set-lang-t">

@@ -2961,6 +2961,12 @@ exports.dailyStats = onSchedule(
       if (old.length) console.log(`[LP] dailyStats xcal: smazáno ${del}/${old.length} starých výřezů`);
     } catch(e) { console.error('[LP] dailyStats xcal:', e.code || e.message); }
 
+    // 6c) Pozvánky (5.29): připsaná pozvání za den statistiky (jednopolový rozsah, automatický index), jen počty
+    try {
+      const ref = await refStatsDay(wallToInstant(DEF_TZ, statDay, 0), wallToInstant(DEF_TZ, statDay, 1440));
+      await statRef.set(ref, {merge: true});
+    } catch(e) { console.error('[LP] dailyStats pozvánky:', e.code || e.message); }
+
     // 7) Dotazník po 7 dnech (5.16): odpovědi za 24 h (index feedback.createdAt už existuje), jen počty (bez textů a uid)
     let svyN = null;
     try {
@@ -2975,6 +2981,157 @@ exports.dailyStats = onSchedule(
       + `pc=${s.pcParticipants} pcY=${s.pcCheckedYesterday} svy=${svyN}`);
   }
 );
+
+// ── Pozvánky a odměny (5.29) ──
+// Osobní odkaz ?r=KÓD: refCodes/{code} = {uid, at}; referrals/{uid} = {code, n, nMonth, monthKey} (zvoucí)
+// a {by, via, pre, claimedAt, rewarded} (pozvaný). Pravidla na tyhle kolekce nemají match → klient je nečte ani nepíše,
+// zapisuje jen Admin SDK. Kód neprozrazuje uid (8 náhodných znaků z FAMILY_CODE_ALPHABET).
+// Odměny se zrcadlí do profile.amb = {n, at} (kosmetika: odznak a barva; klient pole sám nepřepisuje).
+// Logy bez uid pozvaného a bez kódu, jen výsledek kontroly.
+const REF_CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/;
+const REF_MONTH_MAX = 20;                 // připsání za kalendářní měsíc (Praha) na zvoucího, celkem bez limitu
+const REF_NEW_MS = 7 * 86400000;          // pozvaný = účet v Auth mladší než 7 dní
+const REF_VIA = ['app', 'grp', 'ch'];
+const REF_PRE = ['alcohol', 'sweets', 'phone', 'praise', 'pushups', 'water2l', 'readkids', 'outkids', 'x'];
+function genRefCode() {
+  const crypto = require('crypto');
+  let s = '';
+  for (let i = 0; i < 8; i++) s += FAMILY_CODE_ALPHABET[crypto.randomInt(FAMILY_CODE_ALPHABET.length)];
+  return s;
+}
+const refAnon = token => !token || (token.firebase && token.firebase.sign_in_provider === 'anonymous');
+// Vrátí (nebo založí) kód volajícího: {code, n}
+async function refMine(uid) {
+  const meRef = db.doc(`referrals/${uid}`);
+  for (let i = 0; i < 5; i++) {
+    const code = genRefCode();
+    const r = await db.runTransaction(async tx => {
+      const me = await tx.get(meRef);
+      const d = me.exists ? (me.data() || {}) : {};
+      if (typeof d.code === 'string' && REF_CODE_RE.test(d.code)) {
+        const cs = await tx.get(db.doc(`refCodes/${d.code}`));
+        if (cs.exists && (cs.data() || {}).uid === uid) return {code: d.code, n: Number(d.n) || 0};
+      }
+      const c = await tx.get(db.doc(`refCodes/${code}`));
+      if (c.exists) return null;                             // kolize → nový kód
+      tx.set(db.doc(`refCodes/${code}`), {uid, at: Timestamp.now()});
+      tx.set(meRef, {code}, {merge: true});
+      return {code, n: Number(d.n) || 0};
+    });
+    if (r) return r;
+  }
+  throw Object.assign(new Error('ref kolize'), {code: 'aborted'});
+}
+// Připsání pozvání. Vrací stav: ok (odměna), nolimit (zapsáno bez odměny, zvoucí má 20 za měsíc), self, old, dup, bad,
+// anon, unverified (e-mail/heslo bez ověřeného e-mailu → klient zkusí znovu po ověření)
+async function refClaim(uid, token, data, now = Date.now()) {
+  if (refAnon(token)) return {st: 'anon'};
+  const prov = token.firebase && token.firebase.sign_in_provider;
+  if (prov === 'password' && token.email_verified !== true) return {st: 'unverified'};
+  const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
+  if (!REF_CODE_RE.test(code)) return {st: 'bad'};
+  const via = REF_VIA.includes(data.via) ? data.via : 'app';
+  const pre = REF_PRE.includes(data.pre) ? data.pre : null;
+  // Nový účet podle Auth (profile.createdAt píše klient, tomu se nevěří)
+  let created = NaN;
+  try { created = Date.parse((await getAuth().getUser(uid)).metadata.creationTime); } catch (e) { return {st: 'bad'}; }
+  if (!Number.isFinite(created) || now - created > REF_NEW_MS) return {st: 'old'};
+  const cs0 = await db.doc(`refCodes/${code}`).get();
+  const owner = cs0.exists ? (cs0.data() || {}).uid : null;
+  if (typeof owner !== 'string' || !owner) return {st: 'bad'};
+  if (owner === uid) return {st: 'self'};
+  try { await getAuth().getUser(owner); } catch (e) { return {st: 'bad'}; }   // zvoucí smazal účet
+  const mk = pragueDS(new Date(now)).slice(0, 7);
+  const res = await db.runTransaction(async tx => {
+    const meRef = db.doc(`referrals/${uid}`), ownRef = db.doc(`referrals/${owner}`);
+    const [me, own, cs] = await Promise.all([tx.get(meRef), tx.get(ownRef), tx.get(db.doc(`refCodes/${code}`))]);
+    const md = me.exists ? (me.data() || {}) : {};
+    if (md.by) return {st: 'dup'};                           // jeden ref na účet, nevratné
+    if (!cs.exists || (cs.data() || {}).uid !== owner) return {st: 'bad'};
+    const od = own.exists ? (own.data() || {}) : {};
+    const nMonth = od.monthKey === mk ? (Number(od.nMonth) || 0) : 0;
+    const rewarded = nMonth < REF_MONTH_MAX;
+    tx.set(meRef, {by: owner, via, pre, claimedAt: Timestamp.fromMillis(now), rewarded}, {merge: true});
+    const n = (Number(od.n) || 0) + (rewarded ? 1 : 0);
+    if (rewarded) tx.set(ownRef, {n, nMonth: nMonth + 1, monthKey: mk}, {merge: true});
+    return {st: rewarded ? 'ok' : 'nolimit', n, myN: Number(md.n) || 0};
+  });
+  if (res.st !== 'ok' && res.st !== 'nolimit') return res;
+  const at = Timestamp.fromMillis(now);
+  // Odznak pozvanému (n = kolik pozval on sám) a zvoucímu (n); chyba zrcadla připsání nezruší
+  await Promise.allSettled([
+    db.doc(`users/${uid}/profile/main`).set({amb: {n: res.myN, at}}, {merge: true}),
+    res.st === 'ok' ? db.doc(`users/${owner}/profile/main`).set({amb: {n: res.n, at}}, {merge: true}) : null,
+  ]);
+  if (res.st === 'ok') {
+    try { await refPush(owner, now); } catch (e) { console.error('[LP] ref push:', e.code || e.message); }
+  }
+  return {st: res.st};
+}
+// Push zvoucímu (kategorie Tipy a novinky): bez jména pozvaného, mimo noční klid, vypnutí respektuje
+async function refPush(owner, now) {
+  const ps = await db.doc(`users/${owner}/profile/main`).get();
+  if (!ps.exists) return false;
+  const prof = ps.data() || {};
+  const gn = prof.groupNotif && typeof prof.groupNotif === 'object' ? prof.groupNotif : {};
+  if (gn.tips === false) return false;
+  const zn = zoneNow(prof.tz, new Date(now));
+  if (inQuiet(zn.h, zn.m, groupNotifPrefs(prof).quiet)) return false;
+  if (!collectTokens(prof).length) return false;
+  const L = normLang(prof.lang);
+  const tag = 'ref-' + owner;
+  await sendPushToUser(owner, prof, tS(L, 'ref.push.t'), tS(L, 'ref.push.b'), tag, {data: {tag, open: 'amb'}});
+  return true;
+}
+// Smazání účtu: vlastní záznam a kód pryč, u pozvaných jen odkaz na mě (by); počty zvoucího zůstanou
+async function refDeleteFor(uid) {
+  const meRef = db.doc(`referrals/${uid}`);
+  const me = await meRef.get();
+  const code = me.exists ? (me.data() || {}).code : null;
+  if (typeof code === 'string' && REF_CODE_RE.test(code)) {
+    const cs = await db.doc(`refCodes/${code}`).get();
+    if (cs.exists && (cs.data() || {}).uid === uid) await cs.ref.delete();
+  }
+  const q = await db.collection('referrals').where('by', '==', uid).get();
+  for (let i = 0; i < q.docs.length; i += 400) {
+    const b = db.batch();
+    q.docs.slice(i, i + 400).forEach(d => b.update(d.ref, {by: FieldValue.delete()}));
+    await b.commit();
+  }
+  await meRef.delete();
+}
+// Statistika za den (dailyStats): počty podle cesty a předlohy, bez uid a jmen
+async function refStatsDay(fromMs, toMs) {
+  const s = {refApp1d: 0, refGrp1d: 0, refCh1d: 0, refRewarded1d: 0, refPre1d: {}};
+  const q = await db.collection('referrals').where('claimedAt', '>=', Timestamp.fromMillis(fromMs)).where('claimedAt', '<', Timestamp.fromMillis(toMs)).get();
+  q.forEach(d => {
+    const x = d.data() || {};
+    if (x.via === 'grp') s.refGrp1d++; else if (x.via === 'ch') s.refCh1d++; else s.refApp1d++;
+    if (x.rewarded === true) s.refRewarded1d++;
+    if (REF_PRE.includes(x.pre)) s.refPre1d[x.pre] = (s.refPre1d[x.pre] || 0) + 1;
+  });
+  return s;
+}
+// ── konec: pozvánky ──
+
+exports.myReferral = onCall({cors: true, region: 'europe-west1', maxInstances: 5, timeoutSeconds: 30}, async (request) => {
+  const L = reqLang(request);
+  if (!request.auth || refAnon(request.auth.token)) throw new HttpsError('unauthenticated', tS(L, 'err.auth'));
+  try { return await refMine(request.auth.uid); }
+  catch (e) { console.error('[LP] myReferral:', e.code || e.message); throw new HttpsError('internal', tS(L, 'err.ref')); }
+});
+
+exports.claimReferral = onCall({cors: true, region: 'europe-west1', maxInstances: 5, timeoutSeconds: 30}, async (request) => {
+  const L = reqLang(request);
+  if (!request.auth) throw new HttpsError('unauthenticated', tS(L, 'err.auth'));
+  const data = request.data && typeof request.data === 'object' ? request.data : {};
+  let r;
+  try { r = await refClaim(request.auth.uid, request.auth.token, data); }
+  catch (e) { console.error('[LP] claimReferral:', e.code || e.message); throw new HttpsError('internal', tS(L, 'err.ref')); }
+  console.log('[LP] claimReferral:', r.st);
+  if (r.st === 'unverified') throw new HttpsError('failed-precondition', tS(L, 'err.refVerify'));
+  return {ok: r.st === 'ok' || r.st === 'nolimit', st: r.st};
+});
 
 // ── Delete Account — smazání účtu z aplikace ─────────────────────────────────
 // Maže jen účet volajícího. Pořadí: skupiny → users/{uid} → rateLimits → Auth.
@@ -3122,6 +3279,9 @@ exports.deleteAccount = onCall({cors: true, region: 'europe-west1', maxInstances
     const icalSnap = await db.doc(`users/${uid}/private/ical`).get();
     const ical = require('./ical');
     await ical.clearIcalShares(db, uid, [...all.map(x => x[0]), ...ical.savedShareGroups(icalSnap.exists ? icalSnap.data() : {})]);
+    // (b4) pozvánky (5.29): můj záznam a kód, u pozvaných jen odkaz na mě; chyba zastaví (jde zopakovat)
+    step = 'b4';
+    await refDeleteFor(uid);
     // (c) osobní data včetně všech podkolekcí
     step = 'c';
     await db.recursiveDelete(db.doc(`users/${uid}`));
@@ -3701,7 +3861,7 @@ exports.habitSnooze = onRequest({region: 'europe-west1', cors: WQ_ORIGINS, invok
 const ADM_STATS_DAYS = 14, ADM_ERR_LIMIT = 50, ADM_FB_LIMIT = 50; // 5.16: 30 → 50, mezi zprávami jsou i odpovědi dotazníku
 const ADM_STAT_KEYS = ['usersTotal', 'active1d', 'active7d', 'active30d', 'newUsers1d', 'newUsers7d', 'withPushToken',
   'familiesTotal', 'familyMembersAvg', 'aiCallsToday', 'errorLogs24h', 'pcParticipants', 'pcCheckedYesterday',
-  'svyN', 'svyRatingN', 'svyRatingSum'];
+  'svyN', 'svyRatingN', 'svyRatingSum', 'refApp1d', 'refGrp1d', 'refCh1d', 'refRewarded1d'];
 const ADM_FB_PATH_RE = /^users\/[A-Za-z0-9_-]{1,128}\/feedback\/[A-Za-z0-9_-]{1,64}$/;
 const admStr = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
 const admUid = ref => { const u = ref && ref.parent && ref.parent.parent; return u ? String(u.id).slice(0, 6) : ''; };
@@ -3732,14 +3892,19 @@ exports.adminOverview = onCall({cors: true, region: 'europe-west1', maxInstances
       const s = await db.collection('config/stats_daily/days').orderBy('date', 'desc').limit(ADM_STATS_DAYS).get();
       // Dotazník (5.16): součet za 14 dní; „co pomáhá“ jen z allowlistu
       const svy = {n: 0, rn: 0, rs: 0, helps: {}};
+      const ref = {app: 0, grp: 0, ch: 0, rewarded: 0, pre: {}};   // pozvánky za 14 dní (5.29)
       out.stats = s.docs.map(d => {
         const x = d.data() || {}, r = {date: admStr(x.date, 10) || d.id.slice(0, 10)};
         for (const k of ADM_STAT_KEYS) { const n = Number(x[k]); r[k] = x[k] === null || x[k] === undefined || !Number.isFinite(n) ? null : n; }
         svy.n += r.svyN || 0; svy.rn += r.svyRatingN || 0; svy.rs += r.svyRatingSum || 0;
         const h = x.svyHelps && typeof x.svyHelps === 'object' ? x.svyHelps : {};
         for (const k of SVY_HELP_IDS) { const v = Number(h[k]); if (Number.isFinite(v) && v > 0) svy.helps[k] = (svy.helps[k] || 0) + v; }
+        ref.app += r.refApp1d || 0; ref.grp += r.refGrp1d || 0; ref.ch += r.refCh1d || 0; ref.rewarded += r.refRewarded1d || 0;
+        const rp = x.refPre1d && typeof x.refPre1d === 'object' ? x.refPre1d : {};
+        for (const k of REF_PRE) { const v = Number(rp[k]); if (Number.isFinite(v) && v > 0) ref.pre[k] = (ref.pre[k] || 0) + v; }
         return r;
       }).reverse();
+      out.ref = ref;
       out.survey = {n: svy.n, avg: svy.rn ? Math.round(svy.rs / svy.rn * 10) / 10 : null, textN: 0, helps: svy.helps};
     }),
     // Chyby napříč uživateli (errorLogs.ts = ISO řetězec); bez indexu prázdný seznam s příznakem

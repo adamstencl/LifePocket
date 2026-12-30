@@ -98,6 +98,11 @@ async function handleFn(route) {
       return reply(200, {result: {items: [{name: 'mléko', quantity: null, unit: null, note: null, unsure: false},
         {name: 'rohlíky', quantity: 2, unit: 'ks', note: null, unsure: false}, {name: 'máslo', quantity: null, unit: null, note: null, unsure: false}], remaining: 49}});
     }
+    // Pozvánky (5.29.1): skutečné funkce z functions/index.js proti emulátoru (Auth i Firestore)
+    if(name === 'myReferral' || name === 'claimReferral') {
+      const r = await fns[name].run({auth: {uid, token: tok}, data: body.data, rawRequest: {headers: {}}});
+      return reply(200, {result: r});
+    }
     if(name === 'deleteAccount') {
       const r = await fns.deleteAccount.run({auth: {uid, token: tok}, data: body.data, rawRequest: {headers: {}}});
       return reply(200, {result: r});
@@ -1190,6 +1195,9 @@ function pragueMs(hhmm) {
       const chd = inv && await waitFor(async () => (await db.doc(`families/${inv.gid}/challenges/${inv.cid}`).get()).exists) ? (await db.doc(`families/${inv.gid}/challenges/${inv.cid}`).get()).data() : null;
       check('výzva začíná zítra, 7 dní, denní, Bez sladkostí 🍫', chd && chd.from === TMRW && chd.kind === 'daily' && chd.target === 7 && chd.title === 'Bez sladkostí' && chd.emoji === '🍫', J(chd));
       check('odkaz nese join, od, vc, vp=sweets, vd=7', inv && url.includes('join=' + inv.gid) && url.includes('vc=' + inv.cid) && /vp=sweets/.test(url) && /vd=7/.test(url) && /od=Adam/.test(url), url);
+      // Osobní kód (5.29.1): Adam ho má z myReferral (initApp), odkaz ho nese
+      const aCode = (await db.doc('referrals/adam').get()).data()?.code;
+      check('odkaz nese Adamův osobní kód (&r=, myReferral)', !!aCode && url.includes('&r=' + aCode), J({aCode, url}));
       // Nový účet Petr (bez skupiny) otevře odkaz před přihlášením
       await adminAuth.createUser({uid: 'novy', email: 'novy@test.local', password: PW, emailVerified: true, displayName: 'Petr'});
       await db.doc('users/novy/profile/main').set({prezdivka: 'Petr', nickname: 'Petr', avatarId: 'rex', lang: 'cs', tz: TZ, gender: 'm',
@@ -1224,7 +1232,9 @@ function pragueMs(hhmm) {
       await shot(nv, 'vyzva-landing');
       const pend = await nv.page.evaluate(() => localStorage.getItem('lp_pending_join'));
       check('pozvánka uložená i s výzvou (vc, vp, vd)', pend && pend.includes(inv.cid) && /"vp":"sweets"/.test(pend) && /"vd":7/.test(pend), pend);
-      check('parametry z adresy pryč', !/[?&](join|vc|vp|vd|od)=/.test(await nv.page.evaluate(() => location.search)), await nv.page.evaluate(() => location.search));
+      check('parametry z adresy pryč', !/[?&](join|vc|vp|vd|od|r)=/.test(await nv.page.evaluate(() => location.search)), await nv.page.evaluate(() => location.search));
+      const lref = await nv.page.evaluate(() => localStorage.getItem('lp_ref'));
+      check('osobní odkaz uložený (lp_ref: kód, via ch, pre sweets)', !!lref && lref.includes(aCode) && /"via":"ch"/.test(lref) && /"pre":"sweets"/.test(lref), lref);
       await nv.ev(`signInWithEmailAndPassword(auth, 'novy@test.local', ${J(PW)})`);
       const modal = await nv.page.waitForSelector('#join-invite-modal .jinv-t', {timeout: 30000}).then(() => true, () => false);
       const mt = modal ? await nv.page.textContent('#join-invite-modal .jinv-t') : '';
@@ -1240,6 +1250,13 @@ function pragueMs(hhmm) {
       await shot(nv, 'vyzva-detail-prijemce');
       const pp = (await db.doc('users/novy/profile/main').get()).data();
       check('skupina výzvy je u Petra hlavní (neměl žádnou)', pp.familyId === inv.gid, J(pp.familyId));
+      // claimReferral (initApp + 4 s): Adamovi se připíše pozvání, odznak a barva (profile.amb), lp_ref u Petra pryč
+      const cl = await waitFor(async () => (await db.doc('referrals/novy').get()).data()?.by === 'adam', 20000);
+      const rn = (await db.doc('referrals/novy').get()).data(), ra = (await db.doc('referrals/adam').get()).data();
+      check('claimReferral: Petr připsaný Adamovi (via ch, sweets, s odměnou), Adam n = 1', cl && rn.via === 'ch' && rn.pre === 'sweets' && rn.rewarded === true && ra?.n === 1, J({rn, ra}));
+      const amb = (await db.doc('users/adam/profile/main').get()).data()?.amb;
+      check('Adam: profile.amb.n = 1 (odznak Ambasador, fialová barva)', amb?.n === 1, J(amb));
+      check('Petr: lp_ref po připsání smazaný', await waitEv(nv, `localStorage.getItem('lp_ref')===null`, 5000));
       const pe2 = nv.errors.filter(e => /permission|insufficient|^pageerror/i.test(e));
       check('Petr (nový): žádné permission-denied ani pád', pe2.length === 0, pe2.slice(0, 5).join(' | '));
       U.novy = nv;

@@ -4580,3 +4580,24 @@ html.style-modern.style-clean .hnav{justify-content:flex-start}
 html.style-modern.style-clean .hnav>.nbtn:first-child{margin-left:auto}
 html.style-modern.style-clean .hnav>.nbtn:last-child{margin-right:auto}
 .chr-p .lp-check>span{min-width:0;overflow-wrap:anywhere}
+
+/* ── Barva zvýraznění (5.29.1): odměna za pozvání. Zdvojený atribut = přebije Čistý i Moderní (html.style-modern.style-clean[data-theme]) ── */
+html[data-accent="amb"][data-accent][data-accent]{--accent:#5B3FE0;--accent2:#5B3FE0;--accent-text:#5B3FE0;--accent-soft:#ECE8FD;--on-accent:#FFFFFF;--focus:#5B3FE0}
+html[data-accent="amb"][data-accent][data-theme="dark-gold"]{--accent:#A897FF;--accent2:#A897FF;--accent-text:#A897FF;--accent-soft:#25213D;--on-accent:#0F0F12;--focus:#A897FF}
+html[data-accent="gold"][data-accent][data-accent]{--accent:#8A5A00;--accent2:#8A5A00;--accent-text:#8A5A00;--accent-soft:#F6EEDC;--on-accent:#FFFFFF;--focus:#8A5A00}
+html[data-accent="gold"][data-accent][data-theme="dark-gold"]{--accent:#F5C842;--accent2:#F5C842;--accent-text:#F5C842;--accent-soft:#2E2714;--on-accent:#0F0F12;--focus:#F5C842}
+/* Domácí: hlavní tlačítko má pevný zlatý přechod a tmavý text → s vlastní barvou jednobarevné */
+html[data-accent]:not(.style-modern) .btn-p{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.acc-row{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}
+.acc-t{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:64px;padding:0;border:0;background:none;color:var(--text);font:inherit;cursor:pointer}
+.acc-sw{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;border:2px solid var(--border);font-size:18px;font-weight:700;color:#fff}
+.acc-t--def .acc-sw{background:var(--card2);border-color:var(--text3);color:var(--text)}
+.acc-t--amb .acc-sw{background:#5B3FE0}
+.acc-t--gold .acc-sw{background:#8A5A00}
+[data-theme="dark-gold"] .acc-t--amb .acc-sw{background:#A897FF;color:#0F0F12}
+[data-theme="dark-gold"] .acc-t--gold .acc-sw{background:#F5C842;color:#0F0F12}
+.acc-t[aria-pressed="true"] .acc-sw{border-color:var(--text);box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--text)}
+.acc-t.locked .acc-sw{opacity:.45;font-size:16px}
+.acc-nm{font-size:13px;color:var(--text2)}
+.acc-t:focus-visible{outline:none}
+.acc-t:focus-visible .acc-sw{outline:3px solid var(--focus,var(--accent));outline-offset:3px}

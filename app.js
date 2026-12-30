@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.29';
+const APP_VERSION = '5.29.1';
 const CHANGELOG = [
+  { v:'5.29.1', items:[
+    '💌 Odkaz na appku, pozvánka do skupiny i výzva teď nesou tvůj osobní kód. Když se přes něj někdo nový přidá, dostaneš odznak Ambasador a odemkneš fialovou barvu, za 3 přidané zlatou (Nastavení → Vzhled)'
+  ], en:[
+    '💌 Your app link, group invite and challenge now carry your personal code. When someone new joins through it, you get the Ambassador badge and unlock the purple colour, and gold after 3 (Settings → Look)'
+  ]},
   { v:'5.29', items:[
     '🤝 Vyzvi kamaráda: vyber výzvu (bez sladkostí, bez alkoholu, kliky, 2 litry vody, čtení dětem…), 7 nebo 14 dní a pošli odkaz. Kamarád se přidá do nové skupiny jen pro výzvu a začnete spolu zítra',
     '🏁 Na konci výzvy jedním klepnutím „Znovu“ nebo jiná výzva; výzva 💧 se po 2 litrech vody nabídne k odškrtnutí'
@@ -2386,7 +2391,7 @@ onAuthStateChanged(auth,async u=>{
 });
 
 // Osobní lokální klíče (jen v tomto zařízení); při přihlášení jiného účtu se smažou, aby se data nepřenesla
-const LOCAL_PERSONAL_KEYS = ['lp_wt_ch','lp_meal_tab','lp_pantry','lp_weekly_report','lp_daily_mood','lp_focus','lp_focus_next','lp_focus_history','lp_fav_shop','lp_water','lp_daily_quote','lp_qs_dismissed','lp_qs_done','lp_last_remind','lp_checklists','lp_notif','lp_ih_shop','lp_ih_cal','lp_gn_intro','lp_inapp_off','lp_sh_day','lp_sh_closed','lp_game_intro','lp_praise','lp_avr','lp_perfect_day','lp_bdg_seen','lp_week_card','lp_share_name','lp_cta_off','lp_cta_inv','lp_cta_ch','lp_coach','lp_first_act','lp_na_snooze','lp_wt_intro','lp_wt_seen','lp_pc','lp_pc_hide','lp_pc_nick','lp_set_open','lp_hb_pending','lp_adm','lp_ai_low','lp_pet_sel','lp_fin_sel','lp_fin_tab','lp_fin_lastcat','lp_ct_tip','lp_ct_asked','lp_cta_tip','lp_hb_week','lp_gn_shop','lp_tk_list','lp_ai_intro','lp_goal_skip','lp_goal_qd'];
+const LOCAL_PERSONAL_KEYS = ['lp_ref_code','lp_wt_ch','lp_meal_tab','lp_pantry','lp_weekly_report','lp_daily_mood','lp_focus','lp_focus_next','lp_focus_history','lp_fav_shop','lp_water','lp_daily_quote','lp_qs_dismissed','lp_qs_done','lp_last_remind','lp_checklists','lp_notif','lp_ih_shop','lp_ih_cal','lp_gn_intro','lp_inapp_off','lp_sh_day','lp_sh_closed','lp_game_intro','lp_praise','lp_avr','lp_perfect_day','lp_bdg_seen','lp_week_card','lp_share_name','lp_cta_off','lp_cta_inv','lp_cta_ch','lp_coach','lp_first_act','lp_na_snooze','lp_wt_intro','lp_wt_seen','lp_pc','lp_pc_hide','lp_pc_nick','lp_set_open','lp_hb_pending','lp_adm','lp_ai_low','lp_pet_sel','lp_fin_sel','lp_fin_tab','lp_fin_lastcat','lp_ct_tip','lp_ct_asked','lp_cta_tip','lp_hb_week','lp_gn_shop','lp_tk_list','lp_ai_intro','lp_goal_skip','lp_goal_qd'];
 // Datované klíče (…_YYYY-MM-DD): odeslané připomínky, narozeniny, události, hláška o neaktivitě
 const LOCAL_DATED_PREFIXES = ['lp_hrnotif_','lp_notif_ev_','lp_notif_bday_today_','lp_notif_bday_7d_','lp_inactivity_shown_','lp_tknotif_'];
 // Smaže datované klíče starší než 2 dny (olderThanDays=0 → všechny, při změně účtu)
@@ -2487,7 +2492,7 @@ function fd(iso){if(!iso)return'';const d=new Date(iso+'T12:00:00'),df=Math.roun
 // Celoprofilový zápis bez polí, která spravují jiné cesty: tokeny, skupiny (familyId/extraGroupIds/formerGroups
 // – zastaralá kopie z paměti by vrátila starý kód skupiny a člen by ze skupiny „vypadl“) a čtení feedu;
 // waterDay píše jen zápis vody, waterSent (dedup připomínek) jen server
-function profNoTokens(p){const c={...p};delete c.fcmToken;delete c.fcmTokens;delete c.lastSeen;delete c.groupNotifSent;delete c.groupFeedSeen;delete c.familyId;delete c.extraGroupIds;delete c.formerGroups;delete c.removedGroups;delete c.waterDay;delete c.waterSent;delete c.pc;delete c.habitSnz;delete c.healthConsent;delete c.healthConsentRevoked;return c;}
+function profNoTokens(p){const c={...p};delete c.fcmToken;delete c.fcmTokens;delete c.lastSeen;delete c.groupNotifSent;delete c.groupFeedSeen;delete c.familyId;delete c.extraGroupIds;delete c.formerGroups;delete c.removedGroups;delete c.waterDay;delete c.waterSent;delete c.pc;delete c.habitSnz;delete c.healthConsent;delete c.healthConsentRevoked;delete c.amb;delete c.tipsSent;return c;}
 function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;').replace(/"/g,'&quot;');}
 // Ořízne a omezí délku jména/názvu při zápisu (render stejně escapuje)
 // Bez high surrogátu na konci (neřezat uprostřed páru)
@@ -8193,6 +8198,7 @@ function ensureStyleFont(id) {
 function renderStyleCards() {
   const cur = curStyle();
   document.querySelectorAll('.style-card').forEach(b => b.setAttribute('aria-checked', String(b.dataset.a0 === cur)));
+  renderAccentTiles();
 }
 // opts.silent = bez toastu, opts.local = jen zařízení (hodnota přišla z profilu)
 function applyStyle(id, opts = {}) {
@@ -8287,7 +8293,45 @@ function syncTitleEm() {
 function syncProfileStyle() {
   const st = prof?.style;
   applyStyle(STYLE_IDS.includes(st) ? st : 'home', {silent:true, local:true});
+  syncProfileAccent();
 }
+// ── Barva zvýraznění (5.29.1): odměna za pozvání. Fialová od 1 pozvaného, zlatá od 3 (profile.amb.n zapisuje server).
+// Zařízení: lp_accent (inline skript v <head> ho nastaví před vykreslením); účet: profile.accent. html[data-accent] v style.css.
+const ACCENTS = [{id:'', min:0, c:''}, {id:'amb', min:1, c:'#5B3FE0'}, {id:'gold', min:3, c:'#C9961A'}];
+const ambN = () => Math.max(0, Number(prof?.amb?.n) || 0);
+const accentOk = id => { const a = ACCENTS.find(x => x.id === id); return !!a && ambN() >= a.min; };
+const curAccent = () => document.documentElement.getAttribute('data-accent') || '';
+function applyAccent(id) {
+  if(!accentOk(id)) id = '';
+  if(id) document.documentElement.setAttribute('data-accent', id); else document.documentElement.removeAttribute('data-accent');
+  try { if(id) localStorage.setItem('lp_accent', id); else localStorage.removeItem('lp_accent'); } catch(e) {}
+  renderAccentTiles();
+}
+function syncProfileAccent() { applyAccent(typeof prof?.accent === 'string' ? prof.accent : ''); }
+function renderAccentTiles() {
+  const el = document.getElementById('acc-row');
+  if(!el) return;
+  const cur = curAccent();
+  el.innerHTML = ACCENTS.map(a => {
+    const lock = !accentOk(a.id), nm = t('set.accent.' + (a.id || 'def'));
+    const lbl = lock ? nm + ', ' + t('set.accent.locked', {n: a.min}) : nm;
+    return `<button type="button" class="acc-t${a.id ? ' acc-t--' + a.id : ' acc-t--def'}${lock ? ' locked' : ''}" data-a0="${a.id}" aria-pressed="${!lock && cur === a.id}"${lock ? ' aria-disabled="true"' : ''} aria-label="${esc(lbl)}" onclick="setAccent(this.dataset.a0)">`
+      + `<span class="acc-sw" aria-hidden="true">${lock ? '🔒' : cur === a.id ? '✓' : ''}</span><span class="acc-nm" aria-hidden="true">${esc(nm)}</span></button>`;
+  }).join('');
+  const d = document.getElementById('acc-d');
+  if(d) d.textContent = ambN() >= 3 ? t('set.accent.descAll') : t('set.accent.desc', {n: ambN()});
+}
+// Zamčená barva: vysvětlení a rovnou sdílení odkazu
+window.setAccent = id => {
+  id = String(id || '');
+  if(!ACCENTS.some(a => a.id === id)) return;
+  if(!accentOk(id)) { toast(t('set.accent.lockedT', {n: ACCENTS.find(a => a.id === id).min}), 4000); window.shareApp(); return; }
+  applyAccent(id);
+  if(CU && prof && !_accDeleting && !_accDeleted && (prof.accent || '') !== id) {
+    prof.accent = id;
+    setDoc(doc(db,'users',CU.uid,'profile','main'), {accent: id}, {merge:true}).catch(e => console.warn('[LP] barva profilu:', e?.code||e?.name));
+  }
+};
 // Aplikuj téma hned při startu, ať i login obrazovka respektuje uložený vzhled
 // (modul běží až po parsování DOM, meta theme-color i #toast už existují)
 loadTheme();
@@ -11495,6 +11539,8 @@ const BADGES=[
   {id:'lvl_10',em:'🍃',f:c=>({cur:c.lvl,max:10})},
   {id:'lvl_25',em:'🌲',f:c=>({cur:c.lvl,max:25})},
   {id:'lvl_50',em:'✨',f:c=>({cur:c.lvl,max:50})},
+  // Ambasador (5.29.1): někdo se přidal přes můj odkaz (profile.amb.n zapisuje server, claimReferral)
+  {id:'amb',em:'💌',f:c=>({cur:Math.min(1,c.amb),max:1})},
 ];
 const EARLY_FROM='04:00', EARLY_BEFORE='09:00', COMEBACK_GAP=7;   // Ranní ptáče: 04:00–08:59 (noční splnění po půlnoci se nepočítá)
 // Rozdíl dní mezi dvěma 'YYYY-MM-DD' (poledne → změna času nevadí)
@@ -11541,7 +11587,7 @@ function badgeCtx(){
   }
   // Splněný cíl je i na půli cesty
   for(const id of g100) g50.add(id);
-  Object.assign(c,{g50:g50.size,g100:g100.size,praise,chN,pcN,notes:Array.isArray(entries)?entries.length:0,lvl:gameLevel()});
+  Object.assign(c,{g50:g50.size,g100:g100.size,praise,chN,pcN,notes:Array.isArray(entries)?entries.length:0,lvl:gameLevel(),amb:ambN()});
   return c;
 }
 function badgeState(b,c){
@@ -13177,7 +13223,8 @@ function groupInviteUrl(gid, noOd) {
   const who = noOd ? '' : cleanInviter(prof?.prezdivka || prof?.nickname || String(CU?.displayName || '').split(' ')[0]);
   const d = groupInviteData(gid);
   const co = INVITE_CO.filter(([, k]) => groupModVal(d, k)).map(([c]) => c).join('');
-  return 'https://lifepocket.app/?join=' + encodeURIComponent(gid) + (who ? '&od=' + encodeURIComponent(who) : '') + (co ? '&co=' + co : '');
+  const r = refParam();
+  return 'https://lifepocket.app/?join=' + encodeURIComponent(gid) + (who ? '&od=' + encodeURIComponent(who) : '') + (co ? '&co=' + co : '') + (r ? '&' + r : '');
 }
 // afterCreate: skupina právě vznikla (po čekání na server už sdílení nemusí projít jako klepnutí) → bez kopírování jen rada
 window.shareGroupInvite = async (gid, afterCreate) => {
@@ -13228,9 +13275,47 @@ async function inviteFamilyOneTap() {
     if(ok && familyId) await window.shareGroupInvite(familyId, true);
   } finally { _invOneTap = false; renderInviteHints(); }
 }
+// Můj osobní kód (5.29.1): server (myReferral) ho založí jednou, zařízení si ho pamatuje (lp_ref_code {uid, code}).
+// Sdílení čeká jen na kód v paměti (klepnutí musí hned otevřít sdílení), jinak odkaz bez kódu a kód se načte na příště.
+const myReferralFn = callableFn('myReferral'), claimReferralFn = callableFn('claimReferral');
+let _refCodeP = null, _refClaimBusy = false;
+function refCodeCached() {
+  const c = lsGet('lp_ref_code', null);
+  return CU && c && c.uid === CU.uid && REF_CODE_RE.test(c.code) ? c.code : '';
+}
+function refEnsureCode() {
+  if(!CU || refCodeCached()) return Promise.resolve(refCodeCached());
+  if(_refCodeP) return _refCodeP;
+  const uid = CU.uid;
+  _refCodeP = myReferralFn({lang: LANG}).then(r => {
+    const c = r?.data?.code;
+    if(CU?.uid === uid && REF_CODE_RE.test(c)) lsSave('lp_ref_code', {uid, code: c});
+    return refCodeCached();
+  }).catch(e => { console.warn('[LP] ref kod', e?.code || e?.name); return ''; }).finally(() => { _refCodeP = null; });
+  return _refCodeP;
+}
+const refParam = () => { const c = refCodeCached(); if(!c) refEnsureCode(); return c ? 'r=' + c : ''; };
+// Připsání pozvání (initApp): jen čerstvý účet, po odpovědi serveru se lp_ref smaže; neověřený e-mail (failed-precondition)
+// a výpadek sítě nechají lp_ref na další start
+async function refClaimTry() {
+  const rf = readRef();
+  if(!rf || !CU || _refClaimBusy) return;
+  const created = Date.parse(CU.metadata?.creationTime || '');
+  if(Number.isFinite(created) && Date.now() - created > REF_NEW_MS) { try { localStorage.removeItem(REF_KEY); } catch(e) {} return; } // starý účet: server by odmítl
+  _refClaimBusy = true;
+  try {
+    await claimReferralFn({code: rf.code, via: rf.via, ...(rf.pre ? {pre: rf.pre} : {}), lang: LANG});
+    try { localStorage.removeItem(REF_KEY); } catch(e) {}
+  } catch(e) {
+    const c = String(e?.code || '').replace(/^functions\//, '');
+    if(c && !['failed-precondition','unavailable','internal','deadline-exceeded','unknown','resource-exhausted'].includes(c)) try { localStorage.removeItem(REF_KEY); } catch(x) {}
+    console.warn('[LP] ref claim', c || e?.name);
+  } finally { _refClaimBusy = false; }
+}
 // Doporučení appky (Nastavení); URL zvlášť, ne v textu (jinak ji WhatsApp ukáže dvakrát)
 window.shareApp = async () => {
-  const url = 'https://lifepocket.app/' + (LANG === 'cs' ? '' : '?lang=' + LANG); // příjemce uvidí stejný jazyk
+  const q = [LANG === 'cs' ? '' : 'lang=' + LANG, refParam()].filter(Boolean).join('&'); // příjemce uvidí stejný jazyk
+  const url = 'https://lifepocket.app/' + (q ? '?' + q : '');
   const text = t('set.share.text');
   if(navigator.share) {
     try { await navigator.share({title:'LifePocket', text, url}); return; }
@@ -13689,8 +13774,29 @@ function inAppName(){
   const ua=navigator.userAgent||'';
   return t(/Instagram/.test(ua)?'inapp.nmIg':/Orca|Messenger|MESSENGER/.test(ua)?'inapp.nmMsg':/FBAN|FBAV|FB_IAB/.test(ua)?'inapp.nmFb':'inapp.nmApp');
 }
-// Odstranit ?join= (a jméno zvoucího ?od=, sdílené moduly ?co=, výzvu ?vc= ?vp= ?vd=, 5.29) z adresy (po převzetí nebo vyřízení pozvánky)
-const JOIN_PARAMS = ['join','od','co','vc','vp','vd'];
+// Osobní odkaz (5.29.1): ?r=KÓD (8 znaků z FAMILY_CODE_ALPHABET), uložený v lp_ref {code, via, pre, ts} max. 30 dní.
+// Platí první odkaz, další ho nepřepíše. Připíše ho server (claimReferral) jen novému účtu; kód neprozrazuje, kdo zve.
+const REF_CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/, REF_KEY = 'lp_ref', REF_TTL = 30*864e5, REF_NEW_MS = 7*864e5;
+function readRef() {
+  const r = lsGet(REF_KEY, null), age = Date.now() - Number(r?.ts);
+  if(r && REF_CODE_RE.test(r.code) && age >= -60000 && age < REF_TTL)
+    return {code: r.code, via: ['app','grp','ch'].includes(r.via) ? r.via : 'app', ...(r.via === 'ch' && cleanChVp(r.pre) ? {pre: cleanChVp(r.pre)} : {}), ts: r.ts};
+  try { if(r) localStorage.removeItem(REF_KEY); } catch(e) {}
+  return null;
+}
+// Běží při startu před capturePendingJoin (ta ?r= z adresy smaže spolu s pozvánkou)
+function captureRef() {
+  try {
+    const u = new URL(location.href);
+    if(!u.searchParams.has('r') || readRef()) return;
+    const code = String(u.searchParams.get('r') ?? '').slice(0, 20).trim().toUpperCase();
+    if(!REF_CODE_RE.test(code)) return;
+    const join = u.searchParams.has('join'), vp = join && CH_VC_RE.test(String(u.searchParams.get('vc') ?? '')) ? cleanChVp(String(u.searchParams.get('vp') ?? '')) || 'x' : '';
+    lsSave(REF_KEY, {code, via: !join ? 'app' : vp ? 'ch' : 'grp', ...(vp ? {pre: vp} : {}), ts: Date.now()});
+  } catch(e) {}
+}
+// Odstranit ?join= (a jméno zvoucího ?od=, sdílené moduly ?co=, výzvu ?vc= ?vp= ?vd=, 5.29, osobní odkaz ?r=, 5.29.1) z adresy (po převzetí nebo vyřízení pozvánky)
+const JOIN_PARAMS = ['join','od','co','vc','vp','vd','r'];
 function stripJoinParam() {
   try {
     const u = new URL(location.href);
@@ -13734,6 +13840,7 @@ function capturePendingJoin() {
       ...pendingChParams(u.searchParams.get('vc'), u.searchParams.get('vp'), u.searchParams.get('vd'))}));
   } catch(e) {}
 }
+captureRef();
 capturePendingJoin();
 // Návrat z ověřovacího e-mailu (?verified=1, 5.10): na úvodu potvrzení, přihlášenému hláška; parametr z adresy pryč
 let _verifiedBack = false;
@@ -13842,6 +13949,9 @@ function inAppLink(){
   // Výzva (5.29): z adresy, jinak z uložené pozvánky; jen ověřené hodnoty
   const ch=u.searchParams.has('vc')?pendingChParams(u.searchParams.get('vc'),u.searchParams.get('vp'),u.searchParams.get('vd')):(inv||{});
   ['vc','vp','vd'].forEach(k=>{ if(ch[k]&&u.searchParams.has('join')) u.searchParams.set(k,String(ch[k])); else u.searchParams.delete(k); });
+  // Osobní odkaz (5.29.1): ověřený kód z adresy, jinak z paměti
+  const rq=String(u.searchParams.get('r')??'').toUpperCase(), rf=REF_CODE_RE.test(rq)?rq:(readRef()?.code||'');
+  if(rf) u.searchParams.set('r',rf); else u.searchParams.delete('r');
   return u.origin+u.pathname+u.search;
 }
 // Android: intent:// otevře Chrome (Messenger/FB jinak zůstane ve vlastním okně); iOS: x-safari-https:// otevře Safari
@@ -16733,7 +16843,7 @@ function chInvReady() {
 function chInviteUrl(inv, noOd) {
   const who = noOd ? '' : cleanInviter(prof?.prezdivka || prof?.nickname || String(CU?.displayName || '').split(' ')[0]);
   return 'https://lifepocket.app/?join=' + encodeURIComponent(inv.gid) + (who ? '&od=' + encodeURIComponent(who) : '')
-    + '&vc=' + encodeURIComponent(inv.cid) + '&vp=' + encodeURIComponent(cleanChVp(inv.pre) || 'x') + '&vd=' + (cleanChVd(inv.days) || 7);
+    + '&vc=' + encodeURIComponent(inv.cid) + '&vp=' + encodeURIComponent(cleanChVp(inv.pre) || 'x') + '&vd=' + (cleanChVd(inv.days) || 7) + (refParam() ? '&' + refParam() : '');
 }
 function chInviteText(inv) {
   const who = cleanInviter(prof?.prezdivka || prof?.nickname || String(CU?.displayName || '').split(' ')[0]);
@@ -17861,7 +17971,19 @@ function admOvStatsHTML(D) {
   if(!last) return h + `<p class="ch-note">${tH('adm.ov.noStats')}</p>`;
   h += `<p class="ch-note">${esc(t('adm.ov.lastDay', {date: fmtDate(last.date, 'dmy')}))}</p>
     <div class="admov-tiles">${ADM_OV_TILES.map(k => tile(t('adm.ov.s.' + k), admOvNum(last[k]))).join('')}</div>`;
-  return h + admOvBars(st, 'active1d', 'adm.ov.chActive') + admOvBars(st, 'aiCallsToday', 'adm.ov.chAi') + admOvBars(st, 'newUsers1d', 'adm.ov.chNew');
+  return h + admOvRefHTML(D.ref) + admOvBars(st, 'active1d', 'adm.ov.chActive') + admOvBars(st, 'aiCallsToday', 'adm.ov.chAi') + admOvBars(st, 'newUsers1d', 'adm.ov.chNew');
+}
+// Pozvánky za 14 dní (5.29.1): jen počty ze serveru (dailyStats), top 5 předloh výzvy
+function admOvRefHTML(R) {
+  if(!R || typeof R !== 'object') return '';
+  const n = k => Math.max(0, Number(R[k]) || 0), all = n('app') + n('grp') + n('ch');
+  const tile = (lbl, v) => `<div class="admov-tile"><div class="admov-v">${esc(admOvNum(v))}</div><div class="admov-l">${esc(lbl)}</div></div>`;
+  let h = `<div class="ch-h">📣 ${tH('adm.ov.ref')}</div><div class="admov-tiles">${tile(t('adm.ov.refAll'), all)}${tile(t('adm.ov.refCh'), n('ch'))}${tile(t('adm.ov.refRew'), n('rewarded'))}</div>`;
+  const pre = Object.entries(R.pre && typeof R.pre === 'object' ? R.pre : {}).filter(([k, v]) => (k === 'x' || chPre(k)) && Number(v) > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  if(!pre.length) return h + `<p class="ch-note">${tH('adm.ov.refNone')}</p>`;
+  const max = Math.max(...pre.map(x => Number(x[1])));
+  return h + `<div class="ch-h">${tH('adm.ov.refPre')}</div><ul class="admov-hb">${pre.map(([k, v]) =>
+    `<li><span class="admov-hb-l">${esc(k === 'x' ? '✏️ ' + t('ch.custom') : chPre(k).em + ' ' + t('ch.pre.' + k))}</span><span class="admov-hb-t" aria-hidden="true"><span style="width:${Math.round(Number(v) / max * 100)}%"></span></span><span class="admov-hb-n">${esc(fmtNum(Number(v)))}</span></li>`).join('')}</ul>`;
 }
 // Stejná zpráva + místo = jedna skupina s počtem, verzemi a počtem účtů
 function admOvErrGroups(list) {
@@ -26802,6 +26924,8 @@ async function initApp(){
   maybeStartTourOnInit();
   // Pozvánka do skupiny odkazem (?join=) – po changelogu, jen dotaz, nikdy automaticky
   clearTimeout(_pendingJoinTimer); _pendingJoinTimer=setTimeout(checkPendingJoin,2200);
+  // Pozvánky (5.29.1): připsání osobního odkazu a vlastní kód do paměti (sdílení pak nečeká na server)
+  setTimeout(()=>{ refClaimTry(); refEnsureCode(); },4000);
 }
 
 // Listenery modulů (4.75): jen pro zapnuté moduly (méně čtení při startu); zapnutí modulu je doplní (subModules).

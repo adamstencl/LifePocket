@@ -152,3 +152,37 @@ test('vypnuté upozornění výzev a ne-člen nedostanou nic', async () => {
   assert.deepEqual(tags('eva'), []);
   assert.ok(tags('jana').length > 0);
 });
+
+// ── Pozvánky (5.29.1): myReferral + claimReferral proti Auth a Firestore emulátoru ──
+const {getAuth} = req('firebase-admin/auth');
+const callAs = (fn, uid, data, tok = {}) => quiet(async () => { callAs.r = await fns[fn].run({data, auth: {uid, token: {firebase: {sign_in_provider: 'google.com'}, email_verified: true, ...tok}}, rawRequest: {headers: {}}}); }).then(() => callAs.r);
+const callErr = (fn, uid, data, tok) => callAs(fn, uid, data, tok).then(() => null, e => e.code);
+const mkUser = async (uid, ageDays = 0) => {
+  await getAuth().deleteUser(uid).catch(() => {});
+  if(!ageDays) return getAuth().createUser({uid, email: uid + '@example.test'});
+  const r = await getAuth().importUsers([{uid, email: uid + '@example.test', metadata: {creationTime: new Date(NOW - ageDays * 864e5).toUTCString(), lastSignInTime: new Date(NOW).toUTCString()}}]);
+  assert.equal(r.failureCount, 0, 'importUsers');
+};
+test('claimReferral: nový účet připíše zvoucímu, druhý pokus ne; starý účet, sám sebe, neověřený e-mail odmítne', async () => {
+  await mkUser('adam', 60); await mkUser('petr'); await mkUser('stary', 30); await mkUser('eva');
+  const a = await callAs('myReferral', 'adam', {});
+  assert.match(a.code, /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/);
+  assert.equal((await callAs('myReferral', 'adam', {})).code, a.code, 'kód se drží');
+  const r = await callAs('claimReferral', 'petr', {code: a.code, via: 'ch', pre: 'sweets'});
+  assert.deepEqual(r, {ok: true, st: 'ok'});
+  assert.equal((await callAs('claimReferral', 'petr', {code: a.code})).st, 'dup');
+  assert.equal((await callAs('claimReferral', 'stary', {code: a.code})).st, 'old');
+  assert.equal((await callAs('claimReferral', 'adam', {code: a.code})).st, 'old', 'zvoucí (starý účet) sám sebe');
+  assert.equal(await callErr('claimReferral', 'eva', {code: a.code}, {firebase: {sign_in_provider: 'password'}, email_verified: false}), 'failed-precondition');
+  const ref = (await db.doc('referrals/adam').get()).data();
+  assert.equal(ref.n, 1); assert.equal(ref.nMonth, 1);
+  const p = (await db.doc('referrals/petr').get()).data();
+  assert.equal(p.by, 'adam'); assert.equal(p.via, 'ch'); assert.equal(p.pre, 'sweets'); assert.equal(p.rewarded, true);
+  assert.equal((await db.doc('users/adam/profile/main').get()).data().amb.n, 1);
+  // Push zvoucímu: jeden, bez jména pozvaného, tag = data.tag; Jana (nikoho nepozvala) nic
+  const pushes = sent.filter(m => m.data.tag === 'ref-adam');
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0].webpush.notification.tag, 'ref-adam');
+  assert.doesNotMatch(JSON.stringify(pushes[0].data), /Petr|petr/);
+  assert.equal(byUser('jana').length, 0);
+});

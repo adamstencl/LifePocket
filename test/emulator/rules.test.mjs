@@ -56,6 +56,16 @@ describe('users, config, rateLimits', () => {
     await assertFails(setDoc(doc(as('jana'), 'users/adam/habits/h3'), {name: 'x'}));
     await assertFails(getDoc(doc(anon(), 'users/adam/profile/main')));
   });
+  test('pozvánky (5.29.1): referrals a refCodes klient nečte ani nepíše (jen Admin SDK)', async () => {
+    for(const u of ['adam', 'jana']) {
+      await assertFails(getDoc(doc(as(u), 'referrals/adam')));
+      await assertFails(setDoc(doc(as(u), 'referrals/' + u), {by: 'jana'}));
+      await assertFails(getDoc(doc(as(u), 'refCodes/ABCDEFGH')));
+      await assertFails(setDoc(doc(as(u), 'refCodes/ABCDEFGH'), {uid: u}));
+    }
+    await assertFails(getDocs(collection(as('adam'), 'referrals')));
+    await assertFails(getDocs(collection(as('adam'), 'refCodes')));
+  });
   test('config zavřeno, config/admins jen get pro admina', async () => {
     await assertFails(getDoc(doc(as('adam'), 'config/ai')));
     await assertFails(setDoc(doc(as('adam'), 'config/ai'), {model: 'y'}));
