@@ -69,8 +69,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.29.1';
+const APP_VERSION = '5.29.2';
 const CHANGELOG = [
+  { v:'5.29.2', items:[
+    '😊 Občas se zeptáme, jak se ti LifePocket líbí: jedním klepnutím ho pošleš dál, nebo nám napíšeš, co vylepšit (nejvýš třikrát, jde vypnout křížkem)',
+    '💡 Nové upozornění Tipy a novinky (Nastavení → Upozornění), jde vypnout'
+  ], en:[
+    '😊 Now and then we ask how you like LifePocket: pass it on with one tap, or tell us what to improve (three times at most, the cross turns it off)',
+    '💡 New notification type Tips and news (Settings → Notifications), can be turned off'
+  ]},
   { v:'5.29.1', items:[
     '💌 Odkaz na appku, pozvánka do skupiny i výzva teď nesou tvůj osobní kód. Když se přes něj někdo nový přidá, dostaneš odznak Ambasador a odemkneš fialovou barvu, za 3 přidané zlatou (Nastavení → Vzhled)'
   ], en:[
@@ -12125,6 +12132,7 @@ function checkAvatarReactions(hid, date, justCompleted) {
     // Hláška o štítu jen když dnešní splnění štít opravdu přidalo (při plném počtu nebo po použitém štítu ne)
     const shieldMsg = h && h.freq?.type !== 'weekly' && habitShields(h, today) > habitShields(h, addDays(today, -1)) ? ' ' + t('game.shield.earned') : '';
     showAvReaction('🔥', t('avr.d7t'), (name ? t('avr.d7Name',{av:av.name,h:h?.name,name}) : t('avr.d7',{av:av.name,h:h?.name})) + shieldMsg, true);
+    askTrigger(); // 5.29.2: dobrá chvíle na dotaz „Líbí se ti appka?“
     return;
   }
   if(msNew && streak === 14) {
@@ -13313,9 +13321,12 @@ async function refClaimTry() {
   } finally { _refClaimBusy = false; }
 }
 // Doporučení appky (Nastavení); URL zvlášť, ne v textu (jinak ji WhatsApp ukáže dvakrát)
-window.shareApp = async () => {
+const appShareUrl = () => {
   const q = [LANG === 'cs' ? '' : 'lang=' + LANG, refParam()].filter(Boolean).join('&'); // příjemce uvidí stejný jazyk
-  const url = 'https://lifepocket.app/' + (q ? '?' + q : '');
+  return 'https://lifepocket.app/' + (q ? '?' + q : '');
+};
+window.shareApp = async () => {
+  const url = appShareUrl();
   const text = t('set.share.text');
   if(navigator.share) {
     try { await navigator.share({title:'LifePocket', text, url}); return; }
@@ -17042,7 +17053,7 @@ function chCheckDone() {
     for(const c of chByGroup[gid] || []) {
       if(game.once['ch_' + c.id] || chPartN(c, c.p?.[CU.uid]) <= 0) continue;
       const st = chStats(c, members);
-      if(chTeamWin(c, st) && gameAward('ch_' + c.id, XP.chDone)) celebrateChallenge(gid, c, st);
+      if(chTeamWin(c, st) && gameAward('ch_' + c.id, XP.chDone)) { celebrateChallenge(gid, c, st); askTrigger(); }
     }
   }
 }
@@ -19628,7 +19639,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 
 // Odkaz z notifikace návyku / kalendáře: nové okno (?open=habit&id=…, ?open=habits, ?open=cal) nebo zpráva OPEN_TARGET od SW
 let _pendingOpen = null;
-const OPEN_TARGETS = ['habit', 'habits', 'cal', 'water', 'pc', 'pets', 'mealplan', 'tasks', 'goal'];
+const OPEN_TARGETS = ['habit', 'habits', 'cal', 'water', 'pc', 'pets', 'mealplan', 'tasks', 'goal', 'ask', 'amb'];
 function okNotifHabitId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
 function captureOpenTargetLink() {
   try {
@@ -19661,6 +19672,9 @@ async function consumePendingOpen() {
     if(p.open === 'tasks') { tkOpenFromNotif(p.id); return; }
     // Cíl na zítra / dnešní cíl (5.18) → Domů, karta Cíl dne
     if(p.open === 'goal') { glOpenFromNotif(); return; }
+    // Tipy (5.29.2): dotaz po 10 dnech → karta na Domů; odměna za pozvání → Nastavení → Vzhled (barva)
+    if(p.open === 'ask') { _askForce = true; window.sp('dashboard'); return; }
+    if(p.open === 'amb') { window.setJump('set-sec-look'); setTimeout(() => document.getElementById('set-acc-t')?.scrollIntoView({block: 'center'}), 250); return; }
     // Připomínka plánování jídelníčku (5.00) → Jídelníček, záložka Plán týdne
     if(p.open === 'mealplan') { try { localStorage.setItem('lp_meal_tab', 'plan'); } catch(e) {} window.sp('mealplan'); return; }
     // Mazlíček (4.94): péče / granule z ranního upozornění (i při vypnutém modulu – data se dotáhnou)
@@ -19708,7 +19722,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 // Výchozí hodnoty musí být stejné jako GROUP_NOTIF_DEFAULTS ve functions/index.js
 const GROUP_NOTIF_DEFAULTS = {shop:'instant', cal:'instant', meal:'evening', check:'evening', pantry:'evening',
   habit:'evening', goal:'evening', react:'instant', challenge:'instant', note:'evening', recipe:'evening', quiet:{from:'22:00', to:'07:00'}, notifyChecked:false, msInstant:true,
-  feed:'rem', chalNudge:true};
+  feed:'rem', chalNudge:true, tips:true};
 const GN_OPTS = ['instant','q15','evening','off'];
 const GN_FEED_OPTS = ['rem','instant','off']; // krmení (5.17): jen místo připomínky / vždy / nikdy
 // Preference s výchozími hodnotami; neplatné hodnoty = výchozí (stejně jako server)
@@ -19723,6 +19737,7 @@ function groupNotifPrefs() {
   gp.msInstant = raw.msInstant !== false; // milníky (série 7/30/100, mezníky cílů) hned i při „Večer“
   gp.feed = GN_FEED_OPTS.includes(raw.feed) ? raw.feed : GROUP_NOTIF_DEFAULTS.feed;
   gp.chalNudge = raw.chalNudge !== false; // 5.28: večer připomenout výzvu, když ostatní už splnili
+  gp.tips = raw.tips !== false; // 5.29.2: Tipy a novinky (dotaz po 10 dnech, odměna za pozvání)
   return gp;
 }
 function renderGroupNotifSettings() {
@@ -19750,7 +19765,8 @@ function renderGroupNotifSettings() {
     <div class="gf-day">${tH('gn.personal')}</div>
     ${GA_PERSONAL.map(row).join('')}
     <label class="gn-check"><input type="checkbox" id="gn-ms"${gp.msInstant ? ' checked' : ''} onchange="setGroupNotif('msInstant',this.checked)"><span>🎉 ${tH('gn.msInstant')}</span></label>` : '')
-    + `<label class="gn-check"><input type="checkbox" id="gn-quiet-on"${gp.quiet ? ' checked' : ''} onchange="setGroupQuiet()"><span>🌙 ${tH('gn.quiet')}</span></label>
+    + `<label class="gn-check"><input type="checkbox" id="gn-tips"${gp.tips ? ' checked' : ''} onchange="setGroupNotif('tips',this.checked)"><span>💡 ${tH('gn.tips')}</span></label>
+    <label class="gn-check"><input type="checkbox" id="gn-quiet-on"${gp.quiet ? ' checked' : ''} onchange="setGroupQuiet()"><span>🌙 ${tH('gn.quiet')}</span></label>
     ${gp.quiet ? `<div class="setrow" id="gn-quiet-times" style="gap:12px">
       <div class="fg"><label class="flbl" for="gn-quiet-from">${tH('gn.from')}</label>
         <input class="time-picker-inp" type="text" readonly inputmode="none" data-time-picker role="button" aria-haspopup="dialog" data-time-clear="0" autocomplete="off" id="gn-quiet-from" value="${esc(gp.quiet?.from || GROUP_NOTIF_DEFAULTS.quiet.from)}" style="${tpStyle}" onchange="setGroupQuiet()"></div>
@@ -19770,7 +19786,7 @@ function saveGroupNotif(patch, extra) {
   renderGroupNotifSettings();
 }
 window.setGroupNotif = (key, val) => {
-  const ok = (key === 'notifyChecked' || key === 'msInstant' || key === 'chalNudge') ? typeof val === 'boolean' : key === 'feed' ? GN_FEED_OPTS.includes(val) : (GA_MODS.includes(key) && GN_OPTS.includes(val));
+  const ok = (key === 'notifyChecked' || key === 'msInstant' || key === 'chalNudge' || key === 'tips') ? typeof val === 'boolean' : key === 'feed' ? GN_FEED_OPTS.includes(val) : (GA_MODS.includes(key) && GN_OPTS.includes(val));
   if(!ok) return;
   // Z „Vypnuto“ na jiný režim: server pošle jen změny od teď, ne starou frontu z doby vypnutí (5.28.2)
   const wasOff = typeof val === 'string' && val !== 'off' && groupNotifPrefs()[key] === 'off';
@@ -27618,6 +27634,110 @@ window.svyWrite = () => {
   setTimeout(() => ta?.focus({preventScroll: true}), 50);
 };
 
+// ── Dotaz „Jak se ti LifePocket líbí?“ (5.29.2): 😊 → poslat appku dál, 😐 → napsat nám ──
+// Karta na Domů ve správnou chvíli: po sérii 7 dní, po splněné společné výzvě (lp_ask_due, platí 3 dny), od 14. dne účtu,
+// nebo po klepnutí na push po 10 dnech (?open=ask). Stav v prof.lpAsk: n = počet ukázání (nejvýš 3), last = den ukázání
+// (ten den karta drží do odpovědi, další nejdřív za 60 dní), seen = první ukázání (server pak push nepošle), no = Už se neptat,
+// a = poslední odpověď 'y' | 'm'. Pravidla beze změny (vlastní profil).
+const ASK_MAX = 3, ASK_GAP = 60, ASK_DAY = 14, ASK_DUE_DAYS = 3;
+const askSt = () => (prof?.lpAsk && typeof prof.lpAsk === 'object') ? prof.lpAsk : {};
+let _askQ = false, _askForce = false;
+function askOpen() {
+  if (!CU || !prof || navigator.onLine === false) return false;
+  const st = askSt(), td = toDS();
+  if (st.no === true || (Number(st.n) || 0) >= ASK_MAX && st.last !== td) return false;
+  return !(isDS(st.last) && st.last !== td && dsDiff(st.last, td) < ASK_GAP);
+}
+function askQueue() {
+  if (_askQ) return;
+  _askQ = true;
+  whenUiFree(() => { _askQ = false; if (document.getElementById('p-dashboard')?.classList.contains('active')) rDash(); }, undefined, () => { _askQ = false; });
+}
+// Spouštěč (série 7 dní, týmová výhra): dotaz při dalším vykreslení Domů, až nebude otevřené jiné okno
+function askTrigger() {
+  if (!askOpen()) return;
+  lsSave('lp_ask_due', toDS());
+  askQueue();
+}
+function askDue() {
+  if (!askOpen()) return false;
+  const td = toDS(), d = lsGet('lp_ask_due', '');
+  return askSt().last === td || _askForce || (isDS(d) && dsDiff(d, td) >= 0 && dsDiff(d, td) < ASK_DUE_DAYS) || accDay() >= ASK_DAY;
+}
+function askDashHTML() {
+  if (!askDue()) return '';
+  const td = toDS(), st = askSt();
+  if (st.last !== td) {
+    // Ne v den dotazníku ani jiné nabídky; z pushe (_askForce) hned, jinak až po 30 s nebo první akci (jako dotazník)
+    if (svySt().sh === td || (!_askForce && (!_svyArmed || !svyDayFree()))) return '';
+    if (isSimple() && !_askForce && (_nudgeSyncP || nudgeSyncDue())) { _nudgeSyncWant = true; nudgeSync(); return ''; }
+    if (!document.getElementById('p-dashboard')?.classList.contains('active') || uiBusy()) { askQueue(); return ''; }
+    prof.lpAsk = {...st, n: (Number(st.n) || 0) + 1, last: td, ...(st.seen ? {} : {seen: td})};
+    nudgeWrite({'lpAsk.n': increment(1), 'lpAsk.last': td, ...(st.seen ? {} : {'lpAsk.seen': td})});
+    nudgeMark();
+    _askForce = false;
+    try { localStorage.removeItem('lp_ask_due'); } catch (e) {}
+  }
+  return `<div class="invite-hint nudge ask-card" id="ask-card" role="region" aria-labelledby="ask-t">
+    <span class="invite-hint-em" aria-hidden="true">💬</span>
+    <div class="invite-hint-body">
+      <div class="invite-hint-t" id="ask-t">${tH('ask.t')}</div>
+      <div class="ask-btns">
+        <button type="button" class="ask-b" onclick="askYes()"><span class="ask-em" aria-hidden="true">😊</span><span>${tH('ask.yes')}</span></button>
+        <button type="button" class="ask-b" onclick="askMeh()"><span class="ask-em" aria-hidden="true">😐</span><span>${tH('ask.meh')}</span></button>
+      </div>
+    </div>
+    <button type="button" class="invite-hint-x" aria-label="${tH('ask.never')}" onclick="askNo()">×</button>
+  </div>`;
+}
+function askAnswer(patch) {
+  if (!CU) return;
+  prof.lpAsk = {...askSt(), ...patch};
+  nudgeWrite(Object.fromEntries(Object.entries(patch).map(([k, v]) => ['lpAsk.' + k, v])));
+  const card = document.getElementById('ask-card'), ae = document.activeElement, lost = !!card && (!ae || ae === document.body || card.contains(ae));
+  card?.remove();
+  if (lost) { const h = document.getElementById('d-greet'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); } }
+}
+window.askNo = () => askAnswer({no: true});
+window.askMeh = () => {
+  askAnswer({a: 'm'});
+  window.setJump('set-sec-contact');
+  contactPrefill();
+  const ta = document.querySelector('.contact-form textarea[name=message]');
+  if (ta) ta.placeholder = t('ask.fbPh');
+  setTimeout(() => ta?.focus({preventScroll: true}), 80);
+};
+// 😊: okno se sdílením (systémové sdílení + záložní odkazy, kdyby ho prohlížeč neuměl) a výzvou pro kamaráda
+window.askYes = () => {
+  askAnswer({a: 'y'});
+  document.getElementById('m-ask')?.remove();
+  const url = appShareUrl(), msg = t('set.share.text') + ' ' + url, opener = document.activeElement;
+  const mob = /Android|iPhone|iPad|iPod/.test(navigator.userAgent || '');
+  const link = (href, em, k) => `<a class="btn-s ask-l" href="${esc(href)}" target="_blank" rel="noopener"><span aria-hidden="true">${em}</span> ${tH(k)}</a>`;
+  const m = document.createElement('div');
+  m.id = 'm-ask'; m.className = 'moverlay open';
+  m.innerHTML = `<div class="modal ask-m" role="dialog" aria-modal="true" aria-labelledby="ask-m-t" aria-describedby="ask-m-d">
+    <div class="ask-m-em" aria-hidden="true">😊</div>
+    <div class="mtitle" id="ask-m-t">${tH('ask.share.t')}</div>
+    <p class="ask-m-d" id="ask-m-d">${tH('ask.share.d')}</p>
+    <button type="button" class="btn-p" onclick="shareApp()">📤 ${tH('ask.share.btn')}</button>
+    <div class="ask-ls">${link('https://wa.me/?text=' + encodeURIComponent(msg), '💬', 'ask.wa')}${mob ? link('fb-messenger://share/?link=' + encodeURIComponent(url), '✉️', 'ask.msg') : ''}${mob ? link('sms:?&body=' + encodeURIComponent(msg), '📱', 'ask.sms') : ''}
+      <button type="button" class="btn-s ask-l" onclick="askCopy()"><span aria-hidden="true">🔗</span> ${tH('ask.copy')}</button></div>
+    <button type="button" class="btn-s ask-ch" onclick="askChal()">🤝 ${tH('ask.chal')}</button>
+    <div class="macts"><button type="button" class="btn-s" onclick="document.getElementById('m-ask')?.remove()">${tH('common.close')}</button></div></div>`;
+  const rm = Element.prototype.remove;
+  m.remove = () => { if (!m.isConnected) return; rm.call(m); if (opener?.isConnected) opener.focus?.({preventScroll: true}); };
+  m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+  document.body.appendChild(m);
+  m.querySelector('.btn-p')?.focus();
+};
+window.askCopy = async () => {
+  const url = appShareUrl(), text = t('set.share.text');
+  try { await navigator.clipboard.writeText(text + '\n' + url); toast(t('set.share.copied')); }
+  catch (e) { lpCopy(t('set.share.copyPrompt'), url); }
+};
+window.askChal = () => { document.getElementById('m-ask')?.remove(); window.sp('dashboard'); openChalNew(''); };
+
 // Pořadí modulů pro lištu a sloty Domů v jednoduchém režimu: moduly odpovědi z onboardingu (ONB_START, 4.69),
 // jinak hlavní moduly šablony (NAV_TPL), pak ostatní zapnuté v pořadí MODS
 function simpleModOrder(){
@@ -28167,8 +28287,8 @@ function rDash(){
   // Začínáme, úroveň 10 (pojmenovat parťáka, 5.07), nabídka z fronty (jednoduchý režim) nebo novinky:
   // Pitný režim (4.62, šablona Zdraví / návyk o pití výš), upozornění ze skupin (4.38), body a úrovně (4.40)
   // Dotazník po 7 dnech (5.16): poprvé až za ostatními úvodními kartami (žádná výměna karty během relace), ukázaný dnes drží místo
-  html+=dashIntroHTML([avNameOfferHTML,()=>svySt().sh===toDS()?svyDashHTML():'',
-    ...(simple?[nudgeForDash]:[()=>wtIntroSlot(true),groupNotifIntroHTML,gameIntroHTML,()=>wtIntroSlot(false)]),svyDashHTML]);
+  html+=dashIntroHTML([avNameOfferHTML,()=>svySt().sh===toDS()?svyDashHTML():'',()=>askSt().last===toDS()?askDashHTML():'',
+    ...(simple?[nudgeForDash]:[()=>wtIntroSlot(true),groupNotifIntroHTML,gameIntroHTML,()=>wtIntroSlot(false)]),svyDashHTML,askDashHTML]);
   html+=inAppDashHTML(); // vestavěný prohlížeč Messengeru (5.13)
   // Týdenní souhrn od společníka (pondělí a úterý, 4.41)
   html+=weekCardHTML();
@@ -28435,7 +28555,7 @@ function rDash(){
     // 5.13: pozvaný člen v den připojení má nákup skupiny nad „Co teď“; nabídky z fronty až po kartě „Co teď“
     const qs=quickStartHTML(), gShop=dashJoinedDay0()&&shopGid()===familyId?mw.shopping||'':'';
     const modCards=simpleModOrder().flatMap(id=>id==='journal'?[mw.journal,mw.mood]:[mw[id]]).filter(c=>c&&c!==gShop);
-    const cards=[gShop,qs,modCards[0],qs?'':nudgeForDash()||svyDashHTML(),qs?'':avNameOfferHTML(),unl('focus')||hasMod('checklist')?(tkEnsureSubs(),tkDashHTML()):'',weekCardHTML(),...modCards.slice(1)].filter(Boolean)
+    const cards=[gShop,qs,modCards[0],qs?'':nudgeForDash()||svyDashHTML()||askDashHTML(),qs?'':avNameOfferHTML(),unl('focus')||hasMod('checklist')?(tkEnsureSubs(),tkDashHTML()):'',weekCardHTML(),...modCards.slice(1)].filter(Boolean)
       .slice(0,gShop?4:3);
     // Karta vestavěného prohlížeče (5.13) hned pod „Co teď“, slot nezabírá
     const ia=inAppDashHTML();

@@ -206,6 +206,9 @@ const cs = {
   // Pozvánky (5.29): push zvoucímu, bez jména pozvaného
   'ref.push.t': '🎉 Někdo se přidal přes tvůj odkaz',
   'ref.push.b': 'Máš odznak Ambasador a nový vzhled!',
+  // Tipy a novinky (5.29.2): dotaz po 10 dnech
+  'tips.ask10.t': '😊 Jak se ti LifePocket zatím líbí?',
+  'tips.ask10.b': '{name}, máš 10 dní za sebou. Dej vědět jedním klepnutím.',
   'err.admBad': 'Neplatný záznam.',
   'err.admGone': 'Záznam už neexistuje.',
   'err.admFail': 'Záznam se teď nepodařilo načíst.',
@@ -439,6 +442,8 @@ const en = {
   'err.refVerify': 'Verify your e-mail first, then the invite will count.',
   'ref.push.t': '🎉 Someone joined through your link',
   'ref.push.b': 'You got the Ambassador badge and a new look!',
+  'tips.ask10.t': '😊 How do you like LifePocket so far?',
+  'tips.ask10.b': '{name}, that’s 10 days in. Let us know with one tap.',
   'err.admBad': 'Invalid record.',
   'err.admGone': 'The record no longer exists.',
   'err.admFail': 'The record could not be loaded right now.',

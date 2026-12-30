@@ -8,3 +8,4 @@ require('./pichacky-sifra.test.js');
 require('./delete-account.test.js');
 require('./challenge-live.test.js');
 require('./referral.test.js');
+require('./tips.test.js');

@@ -215,12 +215,12 @@ test('šťouchnutí v cronu: 19:30, mimo noční klid, vypnutelné; chalSent se 
   assert.strictEqual(inQuiet(19, 30, {from: '19:00', to: '07:00'}), true, 'noční klid od 19:00 šťouchnutí zablokuje');
   assert.strictEqual(inQuiet(19, 30, {from: '22:00', to: '07:00'}), false);
   assert.match(src, /gp\.chalNudge = raw\.chalNudge !== false;/);
-  assert.match(src, /feed: 'rem', chalNudge: true\}/);
+  assert.match(src, /feed: 'rem', chalNudge: true, tips: true\}/);   // 5.29.2: + Tipy a novinky
   const i = src.indexOf('if (updates.length || chs.dirty)');
   const j = src.indexOf("new FieldPath('chalSent')", i);
   assert.ok(i > 0 && j > i && src.indexOf('for (const [title, body, tag, options] of pushes)', i) > j);
   const app = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
-  assert.match(app, /feed:'rem', chalNudge:true\}/, 'klient má stejné výchozí hodnoty');
+  assert.match(app, /feed:'rem', chalNudge:true, tips:true\}/, 'klient má stejné výchozí hodnoty');
 });
 
 // 5.28.2: množné číslo podle rodu, pozvánka jen neúčastníkům, stará fronta po zapnutí z „Vypnuto“

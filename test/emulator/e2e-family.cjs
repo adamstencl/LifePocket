@@ -704,7 +704,7 @@ function pragueMs(hhmm) {
         return (await db.collection(`families/${G}/challenges`).where('title', '==', title).get()).docs[0];
       };
       // Tlačítko „Další výzva" před založením (prázdné) – CTA
-      const d1 = await create(adam, 'daily', 'Bez sladkostí 🍫', 7, 0, '', false);
+      const d1 = await create(adam, 'daily', 'Bez sladkostí 🍫', 14, 0, '', false); // delší než d3 (7): na Domů je plná karta d3 (nejbližší konec)
       check('Adam založí denní výzvu', !!d1, J(await adam.toasts()));
       const d2 = await create(jana, 'sum', 'Kliky 💪', 14, 300, 'x', true);
       check('Jana založí součtovou (300 x, žebříček zapnutý)', !!d2 && d2.data().board === true, J(await jana.toasts()));

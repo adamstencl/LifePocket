@@ -657,7 +657,7 @@ exports.testPush = onCall({cors: true, region: 'europe-west1', maxInstances: 3},
 // Výchozí hodnoty musí být stejné jako GROUP_NOTIF_DEFAULTS v app.js
 const GROUP_NOTIF_DEFAULTS = {shop: 'instant', cal: 'instant', meal: 'evening', check: 'evening', pantry: 'evening',
   habit: 'evening', goal: 'evening', react: 'instant', challenge: 'instant', note: 'evening', recipe: 'evening',
-  quiet: {from: '22:00', to: '07:00'}, notifyChecked: false, msInstant: true, feed: 'rem', chalNudge: true};
+  quiet: {from: '22:00', to: '07:00'}, notifyChecked: false, msInstant: true, feed: 'rem', chalNudge: true, tips: true};
 const GN_FEED_MODES = ['rem', 'instant', 'off']; // krmení (5.17): jen místo připomínky / vždy / nikdy
 const GN_MODULES = ['shop', 'cal', 'meal', 'check', 'pantry', 'habit', 'goal', 'react', 'challenge', 'note', 'recipe'];
 const GN_MODES = ['instant', 'q15', 'evening'];       // + 'off' (nic)
@@ -690,6 +690,7 @@ function groupNotifPrefs(prof) {
   gp.notifyChecked = raw.notifyChecked === true;
   gp.msInstant = raw.msInstant !== false;
   gp.chalNudge = raw.chalNudge !== false;             // 5.28: připomenout výzvu, když ostatní už splnili
+  gp.tips = raw.tips !== false;                       // 5.29.2: Tipy a novinky (dotaz po 10 dnech, odměna za pozvání)
   gp.feed = GN_FEED_MODES.includes(raw.feed) ? raw.feed : GROUP_NOTIF_DEFAULTS.feed;
   return gp;
 }
@@ -794,6 +795,28 @@ function inQuiet(h, m, q) {
   if (f === t) return false;
   return f < t ? (n >= f && n < t) : (n >= f || n < t);
 }
+
+// ── Tipy a novinky (5.29.2) ──
+// Jeden push 10.–30. den od založení účtu v 18:00–18:04 místně: „Jak se ti LifePocket líbí?“ (klepnutí otevře dotaz na Domů).
+// Jen když dotaz v appce ještě nebyl (lpAsk.seen / no zapisuje klient), Tipy nejsou vypnuté a není noční klid.
+// Dedup klíč tipsSent.ask10 zapisuje server před pushem → nikdy dvakrát.
+const TIP_ASK_FROM = 10, TIP_ASK_TO = 30;
+function tipAsk10Decide(prof, zn, nowMs) {
+  if (!prof) return false;
+  const gp = groupNotifPrefs(prof);
+  if (gp.tips === false) return false;
+  const ts = prof.tipsSent && typeof prof.tipsSent === 'object' ? prof.tipsSent : {};
+  if (ts.ask10) return false;
+  const a = prof.lpAsk && typeof prof.lpAsk === 'object' ? prof.lpAsk : {};
+  if (a.seen || a.no || (Number(a.n) || 0) > 0) return false;
+  const c = Date.parse(typeof prof.createdAt === 'string' ? prof.createdAt : '');
+  if (!Number.isFinite(c)) return false;
+  const day = Math.floor((nowMs - c) / 86400000);
+  if (day < TIP_ASK_FROM || day > TIP_ASK_TO) return false;
+  if (zn.h !== 18 || zn.m >= 5) return false;
+  return !inQuiet(zn.h, zn.m, gp.quiet);
+}
+// ── konec: tipy ──
 
 // ── Pitný režim (4.62): připomínka pití ──
 // Vstup je z profilu (zapisuje klient) → vše validovat, neplatné = výchozí. Počet připomínek (k = 1–3 od posledního
@@ -2573,6 +2596,14 @@ exports.sendScheduledNotifications = onSchedule(
         if (mr) {
           try { await push(tS(L, 'meal.rem.t'), tS(L, 'meal.rem.b', {name: nickname}), `meal-${mr.day}`, {data: {open: 'mealplan'}, ttl: TTL_MEAL}); }
           catch(e) { console.error(`[LP] jídelníček push uid=${uid}:`, e.message); }
+        }
+
+        // ── Tipy a novinky (5.29.2): dotaz po 10 dnech, jen z profilu (0 čtení navíc) ──
+        if (tipAsk10Decide(prof, zn, runDate.getTime())) {
+          try {
+            await db.doc(`users/${uid}/profile/main`).update({'tipsSent.ask10': Timestamp.now()});
+            await push(tS(L, 'tips.ask10.t'), tS(L, 'tips.ask10.b', {name: nickname}), 'tips-ask10', {data: {open: 'ask'}, ttl: TTL_MEAL});
+          } catch(e) { console.error(`[LP] tip push uid=${uid}:`, e.code || e.message); }
         }
 
         // ── Úkoly (5.15): index v profilu, 0 čtení navíc; seznam se čte jen u splatné připomínky ──

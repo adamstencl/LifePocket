@@ -829,6 +829,15 @@ export default {
   'survey.sending': 'Odesílám…',
   'survey.note': 'Odpovědi čte autor appky. Jméno ani e-mail se k nim neukazují.',
   'survey.thanks': 'Díky moc! 💛 Každou odpověď čteme.',
+  // Dotaz „Líbí se ti appka?“ (5.29.2)
+  'ask.t': 'Jak se ti LifePocket zatím líbí?',
+  'ask.yes': 'Líbí', 'ask.meh': 'Nic moc', 'ask.never': 'Už se neptat',
+  'ask.share.t': 'To nás těší!',
+  'ask.share.d': 'Pošli LifePocket kamarádům nebo rodině. Když se přes tvůj odkaz někdo přidá, dostaneš odznak a novou barvu.',
+  'ask.share.btn': 'Poslat odkaz',
+  'ask.wa': 'WhatsApp', 'ask.msg': 'Messenger', 'ask.sms': 'SMS', 'ask.copy': 'Kopírovat',
+  'ask.chal': 'Vyzvi kamaráda na výzvu',
+  'ask.fbPh': 'Co ti chybí nebo co tě štve? Každou zprávu čteme.',
   'survey.shareQ': 'Pomůže nám, když LifePocket pošleš někomu, komu by se hodil.',
   'survey.shareBtn': '📤 Doporučit LifePocket',
   'survey.sorry': 'Mrzí nás to. Chceš nám napsat víc? Odpovíme ti.',
@@ -1370,6 +1379,7 @@ export default {
   'ch.allToday': 'Dnes jste to dali všichni 🎉',
   'ch.rowToday': 'dnes {k}/{n}',
   'gn.chalNudge': 'Připomenout výzvu, když ostatní už splnili',
+  'gn.tips': 'Tipy a novinky (třeba když se někdo přidá přes tvůj odkaz)',
   // ── Sdílení poznámek a receptů (4.44) ──
   'gn.mod.note': 'Deník',
   'gn.mod.recipe': 'Recepty',
