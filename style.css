@@ -4068,6 +4068,10 @@ html.style-modern.style-clean .shop-item-fav[aria-pressed="true"] .ic{fill:curre
 .td-cb.round{border-radius:50%}
 .td-cb.plus{border-color:var(--accent);color:var(--accent-text,var(--accent));font-size:18px}
 .td-it.done .td-cb,.td-any .done .td-cb{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+/* 5.29.3: návyk nesplněno (✕ jako v Návycích), přeskočeno / pauza tlumeně; název bez přeškrtnutí */
+.td-cb.fail{background:var(--red);border-color:var(--red);color:#fff}
+.td-cb.skip,.td-cb.pause{border-style:dashed;color:var(--text2);font-size:12px}
+.td-it.td-fail .td-tt,.td-it.td-skip .td-tt,.td-it.td-pause .td-tt{color:var(--text2)}
 .td-it.past .td-tt,.td-it.past .td-evn{color:var(--text2)}
 .done .td-tt{color:var(--text2);text-decoration:line-through;text-decoration-thickness:1.5px}
 .td-ev{display:flex;flex-direction:column;justify-content:center;gap:1px;width:calc(100% - 12px);margin:3px 12px 3px 6px;min-height:48px;padding:6px 10px;border-radius:12px;background:var(--card2);text-align:left;box-sizing:border-box}
@@ -4104,6 +4108,7 @@ html.style-modern.style-clean .td-n,html.style-modern.style-clean .td-cb{border-
 html.style-modern.style-clean .td-it.past .td-n{background:var(--control)}
 html.style-modern.style-clean .td-it.done .td-cb,html.style-modern.style-clean .td-any .done .td-cb{border-color:var(--accent)}
 html.style-modern.style-clean .td-cb.plus{border-color:var(--accent)}
+html.style-modern.style-clean .td-cb.fail{border-color:var(--red);color:var(--on-red)}
 html.style-modern.style-clean .td-ev{background:var(--bg)}
 html.style-modern.style-clean .td-any{border-top-color:var(--border2)}
 html.style-modern.style-clean .td-any.first{border-top:0}

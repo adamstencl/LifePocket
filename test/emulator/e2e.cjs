@@ -60,6 +60,13 @@ async function seed() {
   }
   await db.doc(`families/${G}`).set({groupName: 'Doma', createdBy: 'adam', createdAt: ISO, code: G, members,
     shareShop: true, shareCal: true, shareMeal: true, shareChecklist: true});
+  // Návyky s časem pro kartu Dnes (5.29.3): splněný, k nesplnění v testu, nevyřízený, přeskočený
+  const hc = TODAY + 'T00:30:00.000Z'; // založené dnes: bez nabídky Doplň včerejšek přes snímek
+  const HB = [['h1', 'Železo', '06:20'], ['h2', 'Vstát do 6:00', '06:30'], ['h3', 'Čtení', '12:00'], ['h4', 'Meditace', '21:00']];
+  for(const [id, name, reminderTime] of HB) await db.doc(`users/adam/habits/${id}`).set({name, emoji: '🎯', type: 'yn', goal: 1,
+    freq: {type: 'daily'}, group: 'day', reminderTime, order: +id.slice(1), createdAt: hc});
+  await db.doc(`users/adam/habitLogs/h1_${TODAY}`).set({habitId: 'h1', date: TODAY, done: true, value: 1});
+  await db.doc(`users/adam/habitLogs/h4_${TODAY}`).set({habitId: 'h4', date: TODAY, done: false, skipped: true, value: 0});
   const endAt = Timestamp.fromMillis(Date.parse(addDS(TODAY, 7) + 'T12:00:00Z'));
   await db.doc(`families/${G}/challenges/ch1`).set({title: 'Pitný režim', emoji: '💧', kind: 'daily', target: 7, from: TODAY, to: addDS(TODAY, 6),
     by: 'adam', board: false, createdAt: Timestamp.now(), endAt, expireAt: Timestamp.fromMillis(endAt.toMillis() + 30 * 864e5),
@@ -159,6 +166,28 @@ const waitEv = (u, expr, ms = 20000) => u.page.waitForFunction(x => { try { retu
       assert.ok(acts.some(a => a.module === 'challenge' && a.action === 'add' && a.ref === `ch1:${TODAY}:j` && a.uid === 'jana'), 'aktivita přidání chybí');
       assert.ok(acts.some(a => a.module === 'challenge' && a.action === 'done' && /^ch1:\d{4}-\d{2}-\d{2}:[da]$/.test(a.ref)), 'aktivita dne chybí');
       assert.ok(acts.some(a => a.module === 'react' && a.to === 'adam' && a.ref === `s_chn_ch1_${TODAY}_adam`), 'aktivita povzbuzení chybí');
+    });
+
+    await step('Domů, karta Dnes: nesplněný návyk má ✕ a do „Hotovo X z Y“ se nepočítá, přeskočený ⏭', async () => {
+      await waitEv(adam, `habits.length === 4 && _subReady.has('habitLogs') && hDone('h1', toDS())`);
+      await adam.ev(`failHabitDay('h2', toDS())`);
+      await waitEv(adam, `hLog('h2_' + toDS())?.failed === true`);
+      await adam.ev(`applyStyle('clean', {silent: true, local: true}); sp('dashboard')`);
+      await adam.page.waitForSelector('#dw-today .td-tl');
+      const r = await adam.page.evaluate(() => {
+        const row = n => [...document.querySelectorAll('#dw-today .td-it')].find(li => li.querySelector('.td-tt')?.textContent === n);
+        const info = n => { const li = row(n), b = li?.querySelector('.td-row'), cb = li?.querySelector('.td-cb');
+          return li && {li: li.className, cb: cb.className, mark: cb.textContent, aria: b.getAttribute('aria-label'), role: b.getAttribute('role')}; };
+        return {cnt: document.querySelector('#dw-today .td-cnt')?.textContent || '', fail: info('Vstát do 6:00'), skip: info('Meditace'), open: info('Čtení'), done: info('Železo')};
+      });
+      assert.equal(r.cnt, 'Hotovo 1 z 2', 'počítadlo: ' + r.cnt);
+      assert.ok(/\bfail\b/.test(r.fail.cb) && r.fail.mark === '✕' && /, Nesplněno\b/.test(r.fail.aria) && !/\bdone\b/.test(r.fail.li), 'nesplněno: ' + JSON.stringify(r.fail));
+      assert.ok(/\bskip\b/.test(r.skip.cb) && r.skip.mark === '⏭' && r.skip.role === null, 'přeskočeno: ' + JSON.stringify(r.skip));
+      assert.ok(r.open.mark === '' && r.open.role === 'checkbox' && r.done.mark === '✓', 'běžné řádky: ' + JSON.stringify([r.open, r.done]));
+      if(process.env.E2E_SHOT) { await adam.page.evaluate(() => document.getElementById('dw-today').scrollIntoView({block: 'center'})); await adam.page.screenshot({path: process.env.E2E_SHOT, fullPage: false}); }
+      await adam.page.click('#dw-today .td-it.td-fail .td-row'); // klepnutí jako kroužek v Návycích: nesplněno → splněno
+      await waitEv(adam, `hDone('h2', toDS())`);
+      assert.equal(await adam.page.textContent('#dw-today .td-cnt'), 'Hotovo 2 z 3');
     });
 
     for(const [n, u] of [['Adam', adam], ['Jana', jana]]) {

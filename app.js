@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.29.2';
+const APP_VERSION = '5.29.3';
 const CHANGELOG = [
+  { v:'5.29.3', items:[
+    '🔧 Opraveno: návyk označený jako nesplněný se na Domů už neukazuje k zaškrtnutí'
+  ], en:[
+    '🔧 Fixed: a habit marked as missed no longer shows up on Home as still to tick off'
+  ]},
   { v:'5.29.2', items:[
     '😊 Občas se zeptáme, jak se ti LifePocket líbí: jedním klepnutím ho pošleš dál, nebo nám napíšeš, co vylepšit (nejvýš třikrát, jde vypnout křížkem)',
     '💡 Nové upozornění Tipy a novinky (Nastavení → Upozornění), jde vypnout'
@@ -3195,12 +3200,15 @@ function habitDayState(h,ds,today=toDS()){
   const l=hLog(h.id+'_'+ds);
   if(l&&l.skipped) return 'neutral';                       // včetně štítu (frozen, shield)
   if(isHabitPausedOn(h,ds)) return 'neutral';
+  return habitOnDay(h,ds)?'miss':'neutral';
+}
+// Den je podle frekvence a založení na řadě (bez ohledu na zápis a pauzu); týdenní nikdy (4.91: žádný konkrétní den není povinný, viz habitWeekDay)
+function habitOnDay(h,ds){
   const f=(h.freq&&typeof h.freq==='object')?h.freq:{type:'daily'};
-  if(f.type==='days'&&!(Array.isArray(f.days)?f.days:[]).map(Number).includes(new Date(ds+'T12:00:00').getDay())) return 'neutral';
+  if(f.type==='days'&&!(Array.isArray(f.days)?f.days:[]).map(Number).includes(new Date(ds+'T12:00:00').getDay())) return false;
   const st=habitStartDS(h);
-  if(st&&ds<st) return 'neutral';
-  if(f.type==='weekly') return 'neutral';                  // 4.91: týdenní cíl, žádný konkrétní den není povinný (viz habitWeekDay)
-  return 'miss';
+  if(st&&ds<st) return false;
+  return f.type!=='weekly';
 }
 
 // Série návyku k danému dni (jediná logika pro kartu, detail, dashboard, avatara, AI i zrcadlo ve skupině).
@@ -28046,12 +28054,16 @@ function tdItems(today){
     }
   }
   if(mods.includes('habits')){
-    for(const h of habitsDue(today)){
-      if(!TP_RE.test(h.reminderTime||'')||isHabitPausedOn(h,today)) continue;
-      const count=h.type==='count', goal=Number(h.goal)||1, val=count?Number(hLog(h.id+'_'+today)?.value)||0:0;
+    for(const h of habits){
+      if(h.archived||isWeekly(h)||!TP_RE.test(h.reminderTime||'')) continue;
+      const l=hLog(h.id+'_'+today), count=h.type==='count', goal=Number(h.goal)||1, val=count?Number(l?.value)||0:0;
       const done=count?val>=goal:hDone(h.id,today);
-      checkN++; if(done) doneN++;
-      timed.push({kind:'habit',h,name:h.name,t:h.reminderTime,past:h.reminderTime<now,done,count,val,goal});
+      if(!done&&!habitOnDay(h,today)) continue; // mimo dny frekvence a před založením (splněný se ukáže vždy)
+      // 5.29.3: ✕ nesplněno, ⏭ přeskočeno a ⏸ pauza se ukážou, ale do „Hotovo X z Y“ jdou jen splněné a nevyřízené (isHabitPending, jako připomínky)
+      const st=done?'':isHabitPausedOn(h,today)?'pause':l?.skipped?'skip':l?.failed?'fail':'';
+      if(done||isHabitPending(h,today)) checkN++;
+      if(done) doneN++;
+      timed.push({kind:'habit',h,name:h.name,t:h.reminderTime,past:h.reminderTime<now,done,count,val,goal,st});
     }
   }
   timed.sort((a,b)=>a.t.localeCompare(b.t)||TD_KO[a.kind]-TD_KO[b.kind]);
@@ -28070,7 +28082,7 @@ function tdItems(today){
 }
 function tdRowHTML(it,inTl){
   const nm=String(it.name||''), tm=it.t?tdHM(it.t):'', pastA=it.past?', '+t('td.pastAria'):'';
-  const li=b=>`<li class="td-it${it.past?' past':''}${it.done?' done':''}"><span class="td-t" aria-hidden="true">${tm}</span><span class="td-n" aria-hidden="true"></span>${b}</li>`;
+  const li=b=>`<li class="td-it${it.past?' past':''}${it.done?' done':''}${it.st?' td-'+it.st:''}"><span class="td-t" aria-hidden="true">${tm}</span><span class="td-n" aria-hidden="true"></span>${b}</li>`;
   const lab=tm?t('td.itemAria',{name:nm,time:tm}):nm;
   if(it.kind==='task'||it.kind==='habit'){
     let a0, a1='', fn, role=` role="checkbox" aria-checked="${!!it.done}"`, cb='td-cb', mark=it.done?'✓':'', note='', extra='', aria=lab;
@@ -28086,7 +28098,13 @@ function tdRowHTML(it,inTl){
         role=''; // klepnutí přidá 1 (zaškrtávátko by lhalo)
         note=`<span class="td-note" aria-hidden="true">${tH('td.val',v)}</span>`;
         if(it.done) aria=lab+', '+t('td.val',v);
-        else { cb+=' plus'; mark='+'; aria=t('td.countAria',{name:nm,time:tm,...v}); }
+        else if(!it.st){ cb+=' plus'; mark='+'; aria=t('td.countAria',{name:nm,time:tm,...v}); }
+      }
+      // 5.29.3: ✕ nesplněno (klepnutí jako kroužek v Návycích), ⏭ / ⏸ jen přehled (klepnutí otevře Návyky)
+      if(it.st){
+        cb+=' '+it.st; mark=it.st==='fail'?'✕':it.st==='skip'?'⏭':'⏸';
+        aria=lab+', '+t('td.st.'+it.st);
+        if(it.st!=='fail'||it.count) role='';
       }
     }
     const btn=`<button type="button" class="td-row"${role} data-a0="${esc(a0)}"${a1?` data-a1="${esc(a1)}"`:''} aria-label="${esc(aria+pastA)}" onclick="${fn}"><span class="${cb}" aria-hidden="true">${mark}</span><span class="td-tt">${esc(nm)}</span>${note}${extra}</button>`;
@@ -28196,6 +28214,8 @@ window.tdAddTask=()=>{ if(document.getElementById('tk-inp')) window.tkFocusInput
 window.tdHabit=hid=>{
   const td=toDS(), h=habits.find(x=>x.id===hid);
   if(!CU||!h||h.archived) return;
+  const l=hLog(hid+'_'+td);
+  if(!hDone(hid,td)&&(l?.skipped||l?.failed&&h.type==='count')){ window.sp('habits'); return; } // přeskočeno / nesplněný počítaný: volby jsou v Návycích
   if(h.type==='count'){
     const goal=Number(h.goal)||1, cur=Number(hLog(hid+'_'+td)?.value)||0;
     if(cur>=goal||isHabitPausedOn(h,td)){ window.sp('habits'); return; }
