@@ -177,7 +177,10 @@ test('claimReferral: nový účet připíše zvoucímu, druhý pokus ne; starý 
   const ref = (await db.doc('referrals/adam').get()).data();
   assert.equal(ref.n, 1); assert.equal(ref.nMonth, 1);
   const p = (await db.doc('referrals/petr').get()).data();
-  assert.equal(p.by, 'adam'); assert.equal(p.via, 'ch'); assert.equal(p.pre, 'sweets'); assert.equal(p.rewarded, true);
+  assert.equal(p.by, 'adam'); assert.equal(p.via, 'ch'); assert.equal(p.rewarded, true);
+  assert.ok(!('pre' in p) && !('pre' in ref), 'předloha se k účtům neukládá');
+  const sr = (await db.collection('config/stats_ref/days').get()).docs.map(d => d.data());
+  assert.ok(sr.some(x => x.pre?.sweets >= 1), 'jen anonymní počet za den');
   assert.equal((await db.doc('users/adam/profile/main').get()).data().amb.n, 1);
   // Push zvoucímu: jeden, bez jména pozvaného, tag = data.tag; Jana (nikoho nepozvala) nic
   const pushes = sent.filter(m => m.data.tag === 'ref-adam');

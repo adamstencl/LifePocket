@@ -3015,7 +3015,8 @@ exports.dailyStats = onSchedule(
 
 // ── Pozvánky a odměny (5.29) ──
 // Osobní odkaz ?r=KÓD: refCodes/{code} = {uid, at}; referrals/{uid} = {code, n, nMonth, monthKey} (zvoucí)
-// a {by, via, pre, claimedAt, rewarded} (pozvaný). Pravidla na tyhle kolekce nemají match → klient je nečte ani nepíše,
+// a {by, via, claimedAt, rewarded} (pozvaný; by = uid zvoucího). Předloha výzvy se k účtům neukládá, jen anonymní
+// počet za den v config/stats_ref/days/{den} = {pre: {alcohol: n}} (čte dailyStats). Pravidla na tyhle kolekce nemají match → klient je nečte ani nepíše,
 // zapisuje jen Admin SDK. Kód neprozrazuje uid (8 náhodných znaků z FAMILY_CODE_ALPHABET).
 // Odměny se zrcadlí do profile.amb = {n, at} (kosmetika: odznak a barva; klient pole sám nepřepisuje).
 // Logy bez uid pozvaného a bez kódu, jen výsledek kontroly.
@@ -3075,14 +3076,19 @@ async function refClaim(uid, token, data, now = Date.now()) {
   const mk = pragueDS(new Date(now)).slice(0, 7);
   const res = await db.runTransaction(async tx => {
     const meRef = db.doc(`referrals/${uid}`), ownRef = db.doc(`referrals/${owner}`);
-    const [me, own, cs] = await Promise.all([tx.get(meRef), tx.get(ownRef), tx.get(db.doc(`refCodes/${code}`))]);
+    const stRef = db.doc(`config/stats_ref/days/${pragueDS(new Date(now))}`);
+    const [me, own, cs, st] = await Promise.all([tx.get(meRef), tx.get(ownRef), tx.get(db.doc(`refCodes/${code}`)), pre ? tx.get(stRef) : null]);
     const md = me.exists ? (me.data() || {}) : {};
     if (md.by) return {st: 'dup'};                           // jeden ref na účet, nevratné
     if (!cs.exists || (cs.data() || {}).uid !== owner) return {st: 'bad'};
     const od = own.exists ? (own.data() || {}) : {};
     const nMonth = od.monthKey === mk ? (Number(od.nMonth) || 0) : 0;
     const rewarded = nMonth < REF_MONTH_MAX;
-    tx.set(meRef, {by: owner, via, pre, claimedAt: Timestamp.fromMillis(now), rewarded}, {merge: true});
+    tx.set(meRef, {by: owner, via, claimedAt: Timestamp.fromMillis(now), rewarded}, {merge: true});
+    if (pre) {
+      const sp = st && st.exists && (st.data() || {}).pre && typeof st.data().pre === 'object' ? st.data().pre : {};
+      tx.set(stRef, {pre: {[pre]: (Number(sp[pre]) || 0) + 1}}, {merge: true});
+    }
     const n = (Number(od.n) || 0) + (rewarded ? 1 : 0);
     if (rewarded) tx.set(ownRef, {n, nMonth: nMonth + 1, monthKey: mk}, {merge: true});
     return {st: rewarded ? 'ok' : 'nolimit', n, myN: Number(md.n) || 0};
@@ -3099,7 +3105,8 @@ async function refClaim(uid, token, data, now = Date.now()) {
   }
   return {st: res.st};
 }
-// Push zvoucímu (kategorie Tipy a novinky): bez jména pozvaného, mimo noční klid, vypnutí respektuje
+// Push zvoucímu (kategorie Tipy a novinky): bez jména pozvaného, mimo noční klid, vypnutí respektuje,
+// nejvýš 1× denně (Praha) – další pozvání téhož dne už jen přičtou počet (referrals/{owner}.pushDay)
 async function refPush(owner, now) {
   const ps = await db.doc(`users/${owner}/profile/main`).get();
   if (!ps.exists) return false;
@@ -3109,6 +3116,14 @@ async function refPush(owner, now) {
   const zn = zoneNow(prof.tz, new Date(now));
   if (inQuiet(zn.h, zn.m, groupNotifPrefs(prof).quiet)) return false;
   if (!collectTokens(prof).length) return false;
+  const day = pragueDS(new Date(now)), ownRef = db.doc(`referrals/${owner}`);
+  const go = await db.runTransaction(async tx => {
+    const o = await tx.get(ownRef);
+    if (o.exists && (o.data() || {}).pushDay === day) return false;
+    tx.set(ownRef, {pushDay: day}, {merge: true});
+    return true;
+  });
+  if (!go) return false;
   const L = normLang(prof.lang);
   const tag = 'ref-' + owner;
   await sendPushToUser(owner, prof, tS(L, 'ref.push.t'), tS(L, 'ref.push.b'), tag, {data: {tag, open: 'amb'}});
@@ -3139,8 +3154,10 @@ async function refStatsDay(fromMs, toMs) {
     const x = d.data() || {};
     if (x.via === 'grp') s.refGrp1d++; else if (x.via === 'ch') s.refCh1d++; else s.refApp1d++;
     if (x.rewarded === true) s.refRewarded1d++;
-    if (REF_PRE.includes(x.pre)) s.refPre1d[x.pre] = (s.refPre1d[x.pre] || 0) + 1;
   });
+  const ps = await db.doc(`config/stats_ref/days/${pragueDS(new Date(fromMs))}`).get();
+  const pr = ps.exists && (ps.data() || {}).pre && typeof ps.data().pre === 'object' ? ps.data().pre : {};
+  for (const k of REF_PRE) { const v = Number(pr[k]); if (Number.isFinite(v) && v > 0) s.refPre1d[k] = v; }
   return s;
 }
 // ── konec: pozvánky ──

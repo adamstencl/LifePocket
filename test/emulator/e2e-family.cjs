@@ -1204,7 +1204,7 @@ function pragueMs(hhmm) {
         modules: ['habits', 'shopping', 'calendar'], healthConsent: {v: 1, at: ISO}, style: 'home', notifSettings: {eveningDigest: false}});
       const ctx = await browser.newContext({locale: 'cs-CZ', timezoneId: TZ, viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
       const nv = {uid: 'novy', name: 'Petr (nový)', ctx, errors: [], logs: [], blocked: []};
-      await ctx.route(url => !local.has(url.host), async route => {
+      const nvRoute = async route => {
         const u = new URL(route.request().url());
         if(u.host === APP_HOST) {
           let pth = decodeURIComponent(u.pathname); if(pth.endsWith('/')) pth += 'index.html';
@@ -1219,7 +1219,8 @@ function pragueMs(hhmm) {
         }
         if(u.host === FN_HOST) return handleFn(route);
         nv.blocked.push(u.hostname); return route.abort();
-      });
+      };
+      await ctx.route(url => !local.has(url.host), nvRoute);
       nv.page = await ctx.newPage();
       nv.page.on('console', m => { const t = m.text(); nv.logs.push(t); if(m.type() === 'error' || /permission|denied|insufficient/i.test(t)) nv.errors.push(t); });
       nv.page.on('pageerror', e => nv.errors.push('pageerror: ' + e.message));
@@ -1248,12 +1249,58 @@ function pragueMs(hhmm) {
       const sheet = await waitEv(nv, `document.getElementById('m-chal')?.classList.contains('open') && /Začínáte zítra/.test(document.getElementById('chal-body')?.textContent||'')`, 15000);
       check('Petr vidí detail výzvy „Začínáte zítra“', sheet, await nv.ev(`document.getElementById('chal-body')?.textContent||''`).catch(e => e.message));
       await shot(nv, 'vyzva-detail-prijemce');
+      // Oprava 5.29.2: součtová výzva od zítřka – v detailu „Začínáte zítra“, bez rychlých tlačítek a pole pro přidání
+      const SUMC = 'sumTmrwE2eTest000000';
+      await db.doc(`families/${inv.gid}/challenges/${SUMC}`).set({...chd, kind: 'sum', target: 500, unit: 'kliků', title: 'Kliky', emoji: '💪', p: {novy: {n: 0}}});
+      await waitEv(nv, `!!chFind(${J(inv.gid)}, ${J(SUMC)})`, 15000);
+      await nv.ev(`window.openChal(${J(inv.gid)}, ${J(SUMC)})`);
+      const sumSoon = await waitEv(nv, `/Začínáte zítra/.test(document.getElementById('chal-body')?.textContent||'') && !document.querySelector('#chal-body .ch-q, #chal-body #ch-add-n')`, 10000);
+      check('součtová výzva od zítřka: „Začínáte zítra“, bez +1/+5 a pole', sumSoon, await nv.ev(`document.getElementById('chal-body')?.innerHTML.slice(0, 400)||''`).catch(e => e.message));
+      check('součtová výzva od zítřka: chAdd nic nezapíše', await nv.ev(`(chAdd(${J(inv.gid)}, ${J(SUMC)}, 5), chPartN(chFind(${J(inv.gid)}, ${J(SUMC)}), chFind(${J(inv.gid)}, ${J(SUMC)}).p.novy))`) === 0);
+      await db.doc(`families/${inv.gid}/challenges/${SUMC}`).delete();
+      await waitEv(nv, `!chFind(${J(inv.gid)}, ${J(SUMC)})`, 10000); await sleep(1000);   // ať snapshot nepřijde během testu timeoutu
+      await nv.page.evaluate(() => { window.__toasts = []; const t = document.getElementById('toast');
+        if(t) new MutationObserver(() => { if(t.textContent) window.__toasts.push(t.textContent); }).observe(t, {childList: true, characterData: true, subtree: true}); });
+      // Oprava 5.29.2: první snapshot nedorazí do 10 s → „nepodařilo načíst“, ne „skončila“, a uživatel zůstane ve skupině
+      const lf = await nv.ev(`(() => { const g = ${J(inv.gid)}, s = chByGroup[g]; delete chByGroup[g]; window.__toasts.length = 0; chAfterInviteJoin(g, ${J(inv.cid)});
+        return new Promise(r => setTimeout(() => { chByGroup[g] = s; r({t: window.__toasts.slice(), inG: myGroupIds().includes(g)}); }, 10800)); })()`);
+      check('pozvánka do výzvy: timeout snapshotu → „Výzvu se nepodařilo načíst“, zůstává ve skupině', lf.inG && lf.t.some(x => /nepodařilo načíst/.test(x)) && !lf.t.some(x => /skončila/.test(x)), J(lf));
+      const gn = await nv.ev(`(() => { window.__toasts.length = 0; chAfterInviteJoin(${J(inv.gid)}, 'neexistujeE2e0000000'); return new Promise(r => setTimeout(() => r(window.__toasts.slice()), 300)); })()`);
+      check('pozvánka do výzvy: výzva neexistuje → „Výzva už skončila“', gn.some(x => /skončila/.test(x)), J(gn));
+      await nv.ev(`cm('m-chal')`).catch(() => {});
+      // Oprava 5.29.2: neplatné vp / vd v odkazu – landing (index.html i app.js) i dialog bez čísel a bez předlohy
+      check('pendingChParams: neplatná vp → x; neplatná vd u předlohy → x bez délky', await nv.ev(`JSON.stringify([pendingChParams(${J(inv.cid)}, 'hack', '7'), pendingChParams(${J(inv.cid)}, 'pushups', '99'), pendingChParams(${J(inv.cid)}, 'x', '3')])`)
+        === J([{vc: inv.cid, vp: 'x', vd: 7}, {vc: inv.cid, vp: 'x'}, {vc: inv.cid, vp: 'x'}]));
+      const ctx2 = await browser.newContext({locale: 'cs-CZ', timezoneId: TZ, viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
+      await ctx2.route(url => !local.has(url.host), nvRoute);
+      await ctx2.addInitScript(() => {
+        window.__lpTxt = [];
+        new MutationObserver(() => { const h = document.getElementById('lp-hero-t'), s = document.getElementById('lp-sub-t');
+          if(h && s) { const v = h.textContent + ' | ' + s.textContent; if(window.__lpTxt[window.__lpTxt.length - 1] !== v) window.__lpTxt.push(v); } })
+          .observe(document, {subtree: true, childList: true, characterData: true});
+      });
+      for(const [vp, vd] of [['pushups', '99'], ['hack', '14'], ['pushups', '']]) {
+        const pg = await ctx2.newPage();
+        const bad = `http://${APP_HOST}/?join=${inv.gid}&od=Adam&vc=${inv.cid}&vp=${vp}` + (vd ? `&vd=${vd}` : '');
+        await pg.goto(bad);
+        await pg.waitForFunction(() => typeof window.__ev === 'function', null, {timeout: 30000});
+        await sleep(800);
+        const tx = (await pg.evaluate(() => window.__lpTxt.slice())).filter(x => /vyzývá|výzv/.test(x));   // bez výchozího landingu
+        const last = tx[tx.length - 1] || '';
+        const okDays = vd === '14' ? /na 14 dní/.test(last) : !/\d/.test(last);
+        check(`landing s vp=${vp}, vd=${vd || '-'}: obecná výzva „Adam tě vyzývá na společnou výzvu“, ${vd === '14' ? '14 dní' : 'bez čísel'}, boot = appka`,
+          /Adam tě vyzývá na společnou výzvu/.test(last) && okDays && !/kliků|500|💪/.test(tx.join(' ')) && new Set(tx.map(x => x.replace(/\s+/g, ' '))).size === 1, J(tx));
+        await pg.close();
+      }
+      await ctx2.close();
       const pp = (await db.doc('users/novy/profile/main').get()).data();
       check('skupina výzvy je u Petra hlavní (neměl žádnou)', pp.familyId === inv.gid, J(pp.familyId));
       // claimReferral (initApp + 4 s): Adamovi se připíše pozvání, odznak a barva (profile.amb), lp_ref u Petra pryč
       const cl = await waitFor(async () => (await db.doc('referrals/novy').get()).data()?.by === 'adam', 20000);
       const rn = (await db.doc('referrals/novy').get()).data(), ra = (await db.doc('referrals/adam').get()).data();
-      check('claimReferral: Petr připsaný Adamovi (via ch, sweets, s odměnou), Adam n = 1', cl && rn.via === 'ch' && rn.pre === 'sweets' && rn.rewarded === true && ra?.n === 1, J({rn, ra}));
+      check('claimReferral: Petr připsaný Adamovi (via ch, s odměnou, bez předlohy u účtu), Adam n = 1', cl && rn.via === 'ch' && !('pre' in rn) && !('pre' in (ra || {})) && rn.rewarded === true && ra?.n === 1, J({rn, ra}));
+      const sr = (await db.collection('config/stats_ref/days').get()).docs.map(d => d.data());
+      check('předloha jen v anonymním denním počtu (config/stats_ref, sweets ≥ 1)', sr.some(x => x.pre?.sweets >= 1), J(sr));
       const amb = (await db.doc('users/adam/profile/main').get()).data()?.amb;
       check('Adam: profile.amb.n = 1 (odznak Ambasador, fialová barva)', amb?.n === 1, J(amb));
       check('Petr: lp_ref po připsání smazaný', await waitEv(nv, `localStorage.getItem('lp_ref')===null`, 5000));

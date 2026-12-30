@@ -31,7 +31,7 @@ function setup({users = {}, prof = {}} = {}) {
     sendPushToUser: async (uid, p, t, b, tag, o) => { pushes.push({uid, t, b, tag, o}); return {sent: 1}; },
   };
   const names = Object.keys(env);
-  const X = new Function(...names, block + '\nreturn {refMine, refClaim, refPush, refDeleteFor};')(...names.map(n => env[n]));
+  const X = new Function(...names, block + '\nreturn {refMine, refClaim, refPush, refDeleteFor, refStatsDay};')(...names.map(n => env[n]));
   for (const [uid, p] of Object.entries(prof)) db.poloz(`users/${uid}/profile/main`, p);
   return {db, X, pushes};
 }
@@ -46,7 +46,9 @@ test('claimReferral: nový účet se připíše, zvoucí n=1, odznak oběma, jed
   const r = await X.refClaim('petr', tok(), {code: code.toLowerCase(), via: 'ch', pre: 'sweets'}, NOW);
   assert.strictEqual(r.st, 'ok');
   const me = db.dej('referrals/petr'), own = db.dej('referrals/adam');
-  assert.strictEqual(me.by, 'adam'); assert.strictEqual(me.via, 'ch'); assert.strictEqual(me.pre, 'sweets'); assert.strictEqual(me.rewarded, true);
+  assert.strictEqual(me.by, 'adam'); assert.strictEqual(me.via, 'ch'); assert.strictEqual(me.rewarded, true);
+  assert.ok(!('pre' in me) && !('pre' in db.dej('referrals/adam')), 'předloha se k účtům neukládá');
+  assert.deepStrictEqual(db.dej('config/stats_ref/days/2026-12-30'), {pre: {sweets: 1}}, 'jen anonymní počet za den');
   assert.strictEqual(own.n, 1); assert.strictEqual(own.nMonth, 1); assert.strictEqual(own.monthKey, '2026-12');
   assert.strictEqual(db.dej('users/adam/profile/main').amb.n, 1);
   assert.strictEqual(db.dej('users/petr/profile/main').amb.n, 0);
@@ -95,7 +97,7 @@ test('claimReferral: limit 20 za měsíc, 21. se uloží bez odměny a bez pushe
   assert.strictEqual(db.dej('referrals/adam').n, 20);
   assert.strictEqual(db.dej('referrals/u20').rewarded, false);
   assert.strictEqual(db.dej('referrals/u20').by, 'adam');
-  assert.strictEqual(pushes.length, 20);
+  assert.strictEqual(pushes.length, 1, 'push nejvýš 1× denně');
   // Nový měsíc (Praha): limit znovu od nuly, celkový počet pokračuje
   const r2 = await X.refClaim('u21', tok(), {code}, Date.parse('2027-01-02T12:00:00Z'));
   assert.strictEqual(r2.st, 'ok');
@@ -124,4 +126,30 @@ test('smazání účtu: můj záznam a kód pryč, u pozvaných jen „by“', a
   assert.strictEqual(db.dej('refCodes/' + code), undefined);
   const p = db.dej('referrals/petr');
   assert.strictEqual(p.by, undefined); assert.strictEqual(p.via, 'app');
+});
+
+test('push zvoucímu nejvýš 1× denně (Praha), další den znovu', async () => {
+  const users = {adam: NOW - 90 * DAY, a: NOW - DAY, b: NOW - DAY, c: NOW - DAY};
+  const {X, pushes, db} = setup({users, prof: {adam: TOKENS}});
+  const code = (await X.refMine('adam')).code;
+  await X.refClaim('a', tok(), {code}, NOW);
+  await X.refClaim('b', tok(), {code}, NOW + 3600000);
+  assert.strictEqual(pushes.length, 1);
+  assert.strictEqual(db.dej('referrals/adam').n, 2, 'počet se přičte i bez pushe');
+  await X.refClaim('c', tok(), {code}, NOW + DAY);
+  assert.strictEqual(pushes.length, 2, 'další den nový push');
+});
+
+test('statistika za den: počty podle cesty a předlohy, bez předlohy u účtů', async () => {
+  const users = {adam: NOW - 90 * DAY, a: NOW - DAY, b: NOW - DAY, c: NOW - DAY};
+  const {X, db} = setup({users});
+  const code = (await X.refMine('adam')).code;
+  await X.refClaim('a', tok(), {code, via: 'ch', pre: 'alcohol'}, NOW);
+  await X.refClaim('b', tok(), {code, via: 'ch', pre: 'alcohol'}, NOW);
+  await X.refClaim('c', tok(), {code, via: 'grp', pre: '<x>'}, NOW);
+  for (const u of ['a', 'b', 'c']) assert.ok(!('pre' in db.dej('referrals/' + u)));
+  const from = Date.parse('2026-12-29T23:00:00Z');
+  const s = await X.refStatsDay(from, from + DAY);
+  assert.deepStrictEqual(s.refPre1d, {alcohol: 2});
+  assert.strictEqual(s.refCh1d, 2); assert.strictEqual(s.refGrp1d, 1);
 });
