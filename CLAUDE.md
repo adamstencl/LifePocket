@@ -35,7 +35,7 @@ Stručně, česky, na konci úkolu: hotovo / běží / čeká na uživatele. Ot�
 ## Propagace a první dojem
 První dojem je jen jeden, proto u každé propagace (příspěvek, leták, web, oznámení) napřed dodej hotovou, otestovanou podobu a pak ji vysvětli. Uživatel nemá objevovat dobré postupy sám u konkurence.
 - Formát „Hledám testery“, ne reklama. Výzva k jednoduché odpovědi v komentáři („Mám zájem“). Odkaz do zprávy, ne do příspěvku (Facebook omezuje dosah příspěvků s odkazem).
-- Začni konkrétní bolestí rodiny („kdo vyzvedne?“, nákup ztracený ve WhatsAppu), ne seznamem funkcí. Osobní tón, skutečné snímky appky místo grafiky.
+- Prodáváme vyřešený problém a to, co z toho čtenář (tester) má, ne aplikaci a její funkce. Každý řádek má popsat výsledek pro něj („už nepřemýšlíš, co koupit“), ne funkci („společný nákup“). Začni konkrétní bolestí rodiny („kdo vyzvedne?“, nákup ztracený ve WhatsAppu). Osobní tón, skutečné snímky appky místo grafiky.
 - Několik verzí podle publika (rodiny, maminky, kamarádi a výzvy) a tipy ke zveřejnění: pravidla skupiny, odpovídat na komentáře, měnit první větu.
 - Jen pravdivá tvrzení o datech a soukromí. Neověřené věci (region databáze, šifrování) nepiš.
 - Sám od sebe upozorni, když vidíš lepší cestu (načasování, osobní pozvánky, výzvy), i když se uživatel neptá.
