@@ -189,3 +189,28 @@ test('claimReferral: nový účet připíše zvoucímu, druhý pokus ne; starý 
   assert.doesNotMatch(JSON.stringify(pushes[0].data), /Petr|petr/);
   assert.equal(byUser('jana').length, 0);
 });
+
+test('upozornění pro správce: dotaz hned + denní souhrn jen adminovi, bez textu zprávy; druhý běh nic', async () => {
+  // Účet s heslem (provider password); bez poskytovatele by šlo o anonymní účet, ten se nepočítá
+  await getAuth().deleteUser('novy').catch(() => {});
+  await getAuth().createUser({uid: 'novy', email: 'novy@example.test', password: 'heslo-jen-emulator'});
+  await db.doc('config/admins').set({uids: ['adam']});
+  // hour 0 = souhrn hned v tomto běhu; kurzor dotazů 1 h zpět
+  await db.doc('config/adminDigest').set({hour: 0, fbAt: NOW - 3600e3, lastAt: NOW - 864e5});
+  await db.doc('users/jana/feedback/m1').set({createdAt: Timestamp.fromMillis(NOW - 5 * 60000), v: '5.29.5', msg: 'Ahoj od Jany'});
+  await runCron();
+  const fb = find('adam', 'adm-fb'), dg = find('adam', 'adm-digest');
+  assert.ok(fb, 'okamžitý push');
+  assert.equal(fb.webpush.notification.tag, 'adm-fb');
+  assert.equal(fb.data.open, 'adm'); assert.equal(fb.data.id, 'fb');
+  assert.equal(fb.data.body, '1 nový dotaz');
+  assert.ok(dg, 'denní souhrn');
+  assert.equal(dg.webpush.notification.tag, 'adm-digest');
+  assert.match(dg.data.body, /nov\S* uživatel/);
+  assert.match(dg.data.body, /1 nový dotaz/);
+  for(const m of [fb, dg]) assert.doesNotMatch(JSON.stringify(m.data) + JSON.stringify(m.webpush.notification), /Ahoj|Jan|novy@|example/);
+  assert.ok(!tags('jana').some(t => t.startsWith('adm-')) && !tags('kuba').some(t => t.startsWith('adm-')), 'ne-admini nic');
+  const n = sent.length;
+  await runCron();
+  assert.ok(!sent.slice(n).some(m => m.data.tag.startsWith('adm-')), 'druhý běh nic');
+});

@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.29.4';
+const APP_VERSION = '5.29.5';
 const CHANGELOG = [
+  { v:'5.29.5', items:[
+    '🔧 Drobná vylepšení na pozadí aplikace'
+  ], en:[
+    '🔧 Small behind-the-scenes improvements'
+  ]},
   { v:'5.29.4', items:[
     '💛 V Nastavení nahoře je nové tlačítko Podpořit: jedním klepnutím se dostaneš k dobrovolnému příspěvku',
     '🏦 Česká QR platba v sekci Podpořit už neukazuje přepočet na sats, ten zůstává jen u Lightning'
@@ -17969,6 +17974,25 @@ window.admOvOpen = () => {
   if(!_admOv.data) admOvLoad();
   admRecheck();
 };
+// Z notifikace (5.29.5): ověření správce může ještě běžet → počkat nejvýš ~6 s
+async function admOpenFromNotif(tab) {
+  await pcCheckAdmin();
+  for(let i = 0; i < 12 && !_isAppAdmin && CU; i++) await new Promise(r => setTimeout(r, 500));
+  if(!_isAppAdmin) return;
+  window.admOvOpen();
+  window.admOvTab(tab);
+}
+// Upozornění pro správce (5.29.5): profile.adminFbNow (dotazy hned) a profile.adminDigest (denní souhrn), výchozí zapnuto
+window.admNotifSet = (key, val) => {
+  if(!CU || !prof || !['adminFbNow','adminDigest'].includes(key) || typeof val !== 'boolean') return;
+  prof[key] = val;
+  setDoc(doc(db,'users',CU.uid,'profile','main'), {[key]: val}, {merge:true}).catch(e => toast('❌ ' + userErr(e)));
+  toast(t('gn.saved'));
+};
+function admNotifHTML() {
+  const row = (key, lbl) => `<label class="gn-check"><input type="checkbox"${prof?.[key] !== false ? ' checked' : ''} data-a0="${key}" onchange="admNotifSet(this.dataset.a0,this.checked)"><span>${tH(lbl)}</span></label>`;
+  return `<div class="ch-h">🔔 ${tH('adm.ov.notif')}</div>${row('adminFbNow','adm.ov.notifFb')}${row('adminDigest','adm.ov.notifDg')}<p class="ch-note">${tH('adm.ov.notifHint')}</p>`;
+}
 window.admOvLoad = async () => {
   const A = _admOv, uid = CU?.uid;
   if(!A || A.busy || !uid) return;
@@ -18006,7 +18030,7 @@ function admOvStatsHTML(D) {
   const S = D.summary || {}, st = Array.isArray(D.stats) ? D.stats : [], last = st[st.length - 1];
   const tile = (lbl, val, sub) => `<div class="admov-tile"><div class="admov-v">${esc(val)}</div><div class="admov-l">${esc(lbl)}</div>${sub ? `<div class="admov-l">${esc(sub)}</div>` : ''}</div>`;
   const pc = S.pc ? (fmtNum(S.pc.n) + (S.pc.active ? '' : ' (' + t('adm.ov.pcHidden') + ')')) : t('adm.ov.none');
-  let h = `<div class="admov-tiles">${tile(t('adm.ov.users'), admOvNum(S.users))}${tile(t('adm.ov.families'), admOvNum(S.families))}${tile(t('adm.ov.pc'), pc, S.pc?.title || '')}</div>`;
+  let h = admNotifHTML() + `<div class="admov-tiles">${tile(t('adm.ov.users'), admOvNum(S.users))}${tile(t('adm.ov.families'), admOvNum(S.families))}${tile(t('adm.ov.pc'), pc, S.pc?.title || '')}</div>`;
   if(!last) return h + `<p class="ch-note">${tH('adm.ov.noStats')}</p>`;
   h += `<p class="ch-note">${esc(t('adm.ov.lastDay', {date: fmtDate(last.date, 'dmy')}))}</p>
     <div class="admov-tiles">${ADM_OV_TILES.map(k => tile(t('adm.ov.s.' + k), admOvNum(last[k]))).join('')}</div>`;
@@ -19667,7 +19691,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 
 // Odkaz z notifikace návyku / kalendáře: nové okno (?open=habit&id=…, ?open=habits, ?open=cal) nebo zpráva OPEN_TARGET od SW
 let _pendingOpen = null;
-const OPEN_TARGETS = ['habit', 'habits', 'cal', 'water', 'pc', 'pets', 'mealplan', 'tasks', 'goal', 'ask', 'amb'];
+const OPEN_TARGETS = ['habit', 'habits', 'cal', 'water', 'pc', 'pets', 'mealplan', 'tasks', 'goal', 'ask', 'amb', 'adm'];
 function okNotifHabitId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
 function captureOpenTargetLink() {
   try {
@@ -19703,6 +19727,8 @@ async function consumePendingOpen() {
     // Tipy (5.29.2): dotaz po 10 dnech → karta na Domů; odměna za pozvání → Nastavení → Vzhled (barva)
     if(p.open === 'ask') { _askForce = true; window.sp('dashboard'); return; }
     if(p.open === 'amb') { window.setJump('set-sec-look'); setTimeout(() => document.getElementById('set-acc-t')?.scrollIntoView({block: 'center'}), 250); return; }
+    // Upozornění pro správce (5.29.5) → Nastavení a přehled pro správce (zprávy / statistiky); ne-admin jen Nastavení
+    if(p.open === 'adm') { window.sp('settings'); await admOpenFromNotif(p.id === 'fb' ? 'fb' : 'stats'); return; }
     // Připomínka plánování jídelníčku (5.00) → Jídelníček, záložka Plán týdne
     if(p.open === 'mealplan') { try { localStorage.setItem('lp_meal_tab', 'plan'); } catch(e) {} window.sp('mealplan'); return; }
     // Mazlíček (4.94): péče / granule z ranního upozornění (i při vypnutém modulu – data se dotáhnou)

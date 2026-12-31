@@ -223,6 +223,8 @@ class Query {
   startAfter(...h) { return this._kurzor('startAfter', h); }
   startAt(...h) { return this._kurzor('startAt', h); }
   count() { const q = this; return {get: async () => { const s = await q.get(); return {data: () => ({count: s.size})}; }}; }
+  // Projekce polí se nesimuluje (vrací celé dokumenty); stačí pro kód, který čte jen vybraná pole
+  select() { return this._dalsi({}); }
 
   _overSemantiku() {
     const nerovnosti = [...new Set(this._s.filtry.filter((f) => NEROVNOSTI.has(f.op)).map((f) => f.pole))];
@@ -236,7 +238,8 @@ class Query {
     const pref = `${this.path}/`;
     let docs = [];
     for (const [p, d] of this._db._docs) {
-      if (!p.startsWith(pref) || p.slice(pref.length).includes('/')) continue;
+      if (this._s.skupina) { const c = p.split('/'); if (c.length < 2 || c[c.length - 2] !== this._s.skupina) continue; }
+      else if (!p.startsWith(pref) || p.slice(pref.length).includes('/')) continue;
       docs.push(new DocSnapshot(new DocRef(this._db, p), d.data));
     }
     const sedi = (s, f) => {
@@ -373,6 +376,8 @@ class FakeFirestore {
   }
   doc(path) { return new DocRef(this, path); }
   collection(path) { return new Query(this, path); }
+  // Skupina kolekcí: všechny kolekce s tímto ID v libovolné hloubce
+  collectionGroup(id) { return new Query(this, id, {skupina: id}); }
   batch() { return new WriteBatch(this); }
   bulkWriter() { throw chyba('unimplemented', 'bulkWriter falešná Firestore neumí'); }
 

@@ -2809,6 +2809,10 @@ exports.sendScheduledNotifications = onSchedule(
       .filter(({u, sz}) => !snzHandled.has(sz.ref.path) && (!snzUsers.has(u) || snzNoProfile.has(u) || runDate.getTime() - sz.dueAt > SNZ_STALE)).map(({sz}) => sz);
     await Promise.allSettled(snzLeft.map(sz => sz.ref.delete()));
 
+    // Upozornění pro správce (5.29.5): nové dotazy hned, denní souhrn od 20 h (jen při změnách)
+    try { sentTotal += await adminNotifyRun(runDate); }
+    catch(e) { console.error('[LP] adminNotify:', e.code || e.message); }
+
     console.log(`[LP] Cron hotovo, odesláno ${sentTotal} notifikací`);
   }
 );
@@ -3931,6 +3935,8 @@ async function assertAppAdmin(request) {
 
 exports.adminOverview = onCall({cors: true, region: 'europe-west1', maxInstances: 2, timeoutSeconds: 60}, async (request) => {
   await assertAppAdmin(request);
+  // 5.29.5: otevření přehledu = dotazy přečtené (počet v dalším pushi začne znovu)
+  try { await admFbSeen(request.auth.uid); } catch (e) { console.error('[LP] adminOverview seen:', e.code || e.message); }
   const out = {stats: [], errors: [], errorsIndex: true, feedback: [], feedbackIndex: true, summary: {}, survey: null, at: Date.now()};
   const part = async (name, fn) => { try { await fn(); } catch (e) { console.error(`[LP] adminOverview ${name}:`, e.code || e.message); } };
 
@@ -4011,6 +4017,188 @@ exports.adminFeedback = onCall({cors: true, region: 'europe-west1', maxInstances
     .filter(u => typeof u === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length <= 300000).slice(0, 3);
   return {id: path, msg: admStr(x.msg, 2000), v: admStr(x.v, 12), ts: toMillis(x.createdAt), u: admUid(s.ref), images};
 });
+
+// ── Upozornění pro správce (5.29.5) ──
+// Běží uvnitř cronu sendScheduledNotifications (žádný další Scheduler job ani trigger), stav v config/adminDigest
+// (config/** je pro klienty zavřené). V pushi ani v logu nejsou jména, e-maily, uid ani texty zpráv, jen počty.
+// Příjemci: config/admins.uids (nejvýš ADM_DG_ADMINS) s push tokenem.
+// a) Dotazy hned (profile.adminFbNow !== false): nové users/*/feedback od kurzoru fbAt (1 dotaz za běh = nejvýš
+//    1 push za 5 min). Nepřečtené se sčítají v fb.{uid} {m, v, due}, push má stejný tag (přepíše předchozí) a celkový
+//    počet; otevření přehledu (adminOverview) počty vynuluje. V nočním klidu admina (groupNotif.quiet, výchozí 22–07)
+//    se push odloží a ráno přijde souhrnně.
+// b) Denní souhrn (profile.adminDigest !== false): jednou denně od config/adminDigest.hour (výchozí 20 h Praha) co
+//    přibylo od posledního souhrnu (lastAt, okno nejvýš 7 dní): registrace z Firebase Auth (creationTime, bez anonymních;
+//    Firestore se nečte), zprávy a dotazník z feedback.createdAt, unikátní chyby z errorLogs.ts (indexy collection group
+//    existují), přijaté pozvánky z referrals.claimedAt (count()). Všechno 0 = žádný push.
+const ADM_DG_HOUR = 20, ADM_DG_MAX_WIN = 7 * 86400000, ADM_DG_ADMINS = 10, ADM_DG_TAG = 'adm-digest', ADM_FB_TAG = 'adm-fb';
+const ADM_DG_FB_MAX = 300, ADM_DG_ERR_MAX = 500, ADM_DG_AUTH_PAGES = 20, ADM_FB_PAGE = 50, ADM_FB_LAG = 10000;
+const ADM_DG_KEYS = ['users', 'msgs', 'svy', 'errs', 'refs'];
+const ADM_DG_DOC = 'config/adminDigest';
+const ADM_UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const admN = v => Number.isInteger(v) && v > 0 ? Math.min(v, 9999) : 0;
+
+// Text: nenulové části v pevném pořadí, oddělené „ · “; prázdný řetězec = nic se neposílá
+function admDigestBody(L, c) {
+  return ADM_DG_KEYS.filter(k => Number.isInteger(c && c[k]) && c[k] > 0).map(k => tS(L, 'adm.dg.' + k, {n: c[k]})).join(' · ');
+}
+
+// Admini s profilem a push tokenem (pole flag = false v profilu je vypne)
+async function admRecipients(flag) {
+  const as = await db.doc('config/admins').get();
+  const raw = as.exists ? (as.data() || {}).uids : null;
+  const uids = [...new Set(Array.isArray(raw) ? raw.filter(u => typeof u === 'string' && ADM_UID_RE.test(u)) : [])].slice(0, ADM_DG_ADMINS);
+  const ps = await Promise.all(uids.map(async uid => {
+    const p = await db.doc(`users/${uid}/profile/main`).get();
+    return p.exists ? {uid, prof: p.data() || {}} : null;
+  }));
+  return ps.filter(x => x && x.prof[flag] !== false && collectTokens(x.prof).length);
+}
+
+// a) Dotazy hned. st = data config/adminDigest (čte cron jednou za běh). Vrací počet zařízení.
+async function adminFbRun(runDate, st) {
+  const nowMs = runDate.getTime(), upper = nowMs - ADM_FB_LAG;
+  const ref = db.doc(ADM_DG_DOC);
+  const fbAt = Number(st.fbAt);
+  // První běh: kurzor od teď (staré zprávy se neohlásí)
+  if (!(Number.isFinite(fbAt) && fbAt > 0)) { await ref.set({fbAt: upper}, {merge: true}); return 0; }
+  const fb = st.fb && typeof st.fb === 'object' ? st.fb : {};
+  const anyDue = Object.values(fb).some(x => x && x.due === true);
+  const from = Math.max(fbAt, nowMs - ADM_DG_MAX_WIN);
+  const s = from < upper ? await db.collectionGroup('feedback').where('createdAt', '>', Timestamp.fromMillis(from))
+    .where('createdAt', '<=', Timestamp.fromMillis(upper)).orderBy('createdAt').select('createdAt').limit(ADM_FB_PAGE).get() : {docs: []};
+  if (!s.docs.length && !anyDue) return 0;   // běžný případ: 1 čtení kurzoru + 1 prázdný dotaz
+  let m = 0, v = 0, newAt = fbAt;
+  for (const d of s.docs) {
+    if (d.id === 'survey7') v++; else m++;
+    const t = toMillis(d.get('createdAt'));
+    if (t !== null && t > newAt) newAt = t;
+  }
+  // Plná stránka: zbytek v dalším běhu (od poslední načtené); jinak až do upper
+  if (s.docs.length < ADM_FB_PAGE) newAt = Math.max(newAt, upper);
+  const patch = {fbAt: newAt, fb: {}};
+  let sent = 0;
+  const rcp = await admRecipients('adminFbNow');
+  // Vypnutý / odebraný správce: odložený push zahodit (jinak by každý běh četl profily kvůli due)
+  for (const [uid, x] of Object.entries(fb)) if (x && x.due === true && !rcp.some(r => r.uid === uid)) patch.fb[uid] = {m: 0, v: 0, due: false};
+  for (const {uid, prof} of rcp) {
+    const cur = fb[uid] && typeof fb[uid] === 'object' ? fb[uid] : {};
+    const x = {m: admN(cur.m) + m, v: admN(cur.v) + v, due: cur.due === true || m + v > 0};
+    if (x.due) {
+      const zn = zoneNow(normTz(prof.tz), runDate);
+      if (!inQuiet(zn.h, zn.m, groupNotifPrefs(prof).quiet)) {
+        const L = normLang(prof.lang);
+        try {
+          const r = await sendPushToUser(uid, prof, tS(L, 'adm.fb.t'), admDigestBody(L, {msgs: x.m, svy: x.v}), ADM_FB_TAG,
+            {data: {tag: ADM_FB_TAG, open: 'adm', id: 'fb'}, ttl: 86400});
+          sent += r.sent;
+        } catch (e) { console.error('[LP] adminFb push:', e.code || e.message); }
+        x.due = false;   // i při chybě: další push až s novou zprávou (žádné opakování každých 5 min)
+      }
+    }
+    patch.fb[uid] = x;
+  }
+  // Noční klid bez nových zpráv: nic se nezměnilo, nezapisovat (běh každých 5 min)
+  const changed = s.docs.length || Object.keys(patch.fb).some(u => !fb[u] || fb[u].due !== patch.fb[u].due);
+  if (changed) await ref.set(patch, {merge: true});
+  if (s.docs.length || sent) console.log(`[LP] adminFb: nové ${m}+${v}, zařízení ${sent}`);
+  return sent;
+}
+
+// b) Okno denního souhrnu: v transakci zabere dnešek (souběh dvou běhů = jeden souhrn). null = ještě není čas.
+async function admDigestClaim(nowMs, pz) {
+  return db.runTransaction(async (tx) => {
+    const ref = db.doc(ADM_DG_DOC);
+    const s = await tx.get(ref);
+    const d = s.exists ? (s.data() || {}) : {};
+    const hour = Number.isInteger(d.hour) && d.hour >= 0 && d.hour <= 23 ? d.hour : ADM_DG_HOUR;
+    if (d.day === pz.today || pz.h < hour) return null;
+    const last = Number(d.lastAt);
+    const fromMs = Number.isFinite(last) && last > 0 ? Math.min(nowMs, Math.max(last, nowMs - ADM_DG_MAX_WIN)) : nowMs - 86400000;
+    tx.set(ref, {day: pz.today, lastAt: nowMs, prevAt: fromMs}, {merge: true});
+    return {fromMs};
+  });
+}
+
+// Počty za (fromMs, toMs]; část, která selže, je null (v textu se vynechá)
+async function admDigestCounts(fromMs, toMs) {
+  const c = {users: null, msgs: null, svy: null, errs: null, refs: null};
+  const part = async (name, fn) => { try { await fn(); } catch (e) { console.error(`[LP] adminDigest ${name}:`, e.code || e.message); } };
+  await Promise.all([
+    part('auth', async () => {
+      let n = 0, pageToken, pages = 0;
+      do {
+        const page = await getAuth().listUsers(1000, pageToken);
+        for (const u of page.users) {
+          if (!u || !Array.isArray(u.providerData) || !u.providerData.length) continue; // anonymní účet
+          const t = toMillis(u.metadata && u.metadata.creationTime);
+          if (t !== null && t > fromMs && t <= toMs) n++;
+        }
+        pageToken = page.pageToken;
+      } while (pageToken && ++pages < ADM_DG_AUTH_PAGES);
+      c.users = n;
+    }),
+    part('feedback', async () => {
+      const s = await db.collectionGroup('feedback').where('createdAt', '>', Timestamp.fromMillis(fromMs))
+        .where('createdAt', '<=', Timestamp.fromMillis(toMs)).select('createdAt').limit(ADM_DG_FB_MAX).get();
+      let m = 0, v = 0;
+      for (const d of s.docs) { if (d.id === 'survey7') v++; else m++; }
+      c.msgs = m; c.svy = v;
+    }),
+    part('errors', async () => {
+      const s = await db.collectionGroup('errorLogs').where('ts', '>', new Date(fromMs).toISOString())
+        .where('ts', '<=', new Date(toMs).toISOString()).select('msg', 'src').limit(ADM_DG_ERR_MAX).get();
+      const u = new Set();
+      for (const d of s.docs) { const x = d.data() || {}; u.add(admStr(x.msg, 300) + '|' + admStr(x.src, 80)); }
+      c.errs = u.size;
+    }),
+    part('referrals', async () => {
+      const a = await db.collection('referrals').where('claimedAt', '>', Timestamp.fromMillis(fromMs))
+        .where('claimedAt', '<=', Timestamp.fromMillis(toMs)).count().get();
+      c.refs = a.data().count;
+    }),
+  ]);
+  return c;
+}
+
+async function adminDigestRun(runDate, st) {
+  const pz = zoneNow(DEF_TZ, runDate);
+  const hour = Number.isInteger(st.hour) && st.hour >= 0 && st.hour <= 23 ? st.hour : ADM_DG_HOUR;
+  if (st.day === pz.today || pz.h < hour) return 0;   // levná předkontrola bez transakce
+  const nowMs = runDate.getTime();
+  const w = await admDigestClaim(nowMs, pz);
+  if (!w) return 0;
+  const profs = await admRecipients('adminDigest');
+  if (!profs.length) { console.log('[LP] adminDigest: žádný příjemce'); return 0; }
+  const c = await admDigestCounts(w.fromMs, nowMs);
+  if (!admDigestBody('cs', c)) { console.log('[LP] adminDigest: bez změn'); return 0; }
+  let sent = 0;
+  for (const {uid, prof} of profs) {
+    const L = normLang(prof.lang);
+    try {
+      const r = await sendPushToUser(uid, prof, tS(L, 'adm.dg.t'), admDigestBody(L, c), ADM_DG_TAG,
+        {data: {tag: ADM_DG_TAG, open: 'adm', id: 'stats'}, ttl: 86400});
+      sent += r.sent;
+    } catch (e) { console.error('[LP] adminDigest push:', e.code || e.message); }
+  }
+  console.log(`[LP] adminDigest: ${ADM_DG_KEYS.map(k => k + '=' + c[k]).join(' ')}, zařízení ${sent}`);
+  return sent;
+}
+
+// Volá cron po zpracování uživatelů: 1 čtení stavu za běh; chyba jedné části neshodí druhou ani cron
+async function adminNotifyRun(runDate) {
+  const s = await db.doc(ADM_DG_DOC).get();
+  const st = s.exists ? (s.data() || {}) : {};
+  let sent = 0;
+  try { sent += await adminFbRun(runDate, st); } catch (e) { console.error('[LP] adminFb:', e.code || e.message); }
+  try { sent += await adminDigestRun(runDate, st); } catch (e) { console.error('[LP] adminDigest:', e.code || e.message); }
+  return sent;
+}
+
+// Otevření přehledu: nepřečtené dotazy správce na nulu (další push začne od 1)
+async function admFbSeen(uid) {
+  await db.doc(ADM_DG_DOC).set({fb: {[uid]: {m: 0, v: 0, due: false}}}, {merge: true});
+}
+// ── konec: upozornění pro správce ──
 
 // ── Propojený kalendář (5.21): tajný odkaz iCal → události, jen čtení ──
 // Adresa je v users/{uid}/private/ical {url, addedAt, shareGroups?} (čte a píše jen vlastník, server přes admin SDK).

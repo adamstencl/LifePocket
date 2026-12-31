@@ -204,6 +204,14 @@ const cs = {
   'err.ref': 'Odkaz se teď nepodařilo připravit. Zkus to za chvíli.',
   'err.refVerify': 'Nejdřív ověř e-mail, pak se pozvání připíše.',
   // Pozvánky (5.29): push zvoucímu, bez jména pozvaného
+  // Upozornění pro správce (5.29.5): jen počty, nikdy jména ani texty
+  'adm.dg.t': '📊 LifePocket dnes',
+  'adm.fb.t': '💬 Nový dotaz v LifePocket',
+  'adm.dg.users': {one: '{n} nový uživatel', few: '{n} noví uživatelé', other: '{n} nových uživatelů'},
+  'adm.dg.msgs': {one: '{n} nový dotaz', few: '{n} nové dotazy', other: '{n} nových dotazů'},
+  'adm.dg.svy': {one: '{n} odpověď v dotazníku', few: '{n} odpovědi v dotazníku', other: '{n} odpovědí v dotazníku'},
+  'adm.dg.errs': {one: '{n} nová chyba', few: '{n} nové chyby', other: '{n} nových chyb'},
+  'adm.dg.refs': {one: '{n} přijatá pozvánka', few: '{n} přijaté pozvánky', other: '{n} přijatých pozvánek'},
   'ref.push.t': '🎉 Někdo se přidal přes tvou pozvánku',
   'ref.push.b': 'Máš odznak Ambasador a nový vzhled!',
   // Tipy a novinky (5.29.2): dotaz po 10 dnech
@@ -440,6 +448,14 @@ const en = {
   'err.admOnly': 'App admins only.',
   'err.ref': 'The link could not be prepared right now. Try again in a moment.',
   'err.refVerify': 'Verify your e-mail first, then the invite will count.',
+  // Admin notifications (5.29.5): counts only, never names or texts
+  'adm.dg.t': '📊 LifePocket today',
+  'adm.fb.t': '💬 New message in LifePocket',
+  'adm.dg.users': {one: '{n} new user', other: '{n} new users'},
+  'adm.dg.msgs': {one: '{n} new message', other: '{n} new messages'},
+  'adm.dg.svy': {one: '{n} survey answer', other: '{n} survey answers'},
+  'adm.dg.errs': {one: '{n} new error', other: '{n} new errors'},
+  'adm.dg.refs': {one: '{n} accepted invite', other: '{n} accepted invites'},
   'ref.push.t': '🎉 Someone joined through your invite',
   'ref.push.b': 'You got the Ambassador badge and a new look!',
   'tips.ask10.t': '😊 How do you like LifePocket so far?',
