@@ -69,8 +69,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.29.3';
+const APP_VERSION = '5.29.4';
 const CHANGELOG = [
+  { v:'5.29.4', items:[
+    '💛 V Nastavení nahoře je nové tlačítko Podpořit: jedním klepnutím se dostaneš k dobrovolnému příspěvku',
+    '🏦 Česká QR platba v sekci Podpořit už neukazuje přepočet na sats, ten zůstává jen u Lightning'
+  ], en:[
+    '💛 New Support button at the top of Settings: one tap takes you to the voluntary contribution',
+    '🏦 The Czech QR payment in Support no longer shows a sats conversion, it stays only with Lightning'
+  ]},
   { v:'5.29.3', items:[
     '🔧 Opraveno: návyk označený jako nesplněný se na Domů už neukazuje k zaškrtnutí'
   ], en:[
@@ -8246,7 +8253,7 @@ window.setStyle = id => applyStyle(id);
 // v Čistém schová; známé emoji nahradí čárová ikona (span.lp-tic.lpc). Překlady se nemění; obsah vykreslený později hlídá
 // MutationObserver (jen v Čistém, jen přidané uzly). Samotné emoji (výběr emoji, nálady, ikona návyku) zůstává, kromě TEM_ONLY.
 // tlačítka jen vyjmenovaná (jinde v tlačítku může být obsah uživatele, třeba název návyku nebo receptu)
-const TEM_SEL = '.lp-es-more,.ptitle,.dw-title,.setsec-t,.setgrp-s>span:first-child,.set-jump-b,.wt-rem-row>span:first-child,'
+const TEM_SEL = '.lp-es-more,.ptitle,.dw-title,.setsec-t,.setgrp-s>span:first-child,.set-jump-b,.set-jump-sup>span,.wt-rem-row>span:first-child,'
   + '.dash-edit,.invite-hint-btn,#habit-month-btn,.hb-pend-chip,.cal-fchip,#cal-migrate-btn,.xc-row,.gh .btn-s,.cook-tab,.cl-share-btn,.btn-cook-gen,.cook-opt-btn,.gf-chip,#wt-undo,'
   + '.grp-add,.share-app-btn,.cf-submit,.cf-img-btn,.acc-export-btn,.acc-del-link,.sup-copy,.mp-act,.vedit,.mp-slot-l,'
   + '#m-event .mtitle,#m-day-events .mtitle,#m-event .ev-type-btn[data-t="event"],#m-event .ev-type-btn[data-t="birthday"],.ev-more-s>span:first-child,#m-event .flbl>span:first-child,' // okna události a dne mimo #app (5.27)
@@ -8256,7 +8263,7 @@ const TEM_ONLY = '.invite-hint-em,.ev-del,.ev-act,.ev-tm,.xc-ev-ico,.shop-mic,.c
 // všechna emoji v textu (metadata „📅 dnes · ⏰ 12:00“)
 const TEM_ALL = '.cl-due,.tk-meta,#ev-tk-hint';
 // bez náhradní ikony (seznamy modulů: emoji modulu ≠ ikona v liště)
-const TEM_NOIC = '.mp-slot-l,.cook-opt-btn,.cal-fchip,.gf-chip,.nav-chip>span,.gn-lbl,.gf-chip,#notif-toggles label>span';
+const TEM_NOIC = '.set-jump-sup>span,.mp-slot-l,.cook-opt-btn,.cal-fchip,.gf-chip,.nav-chip>span,.gn-lbl,.gf-chip,#notif-toggles label>span';
 const TEM_Q = TEM_SEL + ',' + TEM_ONLY + ',' + TEM_ALL;
 const LEAD_EM = /^\s*\p{Extended_Pictographic}[\uFE0F\u200D\u20E3\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*\s*/u;
 const ALL_EM = /\p{Extended_Pictographic}[\uFE0F\u200D\u20E3\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*\s?/gu;
@@ -13695,10 +13702,18 @@ function renderSupportLn(){
   renderSupportLnInv();
   box.hidden=false;
 }
+// Kurz BTC (5.29.4) jen pro Lightning kartu a až když je skupina Podpora rozbalená (ne při každém otevření Nastavení)
+let supBtcBound=false;
+function supBtcWatch(){
+  const g=document.getElementById('setgrp-sup');
+  const go=()=>{ if(g&&!g.open) return; loadBtcCzk().then(()=>renderSupportLn()); };
+  if(g&&!supBtcBound){ supBtcBound=true; g.addEventListener('toggle',()=>{ if(g.open) go(); }); }
+  go();
+}
 async function loadSupport(){
   const box=document.getElementById('support-bank');
   if(!box||IS_TWA||supLoading) return;
-  loadBtcCzk().then(()=>{ renderSupportLn(); if(supCfg) renderSupport(); });
+  supBtcWatch();
   supLoading=true;
   renderSupportLnAddr();
   try{
@@ -13729,8 +13744,6 @@ function renderSupport(){
   const svg=qr.querySelector('svg'); if(svg) svg.setAttribute('aria-label',t('set.support.qrAlt',{n:amt}));
   document.getElementById('support-acc').textContent=czAccountFromIban(supCfg.iban)+(supCfg.accountName?' · '+supCfg.accountName:'');
   document.getElementById('support-iban').textContent='IBAN '+supCfg.iban.replace(/(.{4})/g,'$1 ').trim();
-  const sEl=document.getElementById('support-sats'), sats=czkToSats(amt);
-  if(sEl){ sEl.hidden=!sats; sEl.textContent=sats?t('set.support.sats',{sats:fmtNum(sats)}):''; }
   renderSupportLn();
 }
 // Vlastní částka: celé Kč 1–100 000, jinak se použije předvolba
@@ -27143,6 +27156,14 @@ window.setJump=id=>{
   if(el.tagName==='DETAILS'&&!el.open) el.open=true;
   const smooth=!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   requestAnimationFrame(()=>{ el.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'}); const f=el.querySelector('summary,button,input,select'); try{ f?.focus({preventScroll:true}); }catch(e){} });
+};
+// Čip Podpořit (5.29.4): otevře Podporu a zaměří první viditelné tlačítko příspěvku (QR částka nebo Lightning), platbu nespouští
+window.setJumpSupport=()=>{
+  window.setJump('set-sec-support');
+  setTimeout(()=>{
+    const f=[...document.querySelectorAll('#set-sec-support button,#set-sec-support a[href]')].find(b=>b.offsetParent!==null);
+    try{ f?.focus({preventScroll:true}); }catch(e){}
+  },150);
 };
 // Zapnutí: optimisticky (lišta a modul hned, i offline), zápis do profilu na pozadí; při chybě zápisu zpět + toast
 window.bnmOn=id=>{

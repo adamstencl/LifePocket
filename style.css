@@ -2789,8 +2789,7 @@ html.lp-boot #auth-mode-lbl{visibility:hidden}
 .cf-img img{width:100%;height:100%;object-fit:cover;display:block}
 .cf-img-x{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;border:none;background:rgba(0,0,0,.6);color:#fff;font-size:16px;line-height:1;cursor:pointer}
 /* Podpora: ekvivalent v sats (4.71) */
-.sup-sats{text-align:center;font-size:13px;color:var(--text2);margin:6px 0 0}
-.sup-sats[hidden],.sup-ln[hidden]{display:none}
+.sup-ln[hidden]{display:none}
 .sup-ln{margin-top:10px}
 .sup-ln-amts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .sup-amt--s{flex:1 1 auto;min-width:56px;min-height:44px;font-size:13px;padding:0 6px}
@@ -3369,8 +3368,13 @@ html.lp-iosb:not(.lp-noinstall) #pantry-notes{bottom:max(144px,calc(var(--iosb-h
 .set-jump{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .set-jump-b{min-height:44px;padding:0 12px;border-radius:22px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:'Crimson Pro',serif;font-size:14px;cursor:pointer;white-space:nowrap}
 .set-jump-b:hover{border-color:var(--accent)}
+/* Podpořit (5.29.4): teplý tón a akcentový obrys; SVG srdce jen v Čistém (jinde emoji), v TWA skryté */
+.set-jump-sup{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card));font-weight:600}
+.set-jump-sup .sj-heart{display:none;width:1.1em;height:1.1em;vertical-align:-.18em;margin-right:.35em;color:var(--accent)}
+html.style-modern.style-clean .set-jump-sup .sj-heart{display:inline-block}
+html.is-twa .set-jump-sup{display:none!important}
 .set-jump-b:focus-visible,.nav-chip:focus-visible,.nav-reset:focus-visible,.bnm-search:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#p-settings .setsec,#p-settings .setgrp,#set-lang-t,#set-sec-contact{scroll-margin-top:72px} /* pod hlavičkou appky */
+#p-settings .setsec,#p-settings .setgrp,#set-lang-t,#set-sec-contact,#set-sec-support{scroll-margin-top:72px} /* pod hlavičkou appky */
 .setgrp.setgrp-in{margin:16px 0 0;background:var(--card2)}
 .setgrp-in .setgrp-s{padding-left:16px;font-size:15px}
 .setgrp-in .gn-box{padding:0 16px 14px}
