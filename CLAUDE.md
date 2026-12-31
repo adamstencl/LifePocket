@@ -32,6 +32,14 @@ Každá viditelná změna = `APP_VERSION` + záznam v `CHANGELOG` (app.js) česk
 ## Reporty
 Stručně, česky, na konci úkolu: hotovo / běží / čeká na uživatele. Otázky v jednom seznamu s mým doporučením jako výchozí volbou.
 
+## Propagace a první dojem
+První dojem je jen jeden, proto u každé propagace (příspěvek, leták, web, oznámení) napřed dodej hotovou, otestovanou podobu a pak ji vysvětli. Uživatel nemá objevovat dobré postupy sám u konkurence.
+- Formát „Hledám testery“, ne reklama. Výzva k jednoduché odpovědi v komentáři („Mám zájem“). Odkaz do zprávy, ne do příspěvku (Facebook omezuje dosah příspěvků s odkazem).
+- Začni konkrétní bolestí rodiny („kdo vyzvedne?“, nákup ztracený ve WhatsAppu), ne seznamem funkcí. Osobní tón, skutečné snímky appky místo grafiky.
+- Několik verzí podle publika (rodiny, maminky, kamarádi a výzvy) a tipy ke zveřejnění: pravidla skupiny, odpovídat na komentáře, měnit první větu.
+- Jen pravdivá tvrzení o datech a soukromí. Neověřené věci (region databáze, šifrování) nepiš.
+- Sám od sebe upozorni, když vidíš lepší cestu (načasování, osobní pozvánky, výzvy), i když se uživatel neptá.
+
 ## Paralelní práce
 Soubor `app.js` je velký a sdílený: jen jeden koder naráz, nebo oddělený `git worktree` a pak sloučit. Nesahat do cizích rozpracovaných souborů.
 
