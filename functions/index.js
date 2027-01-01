@@ -1442,7 +1442,27 @@ function chalNudgePush(x, L, gid, nameOf) {
     `chal-${x.id}`, {data: {open: 'grpfeed', gid, module: 'challenge', cid: x.id}}];
 }
 const gnMoreS = (L, k) => tS(L, 'gn.more', {n: k});
-// Co už dnes odešlo (šťouchnutí n:<gid>:<cid>, povzbuzení c:<gid>:<cid>:<autor>): jiný den = prázdné
+// Ranní připomínka včerejška (5.29.6, jako „Doplň včerejšek“ u návyků, bez I/O): denní výzvy, kde příjemce včera
+// byl přidaný a den nemá splněný. Včerejšek jde odškrtnout celý dnes (chDay), po posledním dni jen do poledne (chLate)
+function chalYdList(list, members, uid, today, h) {
+  const y = addDaysDS(today, -1), out = [];
+  for (const {id, c} of list) {
+    if (!c || c.kind !== 'daily' || c.ended || y < c.from || y > c.to || !members || !members[uid] || !c.p[uid]) continue;
+    if (today > c.to && h >= 12) continue;
+    if (chalJoinS(c, c.p[uid]) > y || chalDaysS(c, c.p[uid]).has(y)) continue;
+    out.push({id, c, late: today > c.to});
+  }
+  return out;
+}
+// Jeden push za všechny výzvy (items: [{gid, id, c, late}]); klepnutí otevře první výzvu. g = rod příjemce
+function chalYdPush(items, L, g) {
+  const x = items[0], till = items.some(i => i.late) ? tS(L, 'gn.ch.yd.noon') : '';
+  const one = items.length === 1;
+  const body = tS(L, one ? 'gn.ch.yd' : 'gn.ch.ydN', {g, till, list: items.map(i => chalTitle(i.c)).join(', ')});
+  return [one ? chalTitle(x.c) : tS(L, 'gn.ch.yd.t'), body.slice(0, GN_BODY_MAX), one ? `chal-${x.id}` : 'chal-yd',
+    {data: {open: 'grpfeed', gid: x.gid, module: 'challenge', cid: x.id}}];
+}
+// Co už dnes odešlo (šťouchnutí n:<gid>:<cid>, povzbuzení c:<gid>:<cid>:<autor>, včerejšek y:<gid>:<cid>): jiný den = prázdné
 function chalSentState(prof, today) {
   const s = prof && prof.chalSent;
   const k = s && typeof s === 'object' && s.d === today && Array.isArray(s.k) ? s.k.filter(x => typeof x === 'string').slice(-CHAL_SENT_MAX) : [];
@@ -2155,6 +2175,9 @@ exports.sendScheduledNotifications = onSchedule(
       // Večerní šťouchnutí výzvy (5.28): jednou denně v CHAL_NUDGE_TIME, mimo noční klid, vypnutelné (chalNudge)
       const nudgeRun = gp.chalNudge && isTimeMatch(h, m, CHAL_NUDGE_TIME) && !quiet;
       const chs = chalSentState(prof, zn.today);
+      // Ranní připomínka včerejška (5.29.6): v čase ranního přehledu, stejné vypnutí i noční klid jako šťouchnutí
+      const ydRun = gp.chalNudge && isTimeMatch(h, m, ns.morning || '08:00') && !quiet;
+      const ydItems = [];
       const updates = [];         // [gid, režim, ms] → groupNotifSent.<gid>.<režim>
       const pushes = [];
       for (const gid of gids) {
@@ -2176,6 +2199,13 @@ exports.sendScheduledNotifications = onSchedule(
                 if (chs.add(`n:${gid}:${x.id}`)) pushes.push(chalNudgePush(x, L, gid, u => gnAuthorName(fam, {uid: u}, L)));
               }
             } catch(e) { console.error(`[LP] šťouchnutí výzvy uid=${uid}:`, e.code || e.message); }
+          }
+          if (ydRun && mods.includes('challenge')) {
+            try {
+              for (const x of chalYdList(await chalList(gid), fam.members, uid, zn.today, h)) {
+                if (chs.add(`y:${gid}:${x.id}`)) ydItems.push({gid, ...x});
+              }
+            } catch(e) { console.error(`[LP] včerejšek výzvy uid=${uid}:`, e.code || e.message); }
           }
           // Krmení (5.17): jen se sdíleným kalendářem a modulem Mazlíček; „Jen místo připomínky“ jen s připomínkou
           // mazlíčka z této skupiny (index petFeed), jinak se kvůli krmení nic nenačítá
@@ -2302,6 +2332,7 @@ exports.sendScheduledNotifications = onSchedule(
           }
         } catch(e) { console.error(`[LP] Skupinová upozornění uid=${uid}:`, e.message); }
       }
+      if (ydItems.length) pushes.push(chalYdPush(ydItems, L, prof.gender === 'f' || prof.gender === 'x' ? prof.gender : ''));
       if (updates.length || chs.dirty) {
         // Jen pole groupNotifSent.<gid>.<režim> (+ chalSent, 5.28), zbytek profilu se nemění. Kurzor dřív než push:
         // když zápis selže, nic se neposílá (jinak by stejné změny chodily každý běh znovu)

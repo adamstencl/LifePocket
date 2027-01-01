@@ -1359,7 +1359,7 @@ export default {
   'ch.dayDone': '✓ Today is done',
   'ch.allToday': 'You all did it today 🎉',
   'ch.rowToday': 'today {k}/{n}',
-  'gn.chalNudge': 'Remind me about a challenge when others have already done it',
+  'gn.chalNudge': 'Challenge reminders (evening when others are done, morning if you forgot yesterday)',
   'gn.tips': 'Tips and news (an occasional tip and a message when someone joins through your invite, at most once a day)',
   // ── Sharing notes and recipes (4.44) ──
   'gn.mod.note': 'Journal',

@@ -1379,7 +1379,7 @@ export default {
   'ch.dayDone': '✓ Dnešek máš splněný',
   'ch.allToday': 'Dnes jste to dali všichni 🎉',
   'ch.rowToday': 'dnes {k}/{n}',
-  'gn.chalNudge': 'Připomenout výzvu, když ostatní už splnili',
+  'gn.chalNudge': 'Připomínat výzvy (večer, když ostatní už splnili, a ráno zapomenutý včerejšek)',
   'gn.tips': 'Tipy a novinky (občasný tip a zpráva, když se někdo přidá přes tvou pozvánku, nejvýš 1× denně)',
   // ── Sdílení poznámek a receptů (4.44) ──
   'gn.mod.note': 'Deník',

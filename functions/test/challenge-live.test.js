@@ -14,7 +14,7 @@ const block = between('// ── Společné výzvy naživo (5.28) ──', '// �
 const addDaysDS = (ds, n) => new Date(Date.parse(ds + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const GN_EM = {challenge: '🤝'};
 const X = new Function('tS', 'GN_BODY_MAX', 'addDaysDS', 'GN_EM', block + `
-  return {chalEv, cheerEv, chalNormS, chalLivePushes, chalCheerPush, chalCheerOk, chalNudgeList, chalNudgePush, chalSentState, chalNewPush, CHAL_NUDGE_TIME};`)(tS, 180, addDaysDS, GN_EM);
+  return {chalEv, cheerEv, chalNormS, chalLivePushes, chalCheerPush, chalCheerOk, chalNudgeList, chalNudgePush, chalSentState, chalNewPush, chalYdList, chalYdPush, CHAL_NUDGE_TIME};`)(tS, 180, addDaysDS, GN_EM);
 const isMsSrc = between('const gnIsMs = ', 'const gnModeOf');
 const E = new Function('tS', 'chalEv', 'GN_EM', 'GN_MODULES', isMsSrc + fnSrc('function gnCount(') + fnSrc('function gnEveningBody(') + 'return {gnIsMs, gnEveningBody};')(
   tS, X.chalEv, {challenge: '🤝'}, ['challenge']);
@@ -263,4 +263,60 @@ test('zapnutí z „Vypnuto“: aktivity modulu do groupNotifOn se nehlásí', (
   assert.strictEqual(gnOnAtOf({}, {module: 'challenge'}), 0);
   assert.strictEqual(gnOnAtOf({groupNotifOn: {challenge: 'x'}}, {module: 'challenge'}), 0, 'neplatná hodnota');
   assert.ok(/!\(a\._ts <= gnOnAtOf\(prof, a\)\)/.test(src), 'filtr wanted() používá gnOnAtOf');
+});
+
+// 5.29.6: ráno připomenout nevyplněný včerejšek denní výzvy (jako „Doplň včerejšek“ u návyků)
+test('včerejšek výzvy: nesplněno → připomínka, splněno / přidal se dnes / součtová / ukončená → nic', () => {
+  const c = daily({me: {n: 0, d: [], j: '2026-12-25'}, ja: {n: 1, d: [Y], j: '2026-12-25'}});
+  const out = X.chalYdList([{id: 'c1', c}], members, 'me', T, 8);
+  assert.strictEqual(out.length, 1);
+  const p = X.chalYdPush(out.map(x => ({gid: 'DOMA-ABCDEF', ...x})), 'cs', '');
+  assert.strictEqual(p[0], '💧 Pitný režim');
+  assert.strictEqual(p[1], 'Včera nemáš odškrtnuto – nezapomněl jsi? Odškrtnout jde ještě dnes.');
+  assert.strictEqual(p[2], 'chal-c1');
+  assert.deepStrictEqual(p[3].data, {open: 'grpfeed', gid: 'DOMA-ABCDEF', module: 'challenge', cid: 'c1'});
+  assert.match(X.chalYdPush([{gid: 'G', ...out[0]}], 'cs', 'f')[1], /nezapomněla jsi\?/);
+  assert.match(X.chalYdPush([{gid: 'G', ...out[0]}], 'cs', 'x')[1], /není to jen zapomenuté\?/);
+  assert.strictEqual(X.chalYdPush([{gid: 'G', ...out[0]}], 'en', '')[1], 'Yesterday isn’t ticked off – did you just forget? You can still tick it off today.');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c}], members, 'ja', T, 8).length, 0, 'včera splněno');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c: daily({me: {n: 0, d: [], j: T}})}], members, 'me', T, 8).length, 0, 'přidal se dnes');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c: daily({me: {n: 0, d: [], j: '2026-12-25'}}, {from: T})}], members, 'me', T, 8).length, 0, 'výzva začala dnes');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c: {...c, ended: true}}], members, 'me', T, 8).length, 0, 'ukončená');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c: sum({me: {n: 0}})}], members, 'me', T, 8).length, 0, 'jen denní');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c}], members, 'nekdo', T, 8).length, 0, 'neúčastník');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c}], {ja: {}}, 'me', T, 8).length, 0, 'už není člen');
+});
+
+test('včerejšek výzvy po posledním dni: jen ráno do poledne („do poledne“), pak už nic', () => {
+  const c = daily({me: {n: 0, d: [], j: '2026-12-25'}}, {to: Y});
+  const out = X.chalYdList([{id: 'c1', c}], members, 'me', T, 8);
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(X.chalYdPush([{gid: 'G', ...out[0]}], 'cs', '')[1], 'Včera nemáš odškrtnuto – nezapomněl jsi? Odškrtnout jde ještě dnes do poledne.');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c}], members, 'me', T, 12).length, 0, 'odpoledne už odškrtnout nejde');
+  assert.strictEqual(X.chalYdList([{id: 'c1', c}], members, 'me', '2026-12-29', 8).length, 0, 'druhý den po konci nic');
+});
+
+test('včerejšek: víc výzev (i z víc skupin) = jeden souhrnný push, klepnutí otevře první', () => {
+  const a = daily({me: {n: 0, d: [], j: '2026-12-25'}});
+  const b = X.chalNormS({kind: 'daily', title: 'Bez sladkostí', emoji: '🍫', target: 0, from: '2026-12-20', to: '2026-12-31', board: false, p: {me: {n: 0, d: []}}});
+  const items = [{gid: 'DOMA-ABCDEF', ...X.chalYdList([{id: 'c1', c: a}], members, 'me', T, 8)[0]},
+    {gid: 'PRACE-ABCDEF', ...X.chalYdList([{id: 'c2', c: b}], members, 'me', T, 8)[0]}];
+  const p = X.chalYdPush(items, 'cs', 'f');
+  assert.strictEqual(p[0], '🌙 Včerejšek ve výzvách');
+  assert.strictEqual(p[1], 'Včera nemáš odškrtnuto: 💧 Pitný režim, 🍫 Bez sladkostí. Nezapomněla jsi? Odškrtnout jde ještě dnes.');
+  assert.strictEqual(p[2], 'chal-yd');
+  assert.deepStrictEqual(p[3].data, {open: 'grpfeed', gid: 'DOMA-ABCDEF', module: 'challenge', cid: 'c1'});
+});
+
+test('včerejšek v cronu: čas ranního přehledu, mimo noční klid, vypnutelné jako šťouchnutí, 1× denně, jeden push', () => {
+  assert.match(src, /const ydRun = gp\.chalNudge && isTimeMatch\(h, m, ns\.morning \|\| '08:00'\) && !quiet;/);
+  assert.match(src, /if \(ydRun && mods\.includes\('challenge'\)\)/, 'Vypnuto u výzev = nic');
+  assert.match(src, /chs\.add\(`y:\$\{gid\}:\$\{x\.id\}`\)/, '1× denně přes chalSent');
+  assert.match(src, /if \(ydItems\.length\) pushes\.push\(chalYdPush\(ydItems, /, 'jeden push za všechny skupiny');
+  const i = src.indexOf('if (ydItems.length) pushes.push(');
+  assert.ok(i > 0 && i < src.indexOf('if (updates.length || chs.dirty)', i), 'push se připraví před zápisem chalSent');
+  let st = X.chalSentState({}, T);
+  assert.strictEqual(st.add('y:G:c1'), true);
+  st = X.chalSentState({chalSent: {d: st.d, k: st.k}}, T);
+  assert.strictEqual(st.add('y:G:c1'), false, 'druhý běh téhož rána nic');
 });

@@ -69,8 +69,13 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.29.5';
+const APP_VERSION = '5.29.6';
 const CHANGELOG = [
+  { v:'5.29.6', items:[
+    '🌙 Ráno ti připomeneme, když ve výzvě zapomeneš odškrtnout včerejšek'
+  ], en:[
+    '🌙 In the morning we’ll remind you if you forgot to tick off yesterday in a challenge'
+  ]},
   { v:'5.29.5', items:[
     '🔧 Drobná vylepšení na pozadí aplikace'
   ], en:[
