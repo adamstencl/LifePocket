@@ -69,8 +69,15 @@ const IS_TWA=(()=>{
 if(IS_TWA) document.documentElement.classList.add('is-twa'); // CSS skryje podporu projektu (.lp-support)
 
 
-const APP_VERSION = '5.29.6';
+const APP_VERSION = '5.29.7';
 const CHANGELOG = [
+  { v:'5.29.7', items:[
+    '🌙 Zůstal ti ve výzvě neodškrtnutý včerejšek? Na Domů se zeptáme a jedním klepnutím ho doplníš',
+    '👆 Výzvu na Domů otevřeš klepnutím na její název'
+  ], en:[
+    '🌙 Forgot to tick off yesterday in a challenge? Home asks you and one tap fills it in',
+    '👆 Tap a challenge name on Home to open it'
+  ]},
   { v:'5.29.6', items:[
     '🌙 Ráno ti připomeneme, když ve výzvě zapomeneš odškrtnout včerejšek'
   ], en:[
@@ -16392,6 +16399,7 @@ function chOpenNow(gid, cid) {
   if(!myGroupIds().includes(gid)) return;
   const {cur, last} = chCurrent(gid);
   const c = (cid && chFind(gid, cid)) || cur || last;
+  if(c && chYdOpen(gid, c.id)) return;   // 5.29.7: nevyplněný včerejšek → karta na Domů
   if(c) window.openChal(gid, c.id); else window.openGroupFeed(gid, 'challenge');
 }
 function stopGroupChallenges(gid) {
@@ -16447,8 +16455,12 @@ function chCardHTML(gid, c, mode) {
   if(st.done) foot = `<div class="ch-done">🎉 ${tH('ch.doneShort')}</div>`;
   if(joined) foot += `<div class="ch-mine">${c.kind === 'daily' ? tH('ch.mineDaily', {n: mine, days: chPartGoal(c, c.p[CU.uid])}) : tH('ch.mine', {n: fmtNum(mine), unit: c.unit}).trim()}</div>`;
   const kind = c.kind === 'daily' ? t('ch.kind.daily') : t('ch.kind.sum');
-  const head = `<div class="ch-top"><span class="ch-em" aria-hidden="true">${em}</span><div class="ch-tt">
-      <div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${compact || mode === 'sheet' ? esc(groupLabel(gid)) + ' · ' : ''}${esc(kind)} · ${esc(chMetaText(c))}</div></div></div>`;
+  const meta = `${compact || mode === 'sheet' ? esc(groupLabel(gid)) + ' · ' : ''}${esc(kind)} · ${esc(chMetaText(c))}`;
+  // 5.29.7: mimo detail je hlavička (ikona, název, stav) tlačítko, které otevře detail; celá karta ne (má vlastní tlačítka)
+  const head = mode === 'sheet' ? `<div class="ch-top"><span class="ch-em" aria-hidden="true">${em}</span><div class="ch-tt">
+      <div class="ch-name">${esc(c.title)}</div><div class="ch-meta">${meta}</div></div></div>`
+    : `<button type="button" class="ch-top ch-hlink" aria-label="${esc(t('ch.openAria', {title: c.title}))}" data-a0="${esc(gid)}" data-a1="${esc(c.id)}" onclick="openChal(this.dataset.a0,this.dataset.a1)"><span class="ch-em" aria-hidden="true">${em}</span><span class="ch-tt">
+      <span class="ch-name">${esc(c.title)}</span><span class="ch-meta">${meta}</span></span></button>`;
   // Domů (5.28.6): u denní s řádkem Dnes bez avatarů „přispěli“, dění jen 1 řádek, povzbuzení pod tlačítkem (.ch-nudge)
   const todayH = chTodayHTML(gid, c, mode);
   const who = compact && c.kind === 'daily' && todayH ? '' : chWhoHTML(gid, c, st);
@@ -16504,12 +16516,14 @@ function chNudgeHTML(gid, c) {
 function chFocusKeep(root, render) {
   const el = document.activeElement, keep = el && root.contains(el);
   const cid = keep ? (el.dataset.a1 || el.closest('[data-cid]')?.dataset.cid) : '';
-  const cls = cid && ['ch-chip', 'ch-nudge-l', 'ch-rbtn', 'ch-btn', 'ch-rlink'].find(k => el.classList.contains(k));
-  const a2 = cls === 'ch-chip' ? el.dataset.a2 : '';
+  const cls = cid && ['ch-chip', 'ch-nudge-l', 'ch-rbtn', 'ch-btn', 'ch-rlink', 'ch-hlink', 'ch-yd-b'].find(k => el.classList.contains(k));
+  const a2 = cls === 'ch-chip' || cls === 'ch-yd-b' ? el.dataset.a2 : '', g0 = el.dataset.a0 || '';
   render();
   if(!cls) return;
   const s = CSS.escape(cid), nb = `.ch-nudge[data-cid="${s}"]`;
-  const sels = cls === 'ch-chip' || cls === 'ch-nudge-l'
+  // Včerejšek (5.29.7): stejné tlačítko, jinak další výzva v kartě, jinak tlačítko téže výzvy níž
+  const sels = cls === 'ch-yd-b' ? [`.ch-yd-b[data-a0="${CSS.escape(g0)}"][data-a1="${s}"][data-a2="${CSS.escape(a2 || '')}"]`, '.ch-yd-b', `.ch-btn[data-a1="${s}"]`, `.ch-rbtn[data-a1="${s}"]`, `.ch-rlink[data-a1="${s}"]`]
+    : cls === 'ch-chip' || cls === 'ch-nudge-l'
     ? [a2 ? `${nb} .ch-chip[data-a2="${CSS.escape(a2)}"]` : '', `${nb} .ch-chip`, `${nb} .ch-nudge-l`, `.ch-btn[data-a1="${s}"]`]
     : [`.${cls}[data-a1="${s}"]`];
   for(const q of sels) { const n = q && root.querySelector(q); if(n) { n.focus({preventScroll: true}); return; } }
@@ -16598,7 +16612,72 @@ function chDashHTML() {
   // Všechny běžící výzvy ze všech skupin, nejbližší konec první; plná karta jen první, další jako řádky (5.28)
   const all = myGroupIds().flatMap(gid => chCurrent(gid).curs.map(c => [gid, c])).sort((a, b) => a[1].to.localeCompare(b[1].to));
   const h = all.map(([gid, c], i) => chCardHTML(gid, c, i ? 'row' : 'dash')).join('');
-  return h ? `<div class="dw ch-dw" style="cursor:default"><div class="dw-head"><div class="dw-title">🤝 ${tH('ch.title')}</div></div>${h}${chMoreBtnHTML(all[0][0], 'btn-s ch-btn ch-more')}</div>` : (isSimple() ? '' : ctaChHTML()); // jednoduchý režim: bez nabídky skupinové výzvy
+  return h ? chYdHTML() + `<div class="dw ch-dw" style="cursor:default"><div class="dw-head"><div class="dw-title">🤝 ${tH('ch.title')}</div></div>${h}${chMoreBtnHTML(all[0][0], 'btn-s ch-btn ch-more')}</div>` : (isSimple() ? '' : ctaChHTML()); // jednoduchý režim: bez nabídky skupinové výzvy
+}
+// ── Včerejšek ve výzvách (5.29.7) ──
+// Obdoba „Doplň včerejšek“ u návyků: karta nad výzvami na Domů. Stejné podmínky jako ranní push (chalYdList na serveru):
+// denní výzva, jsem účastník, včera ≥ den přidání a v rozsahu výzvy, včera nesplněno; po konci výzvy jen do poledne (chLate).
+// „Nesplnil“ nic nezapisuje, jen skryje výzvu pro dnešek v zařízení: lp_chyd {u, d, k: ['gid:cid']}
+function chYdHid(today = toDS()) {
+  const s = lsGet('lp_chyd', null);
+  return new Set(s && typeof s === 'object' && CU && s.u === CU.uid && s.d === today && Array.isArray(s.k) ? s.k.filter(x => typeof x === 'string') : []);
+}
+function chYdList(today = toDS()) {
+  const me = CU?.uid;
+  if(!me) return [];
+  const y = addDays(today, -1), hid = chYdHid(today);
+  return myGroupIds().flatMap(gid => {
+    if(!groupDataOf(gid)?.members?.[me]) return [];
+    return (chByGroup[gid] || []).filter(c => {
+      const e = c.p?.[me];
+      return c.kind === 'daily' && !c.ended && !!e && y >= c.from && y <= c.to && (today <= c.to || chLate(c, today))
+        && chJoinDs(c, e) <= y && !chPartDays(c, e).has(y) && !hid.has(gid + ':' + c.id);
+    }).map(c => [gid, c]);
+  }).sort((a, b) => a[1].to.localeCompare(b[1].to) || a[1].id.localeCompare(b[1].id));
+}
+function chYdHTML() {
+  const list = chYdList();
+  if(!list.length) return '';
+  const g = {g: prof?.gender}, late = list.some(([, c]) => toDS() > c.to);
+  const rows = list.map(([gid, c]) => { const a = `data-a0="${esc(gid)}" data-a1="${esc(c.id)}"`, title = c.title;
+    return `<div class="ch-yd-r"><span class="ch-yd-n"><span aria-hidden="true">${esc(c.emoji || '📅')}</span> ${esc(title)}</span>
+      <span class="ch-yd-bs"><button type="button" class="btn-p ch-yd-b" ${a} data-a2="y" aria-label="${esc(t('ch.yd.yesAria', {...g, title}))}" onclick="chYdYes(this.dataset.a0,this.dataset.a1)">${tH('ch.yd.yes', g)}</button>
+      <button type="button" class="btn-s ch-yd-b ch-yd-no" ${a} data-a2="n" aria-label="${esc(t('ch.yd.noAria', {...g, title}))}" onclick="chYdNo(this.dataset.a0,this.dataset.a1)">${tH('ch.yd.no', g)}</button></span></div>`; }).join('');
+  return `<div class="dw ch-yd" role="region" aria-label="${tH('ch.yd.aria')}" style="cursor:default">
+    <div class="ch-yd-t">${tH('ch.yd.t', g)}</div><div class="ch-yd-s">${tH(late ? 'ch.yd.noon' : 'ch.yd.today')}</div>${rows}</div>`;
+}
+function chYdDash() {
+  const d = document.getElementById('ch-dash');
+  if(d) chFocusKeep(d, () => { d.innerHTML = chDashHTML(); });
+}
+const chYdHas = (gid, cid) => chYdList().some(([g, c]) => g === gid && c.id === cid);
+// Splnil jsem: zápis včerejška (chDay přepíná, proto jen u nesplněného), oslava karty a poděkování
+window.chYdYes = (gid, cid) => {
+  if(!chYdHas(gid, cid)) { chYdDash(); return; }
+  const y = addDays(toDS(), -1);
+  chCelebrateDay(cid);
+  window.chDay(gid, cid, y);   // překreslí i Domů (chApplyLocal → renderChallengeUI)
+  const c = chFind(gid, cid);
+  if(c && chPartDays(c, c.p?.[CU.uid]).has(y)) toast(t('ch.yd.doneT'));
+};
+// Nesplnil: jen skrýt pro dnešek (nic se nezapisuje, výčitky ne)
+window.chYdNo = (gid, cid) => {
+  if(!CU) return;
+  const today = toDS(), k = [...chYdHid(today)];
+  if(!k.includes(gid + ':' + cid)) k.push(gid + ':' + cid);
+  lsSave('lp_chyd', {u: CU.uid, d: today, k: k.slice(-20)});
+  chYdDash();
+};
+// Push „včerejšek ve výzvách“: když výzva včerejšek ještě čeká, Domů s kartou (fokus na Splnil jsem), jinak detail
+function chYdOpen(gid, cid) {
+  if(!chYdHas(gid, cid)) return false;
+  if(!document.getElementById('p-dashboard')?.classList.contains('active')) window.sp('dashboard');
+  const b = document.querySelector(`#ch-dash .ch-yd-b[data-a0="${CSS.escape(gid)}"][data-a1="${CSS.escape(cid)}"]`);
+  if(!b) return false;   // výzvy na Domů schované
+  if(document.getElementById('m-chal')?.classList.contains('open')) cm('m-chal');
+  b.closest('.ch-yd')?.scrollIntoView({block: 'center'});
+  b.focus({preventScroll: true});
+  return true;
 }
 function renderChallengeUI() {
   document.querySelectorAll('[data-ch-slot]').forEach(el => { el.innerHTML = chGroupHTML(el.dataset.gid); });

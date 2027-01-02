@@ -1074,6 +1074,49 @@ function pragueMs(hhmm) {
       const ng2 = (card(await dashH()).match(/<div class="ch-nudge".*?<\/div>/) || [''])[0];
       check('po povzbuzení všech: „Povzbuzení odeslané, teď je to na nich", fokus na popisku', /Povzbuzení odeslané/.test(ng2) && await adam.ev(`document.activeElement?.classList?.contains('ch-nudge-l')`), ng2);
       await shots('3-povzbuzeno');
+      // 5.29.7: hlavička plné karty otevře detail (ne celá karta)
+      const hl = await adam.ev(`document.querySelector('#ch-dash .ch-card .ch-hlink')?.outerHTML||''`);
+      check('plná karta: hlavička je tlačítko s aria-label „Otevřít výzvu …" (openChal)', /^<button type="button" class="ch-top ch-hlink" aria-label="Otevřít výzvu [^"]+"[^>]*onclick="openChal/.test(hl), hl.slice(0, 300));
+      const hlCid = await adam.ev(`document.querySelector('#ch-dash .ch-card .ch-hlink')?.dataset.a1||''`);
+      const hlH = await adam.ev(`document.querySelector('#ch-dash .ch-card .ch-hlink')?.getBoundingClientRect().height||0`);
+      check('hlavička: výška aspoň 44 px', hlH >= 44, String(hlH));
+      await adam.page.click('#ch-dash .ch-card .ch-hlink');
+      const hlOpen = await waitEv(adam, `document.getElementById('m-chal')?.classList.contains('open') && _chSheet?.cid === ${J(hlCid)}`, 5000);
+      check('klepnutí na hlavičku karty otevře detail té výzvy', hlOpen, hlCid);
+      await adam.ev(`cm('m-chal')`);
+      // 5.29.7: včerejšek ve výzvách (Adam: 3. výzva a d1 posunuté o den dřív, přidaný od včera, včera nesplněno)
+      const Y = await adam.ev(`addDays(toDS(), -1)`);
+      check('Domů bez karty „Včera nemáš odškrtnuto", když včerejšek není ve výzvě', !/ch-yd/.test(await dashH()));
+      for(const cid of [C.third, C.daily]) await db.doc(`families/${G}/challenges/${cid}`).update({from: Y, 'p.adam.j': Y});
+      await waitEv(adam, `chFind(${gq()}, ${J(C.third)})?.from === ${J(Y)} && chFind(${gq()}, ${J(C.daily)})?.from === ${J(Y)}`);
+      await adam.ev(`renderChallengeUI()`);
+      const yd0 = await dashH();
+      const ydBox = (yd0.match(/<div class="dw ch-yd".*?(?=<div class="dw ch-dw")/s) || [''])[0];
+      check('karta „Včera nemáš odškrtnuto" nad výzvami se 2 výzvami', /Včera nemáš odškrtnuto/.test(ydBox) && yd0.indexOf('ch-yd') < yd0.indexOf('ch-dw') && (ydBox.match(/class="ch-yd-r"/g) || []).length === 2, ydBox.slice(0, 600));
+      check('karta: tlačítka Splnil jsem / Nesplnil s aria-label podle výzvy', /data-a2="y" aria-label="Splnil[^"]*včera: [^"]+"[^>]*onclick="chYdYes/.test(ydBox) && /data-a2="n" aria-label="Nesplnil[^"]*včera: [^"]+"[^>]*onclick="chYdNo/.test(ydBox), ydBox.slice(0, 900));
+      await shots('4-vcera');
+      // Klepnutí na ranní push (data.cid) → Domů s kartou, fokus na Splnil jsem té výzvy
+      await adam.ev(`sp('habits'); chOpenNow(${gq()}, ${J(C.daily)})`);
+      await sleep(200);
+      const pf = await adam.ev(`({dash: document.getElementById('p-dashboard')?.classList.contains('active'), f: document.activeElement?.classList?.contains('ch-yd-b') && document.activeElement.dataset.a1 === ${J(C.daily)}, sheet: document.getElementById('m-chal')?.classList.contains('open')})`);
+      check('push včerejšku otevře Domů s kartou (fokus na tlačítku výzvy, bez detailu)', pf.dash && pf.f && !pf.sheet, J(pf));
+      await adam.clearToasts();
+      await adam.page.click(`#ch-dash .ch-yd-b[data-a1="${C.third}"][data-a2="y"]`);
+      const yOk = await waitFor(async () => ((await db.doc(`families/${G}/challenges/${C.third}`).get()).data().p.adam?.d || []).includes(Y));
+      const ad3y = (await db.doc(`families/${G}/challenges/${C.third}`).get()).data().p.adam;
+      check('Splnil jsem zapíše včerejšek (d obsahuje včera i dnešek, n = 2, j beze změny)', yOk && ad3y.d.includes(TODAY) && ad3y.n === 2 && ad3y.j === Y, J(ad3y));
+      check('Splnil jsem: toast „Včerejšek máš odškrtnutý"', (await adam.toasts()).some(t => /Včerejšek máš odškrtnutý/.test(t)), J(await adam.toasts()));
+      const yd1 = await dashH();
+      check('po Splnil jsem: v kartě zůstane jen druhá výzva', (yd1.match(/class="ch-yd-r"/g) || []).length === 1 && !new RegExp('ch-yd-b[^>]*data-a1="' + C.third + '"').test(yd1), (yd1.match(/<div class="dw ch-yd".*?(?=<div class="dw ch-dw")/s) || [''])[0].slice(0, 400));
+      check('fokus po Splnil jsem na tlačítku karty', await adam.ev(`document.activeElement?.classList?.contains('ch-yd-b')`));
+      await adam.page.click(`#ch-dash .ch-yd-b[data-a1="${C.daily}"][data-a2="n"]`);
+      await sleep(300);
+      const yd2 = await dashH();
+      const add = (await db.doc(`families/${G}/challenges/${C.daily}`).get()).data().p.adam;
+      check('Nesplnil skryje kartu, nic nezapíše', !/ch-yd/.test(yd2) && !(add?.d || []).includes(Y), J(add));
+      check('Nesplnil: skrytí jen v zařízení pro dnešek (lp_chyd)', await adam.ev(`(()=>{const s=lsGet('lp_chyd',{}); return s.u===CU.uid && s.d===toDS() && s.k.includes(${J(G + ':' + C.daily)})})()`));
+      await adam.ev(`renderChallengeUI()`);
+      check('po překreslení karta zůstane skrytá', !/ch-yd/.test(await dashH()));
       await adam.ev(`applyStyle('home', {silent: true, local: true})`);
     });
 
